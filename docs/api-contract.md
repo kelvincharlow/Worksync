@@ -1,12 +1,11 @@
 # Module 1 API contract
 
-**Status: Auth is implemented in main; Users Step 5B Parts 1 and 2 are implemented
-on the current `feature/users-admin-actions` branch.** Part 1 provides profile and
+**Status: Auth and Users Step 5B Parts 1 and 2 are implemented in main.** Part 1 provides profile and
 administrator reads; Part 2 adds approval, rejection and block/unblock endpoints.
 Auth registration, login and password-reset behavior is reused unchanged.
-Future role/permission management and in-app Notifications endpoints remain planned.
+Users V7 implements direct PROJECT_CREATE permission replacement. Future role management and in-app Notifications endpoints remain planned.
 
-[openapi.yaml](openapi.yaml) records the supplied OpenAPI 3.0.3 contract, version 0.2.0. It is the detailed schema reference for review. [Contract review notes](module1-contract-review-notes.md) record the supplied scope and security considerations. Agree changes in a pull request before implementing controllers or frontend clients.
+[openapi.yaml](openapi.yaml) records the supplied OpenAPI 3.0.3 contract, version 0.3.0. It is the detailed schema reference for review. [Contract review notes](module1-contract-review-notes.md) record the supplied scope and security considerations. Agree changes in a pull request before implementing controllers or frontend clients.
 
 ## Endpoint scope
 
@@ -18,26 +17,26 @@ Base URL: `http://localhost:8080/api/v1`. JSON requests/responses. The implement
 | IMPLEMENTED — MAIN (AUTH) | POST /auth/login | Auth-owned; public; 200 accessToken, tokenType, expiresIn and safe user |
 | IMPLEMENTED — MAIN (AUTH) | POST /auth/forgot-password | Auth-owned reset-code request; draft path mismatch below |
 | IMPLEMENTED — MAIN (AUTH) | POST /auth/reset-password | Auth-owned reset confirmation; draft path mismatch below |
-| IMPLEMENTED — USERS FEATURE BRANCH | GET /users/me | Own profile; ACTIVE or PENDING_APPROVAL |
-| IMPLEMENTED — USERS FEATURE BRANCH | PUT /users/me | Update own names and phone number only; ACTIVE or PENDING_APPROVAL |
-| IMPLEMENTED — USERS FEATURE BRANCH | GET /admin/users | ACTIVE ADMIN; optional status filter and pagination |
-| IMPLEMENTED — USERS FEATURE BRANCH | GET /admin/users/{userId} | ACTIVE ADMIN; retrieve one account; 404 if absent |
-| IMPLEMENTED — USERS FEATURE BRANCH | PATCH /admin/users/{userId}/approve | ACTIVE ADMIN; PENDING_APPROVAL → ACTIVE |
-| IMPLEMENTED — USERS FEATURE BRANCH | PATCH /admin/users/{userId}/reject | ACTIVE ADMIN; PENDING_APPROVAL → REJECTED; optional reason |
-| IMPLEMENTED — USERS FEATURE BRANCH | PATCH /admin/users/{userId}/status | ACTIVE ADMIN; ACTIVE ↔ BLOCKED; never a substitute for approval |
+| IMPLEMENTED — MAIN (USERS STEP 5B) | GET /users/me | Own profile; ACTIVE or PENDING_APPROVAL |
+| IMPLEMENTED — MAIN (USERS STEP 5B) | PUT /users/me | Update own names and phone number only; ACTIVE or PENDING_APPROVAL |
+| IMPLEMENTED — MAIN (USERS STEP 5B) | GET /admin/users | ACTIVE ADMIN; optional status filter and pagination |
+| IMPLEMENTED — MAIN (USERS STEP 5B) | GET /admin/users/{userId} | ACTIVE ADMIN; retrieve one account; 404 if absent |
+| IMPLEMENTED — MAIN (USERS STEP 5B) | PATCH /admin/users/{userId}/approve | ACTIVE ADMIN; PENDING_APPROVAL → ACTIVE |
+| IMPLEMENTED — MAIN (USERS STEP 5B) | PATCH /admin/users/{userId}/reject | ACTIVE ADMIN; PENDING_APPROVAL → REJECTED; optional reason |
+| IMPLEMENTED — MAIN (USERS STEP 5B) | PATCH /admin/users/{userId}/status | ACTIVE ADMIN; ACTIVE ↔ BLOCKED; never a substitute for approval |
 | PLANNED | GET /notifications | ACTIVE only; own notifications; PENDING_APPROVAL denied |
 | PLANNED | PATCH /notifications/{notificationId}/read | ACTIVE only; own notification only; 200 updated NotificationRecord |
 | PLANNED — LATER | POST /auth/logout | Actually revoke presented JWT; 204 only after revocation |
-| PLANNED — LATER | PATCH /admin/users/{userId}/permissions | Replace additional organization-level permission grants |
+| IMPLEMENTED — MAIN (USERS V7) | PATCH /admin/users/{userId}/permissions | ACTIVE ADMIN replaces direct grants; stored/effective permissions returned |
 | PLANNED — LATER | PATCH /admin/users/{userId}/role | Change system role under high-trust administrator policy |
 
-In-app notification endpoints remain planned. The YAML explicitly marks the three later operations with `x-implementation-phase: later`.
+In-app notification endpoints remain planned. The YAML explicitly marks the remaining logout and system-role operations with `x-implementation-phase: later`.
 
 ## Implemented Users behavior
 
 See [Users REST endpoints](users-rest-endpoints.md) for the exact security and response contract.
 The implemented single-user operations return UserResponse: UUID id, firstName, lastName, email,
-phoneNumber, role, status, createdAt and updatedAt. No permissions or credentials.
+phoneNumber, role, status, createdAt, updatedAt, stored permissions and derived effectivePermissions. No credentials.
 The administrator list wraps these in content/page/size/totalElements (`UserPageResponse`
 in Java, `PagedUsers` in OpenAPI). Its optional `status` filter uses AccountStatus;
 `page` defaults to 0 (minimum 0), and `size` defaults to 20 (range 1–100).
@@ -116,7 +115,7 @@ review does not rename either route or change Auth-owned endpoint contracts.
 - Login accepts email/password. AuthResponse contains accessToken, tokenType `Bearer`, expiresIn in seconds and a safe user. The example 900-second lifetime is illustrative. Pending users can obtain tokens but remain restricted by the backend. BLOCKED/REJECTED accounts cannot obtain tokens.
 - The draft UserRecord (used by other planned contracts) contains opaque string id, firstName, lastName, email, phoneNumber, **role** (singular), status, permissions and createdAt; updatedAt is optional. IDs are strings, not a UUID contract. Passwords and hashes never appear in responses.
 - Profile PUT requires firstName, lastName and phoneNumber. It cannot change email, role, status or permission grants. Email changes require a later verification flow.
-- Account statuses: PENDING_APPROVAL, ACTIVE, REJECTED, BLOCKED. System roles: USER, ADMIN. Additional organization permissions are planned, not implemented by Step 5B; the draft proposes unique strings, initially PROJECT_CREATE, with no automatic grant on approval. Project roles are separate future memberships.
+- Account statuses: PENDING_APPROVAL, ACTIVE, REJECTED, BLOCKED. System roles: USER, ADMIN. Users V7 implements named organization grants, initially PROJECT_CREATE, with no automatic grant on approval; Step 5B did not implement these grants. Project roles are separate future memberships.
 - List responses contain **content**, page, size and totalElements. Pages are zero-based; size defaults to 20 and is bounded to 1–100. User lists support an account status filter; notifications support READ/UNREAD status.
 - NotificationRecord contains id, type, title, message, status and createdAt, with optional nullable readAt. Types: ACCOUNT_REGISTERED, ACCOUNT_APPROVED, ACCOUNT_REJECTED, ACCOUNT_BLOCKED and GENERAL. Another user's notification cannot be read or modified through these endpoints; a read-update attempt returns 404 when missing/not owned.
 - The draft proposes errors using **application/json** with code, message and timestamp, plus optional fieldErrors containing field/message pairs. This replaces the earlier Problem Details proposal. Never include passwords, hashes, SQL or stack traces.
@@ -129,7 +128,7 @@ Finalize JWT signing/key rotation, token lifetime, browser storage, CORS/CSRF be
 
 Email verification, rate limiting/abuse protection, administrator MFA as appropriate, and a complete token lifecycle policy remain production-readiness work outside Users Step 5B. Password-reset code is implemented in main, with the path mismatch noted above; this step does not assess its production readiness. Email delivery failure must not roll back an otherwise successful registration or approval.
 
-## Modules 2 and 3 — V13 contract extension (planned)
+## Modules 2 and 3 — V13 contract extension (operation-level implementation status)
 
 Source: `WorkSync_M2_M3_Implementation_Agreement_V13_Kelvin_Phoebe.docx`,
 23 November 2026, read in full. This agreement supplies contract requirements;
@@ -137,11 +136,12 @@ its sample Git commands, Java file lists and deployment procedures are context,
 not instructions to implement modules or release them in this change.
 
 OpenAPI version **0.3.0**, specification **3.0.3**, adds Projects (M2, Kelvin) and
-Work Items/Bugs (M3, Phoebe). Every new operation has
-`x-implementation-status: planned`. Existing Module 1 paths, operations, schemas,
+Work Items/Bugs (M3, Phoebe). Project creation, eligible-user lookup and membership GET/POST
+are merged into main. Project GET list/details and PATCH details are merged through PR #19. Effective permissions
+is merged through PR #20; ownership transfer is merged through PR #21. Configuration GET/PATCH is implemented on `feature/projects-configuration`; other M2/M3 HTTP operations remain planned. Existing Module 1 paths, operations, schemas,
 error definitions and public Auth security overrides are preserved. The earlier
-Module 1 sections above describe that baseline; this extension does not implement
-permissions, controllers, persistence, frontend screens or deployment changes.
+Module 1 sections above describe that baseline. This creation slice does not implement
+other M2/M3 endpoints, feature activation, frontend screens or deployment changes.
 
 ### Shared authorization and architecture
 
@@ -268,9 +268,9 @@ actions and authorized project configuration. Internal ProjectResponse also uses
 that internal permissions variant.
 
 VIEWER receives ViewerProjectPermissionsResponse only: role VIEWER, null
-responsibility, isOwner false, actions containing only VIEW_DELIVERY, and
-availableDeliveryFeatures restricted to DELIVERY_SUMMARY, MILESTONES and
-DELIVERY_PROGRESS. Availability is computed server-side for existing delivery
+responsibility, isOwner false, actions containing only VIEW_PROJECT, and
+availableDeliveryFeatures currently empty. DELIVERY_SUMMARY, MILESTONES and
+DELIVERY_PROGRESS remain future values until those delivery APIs are implemented. Availability is computed server-side for existing delivery
 surfaces; it never means data is approved for publication. Unpublished content
 remains omitted/null. No configuration, enabled work types, LIST/BOARD options,
 internal reports or administrative capabilities appear in the Viewer shape;
@@ -368,15 +368,15 @@ Agreed security invariants above apply regardless of eventual vocabulary.
   proposals, not claimed V13 decisions. Preference whitelists above
   are now defined. Completion calculation, approval persistence/revocation and
   client-safe milestone publication mechanics remain planned decisions.
-- PROJECT_CREATE grant persistence/API remains the separately planned Users
-  permission work. No blanket project creation until it is securely implemented.
+- V5/V6/V7 are merged. POST `/projects` now uses the transactional Users PROJECT_CREATE guard;
+  creation atomically inserts the Project and creator Owner/MANAGER membership.
 - Inactive-owner recovery, member removal with assignments, exact cross-module
   Java signatures/packages, and shared Flyway version allocation remain open.
-  Current main has V1/V3/V4; no numbers are reserved or migrations changed here.
+  Main contains V1/V3/V4/V5/V6/V7; no migration is changed by this creation slice.
 - Home-wide invitations/assignments, calendar/Gantt, advanced Scrum, custom roles,
   workflow customization, automation, files and integrations remain deferred.
 
-### Planned M2/M3 operation inventory
+### M2/M3 operation inventory (see operation-level implementation markers)
 
 All paths below are relative to `/api/v1`; `{projectId}` consistently names the
 agreement's project `{id}`. The YAML contains each request, response, error and
@@ -427,3 +427,266 @@ operation-specific authorization rule.
 ### Added M2/M3 schemas
 
 `AddProjectMemberRequest`, `AssignBugVerifierRequest`, `AssignWorkItemRequest`, `BugHistoryPageResponse`, `BugHistoryResponse`, `BugPageResponse`, `BugResponse`, `BugSeverity`, `BugStatus`, `BugTriageOutcome`, `ClientDeliveryStatus`, `ClientDeliverySummaryResponse`, `ClientMilestonePageResponse`, `ClientMilestoneResponse`, `ClientWorkProgressSummary`, `CreateMilestoneRequest`, `CreateProjectRequest`, `CreateSubtaskRequest`, `CreateWorkItemLinkRequest`, `CreateWorkItemRequest`, `EffectiveProjectPermissionsResponse`, `InternalProjectPermissionsResponse`, `ViewerProjectPermissionsResponse`, `MilestonePageResponse`, `MilestoneResponse`, `MilestoneStatus`, `OrdinaryWorkItemResponse`, `ProjectAction`, `ProjectConfigurationResponse`, `ProjectLandingPage`, `ProjectMemberPageResponse`, `ProjectMemberResponse`, `ProjectOverviewResponse`, `ProjectPageResponse`, `ProjectPreferenceFields`, `ProjectPreferenceResponse`, `ProjectResponse`, `ProjectResponsibility`, `ProjectRole`, `ProjectStatus`, `ProjectSummaryResponse`, `ProjectView`, `ReportBugRequest`, `SubmitBugFixRequest`, `TransferOwnershipRequest`, `TriageBugRequest`, `UpdateMilestoneRequest`, `UpdateProjectConfigurationRequest`, `UpdateProjectMemberRequest`, `UpdateProjectPreferenceRequest`, `UpdateProjectRequest`, `UpdateWorkItemRequest`, `VerificationResult`, `VerifyBugRequest`, `WorkItemLinkResponse`, `WorkItemLinkType`, `WorkItemPageResponse`, `WorkItemPriority`, `WorkItemResponse`, `WorkItemStatus`, `WorkItemSummaryResponse`, `WorkItemType`.
+
+
+## Users V7 organization permissions
+
+See [Users permissions](users-permissions.md) for persistence, the Admin replacement
+API and Projects transaction contract. V5 Projects foundation, V6 Work Items foundation
+and V7 organization permissions (including PROJECT_CREATE) are merged into main.
+POST `/api/v1/projects` is merged into main through PR #17. It creates the creator's designated Owner/MANAGER membership
+automatically. Eligible-user selection and membership GET/POST are merged through PR #18; membership updates/removal remain planned.
+Existing migrations are preserved; the verified sequence is V1/V3/V4/V5/V6/V7.
+
+Compatibility clarification: the legacy draft permission route used an opaque
+UserId example and omitted 409. The implemented route uses actual Users UUIDs and
+returns 409 INVALID_PERMISSION_TARGET when an inactive target would receive a NEW
+grant. All existing response fields remain; permissions and effectivePermissions
+are additive. Revoke inactive targets with an empty array; unchanged stored grants
+may remain, but never confer effective access while inactive.
+
+### Project creation implementation
+
+POST `/api/v1/projects` returns 201 and the agreed ProjectResponse. Actor identity comes
+only from WorkSyncPrincipal. ACTIVE status and a current direct PROJECT_CREATE grant
+are checked by Users.requirePermissionForWrite inside an outer writable READ_COMMITTED
+transaction, before Projects writes. ADMIN alone grants no creation authority. Revocation
+is serialized by the existing Users lifecycle lock, held through Project/membership commit.
+Validation rejects unknown properties, non-string JSON values for all text fields,
+blank/overlong names and reversed date ranges. Optional text fields may be omitted;
+explicit null text values are rejected, matching their non-nullable OpenAPI definitions.
+Dates may be omitted or null and retain the existing date parsing rules.
+Safe responses use 400 for invalid bodies, 401 for unauthenticated callers, 403 for
+missing effective permission (pending accounts receive 403; Auth rejects blocked/rejected tokens with 401), and 409 for persistence conflicts after rollback.
+
+Project creation returns `permissions.role=MANAGER`, `responsibility=null`,
+`isOwner=true` and the nine currently implemented Owner capabilities.
+V8 persists project configuration. Existing and newly created projects default to
+`configuration.enabledViews=[]` and `configuration.enabledWorkTypes=[]`.
+GET/PATCH configuration is implemented on `feature/projects-configuration`, not
+merged into main. Overview and Planning remain mandatory. Optional feature
+activation remains unavailable pending frontend readiness and Work Items enforcement
+agreement. Only implemented backend capabilities are advertised. Creation-only Owner
+metadata is not reused for other actors; internal responses derive their role,
+Owner designation and actions from current membership.
+
+Project creation tests include a real deferred Owner/MANAGER foreign-key failure at
+outer commit, not only a simulated repository exception. The complete populated
+response shape and nested creation defaults are asserted. Automated evaluation of
+responses against the entire OpenAPI schema remains a follow-up; no new generic
+schema-validation infrastructure is introduced in this slice.
+
+## Project team management — merged through PR #18
+
+POST `/projects` is merged through PR #17. The following additions are implemented
+in main through PR #18; membership PATCH/DELETE,
+project archiving and frontend work remain planned; ownership transfer is implemented in the slice below, and project details updates are merged through PR #19:
+
+| Endpoint | Authorization and behavior |
+| --- | --- |
+| GET `/projects/{projectId}/eligible-users` | Current ACTIVE Owner/MANAGER; archived project 409; excludes all existing members in PostgreSQL |
+| POST `/projects/{projectId}/members` | Owner adds MANAGER/MEMBER/VIEWER; additional MANAGER adds MEMBER/VIEWER only; 201 safe member response |
+| GET `/projects/{projectId}/members` | ACTIVE Owner/MANAGER and MEMBER; VIEWER denied; archived team remains readable |
+
+All actor identities come from WorkSyncPrincipal. ADMIN and PROJECT_CREATE grants
+alone never provide project access. Unknown/non-disclosable projects return 404;
+known participants lacking capability return 403. Bad request/UUID/pagination data
+returns 400. Archived writes, duplicate memberships and missing/inactive targets
+return safe 409 without disclosing target account details. MEMBER requires one
+TECHNICAL_LEAD/DEVELOPER/QA_TESTER responsibility; MANAGER/VIEWER require none.
+Unknown body properties, including ownership fields, are rejected. Owner designation
+is never changed. Member responses follow the agreed fields plus additive `isOwner`;
+no email, phone, account status or credentials appear in internal team responses.
+
+### Deliberate lookup dependency
+
+Users owns UserSelection (id, firstName, lastName, email), bounded ACTIVE search,
+and user repository access. No general public or authenticated directory endpoint
+is exposed. Projects authorizes Owner/MANAGER access before calling Users. The
+explicitly approved read-only Users query references the existing V5 table
+`project_members(project_id,user_id)` using NOT EXISTS. This deliberate SQL schema
+coupling avoids loading all users/members and permits identical ACTIVE/search/
+exclusion predicates for page content and totalElements. Renaming that Projects
+schema requires coordination with Users. There is no cross-domain repository access,
+JPA relationship or new migration. Search is optional, trimmed/case-insensitive literal
+full-name/email substring matching (max 100); % and _ are literal. Ordering is fixed
+lower(last_name), lower(first_name), id ASC. Pages are zero-based, size 1–100, default 20.
+
+Team pages use createdAt DESC,userId DESC and batch-load safe display names only for
+that page's users, including inactive existing members. Membership is not silently
+removed when an account is blocked. The agreed policy permits current ACTIVE
+Project Owners, MANAGERs and MEMBERs to view the internal team directory. VIEWERs
+must not access it. Eligible-user search remains restricted to Owner/MANAGER.
+
+### Account lifecycle concurrency
+
+Additions run in one writable READ_COMMITTED transaction. A trusted Users lookup
+write guard joins it with MANDATORY propagation, reuses the exact V7 lifecycle
+advisory lock, and checks current ACTIVE actor state using a scalar query. Projects
+then locks/refetches the Project row and rechecks membership/Owner rules. A fresh
+ACTIVE target query occurs under the same Users lock before insertion. All locks
+remain until outer commit/rollback. Blocking winning the lock prevents an addition;
+a successful insertion winning the lock commits before blocking can finish. Existing
+V7 permission checks and lock semantics remain unchanged. The existing unique
+project/user constraint remains authoritative for concurrent duplicates. No existing
+migration, Auth, Notifications, Work Items or frontend behavior is modified.
+
+Team endpoint pagination is validated before repository access. The supported offset
+is `(long) page * size <= 2147483647`, with page >= 0 and size 1–100. Unsupported
+offsets return safe 400 INVALID_PROJECT_REQUEST; the exact maximum offset is accepted
+(e.g. page=2147483647,size=1) and returns an empty page with the matching total when
+beyond the available rows. These bounds apply only to the team endpoints and the
+Users directory helper; no unrelated pagination behavior is changed.
+
+## Projects list, details and updates — merged through PR #19
+
+Project Creation (PR #17), Team Management (PR #18), and these list/details/update
+endpoints (PR #19) are merged; other planned routes retain their existing status:
+
+| Endpoint | Behavior |
+| --- | --- |
+| GET `/projects` | ACTIVE actor's own memberships only; optional status filter; safe ProjectSummaryResponse pages |
+| GET `/projects/{projectId}` | Current ACTIVE participant; internal ProjectResponse for Owner/MANAGER/MEMBER, safe summary for VIEWER |
+| PATCH `/projects/{projectId}` | Current ACTIVE Owner/MANAGER only; partial brief/date update; archived projects reject writes |
+
+No ADMIN or PROJECT_CREATE bypass exists. The list query joins current project
+memberships in PostgreSQL, filters status before pagination/counting, and fixes
+createdAt DESC,id DESC ordering. Only status/page/size are accepted. Offset validation
+uses long arithmetic and the existing 2147483647 maximum. Empty memberships return
+empty content; hidden/missing project IDs return safe 404. Viewers never receive
+creator/Owner identifiers, briefs, team data, internal configuration or permissions.
+The summary contains only id/name/status plus the actor's role/responsibility/isOwner.
+Internal responses compute those permissions from the actor's actual membership;
+optional-feature configuration is now persisted by V8, with empty defaults and activation disabled; actions reflect current implemented capabilities.
+
+PATCH tracks field presence: omitted values retain their current stored values;
+explicit null clears startDate/dueDate only. All six text fields require JSON strings;
+name must remain nonblank and <=200 characters. Unknown/protected properties,
+empty patches, malformed dates and invalid merged date ranges return safe 400.
+Validation applies after merging the patch with the locked current Project, so
+concurrent partial updates preserve each other's omitted fields. The outer writable
+READ_COMMITTED transaction reuses Users' existing ACTIVE-actor lifecycle guard
+before the Project row lock, then refreshes and rechecks authority/status. No new
+Users interface, permission grant, migration or ownership/membership change is needed.
+The complete transaction rolls back on failure; updatedAt changes on persisted edits.
+Ownership transfer is implemented in the separate slice below. Archive, member
+PATCH/DELETE, feature settings and frontend work remain outside this slice. No new unresolved contract decisions are introduced;
+previous configurable-feature policy and generic response-schema validation remain
+follow-ups.
+
+## Effective project permissions — merged through PR #20
+
+GET `/api/v1/projects/{projectId}/permissions/me` is merged through PR #20. Identity comes only from WorkSyncPrincipal. The read-only service
+reuses ProjectAccessService.getMemberAccess, which checks current ACTIVE account,
+current membership/responsibility, Owner designation and project lifecycle from the
+database. Missing or non-disclosable projects return safe 404; neither ADMIN nor a
+PROJECT_CREATE organization grant bypasses membership.
+
+The approved action-vocabulary update describes implemented Projects APIs only:
+
+| Participant | ACTIVE project actions |
+| --- | --- |
+| Owner | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, UPDATE_PROJECT_DETAILS, UPDATE_PROJECT_CONFIGURATION, SELECT_ELIGIBLE_USERS, ADD_PROJECT_MEMBER, ADD_PROJECT_MANAGER, TRANSFER_PROJECT_OWNERSHIP |
+| Additional MANAGER | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, UPDATE_PROJECT_DETAILS, UPDATE_PROJECT_CONFIGURATION, SELECT_ELIGIBLE_USERS, ADD_PROJECT_MEMBER |
+| MEMBER / TECHNICAL_LEAD | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION |
+| MEMBER / DEVELOPER | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION |
+| MEMBER / QA_TESTER | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION |
+| VIEWER | VIEW_PROJECT |
+
+Archived projects retain only viewing actions: VIEW_PROJECT for everyone and
+VIEW_PROJECT_TEAM and VIEW_PROJECT_CONFIGURATION for Owner/MANAGER/MEMBER. ADD_PROJECT_MEMBER means adding MEMBER
+or VIEWER, with existing responsibility rules; only Owner may ADD_PROJECT_MANAGER.
+Ownership transfer is now advertised only to the ACTIVE Owner of a non-archived project.
+Demotion, member removal and archive capabilities remain unadvertised. Configuration read/update actions are implemented on feature/projects-configuration. Work Items and delivery enum
+values remain in the draft/shared authorization vocabulary, but are excluded from
+these UI hints until backend functionality and enabled-feature policy support them.
+Existing Work Items authorization behavior is not changed by this endpoint.
+
+Internal ProjectPermissionsResponse includes role, primary responsibility,
+isOwner, current actions and the persisted enabledViews/enabledWorkTypes. Existing creation
+and internal details/update responses use the same shared calculation. Overview
+and Planning remain mandatory; V8 persists feature settings without enabling work functionality. VIEWER uses a separate closed DTO with role VIEWER, null
+responsibility, isOwner false, actions [VIEW_PROJECT], availableDeliveryFeatures [].
+It contains no configuration, account/participant identifiers or internal controls.
+Future delivery availability never implies publication approval.
+
+Action responses are descriptive navigation/presentation snapshots, not write
+authorization. Each server operation continues to enforce current authority, and
+writes retain the existing V7 lifecycle-lock and Projects transaction boundaries.
+The effective-permissions slice introduced no migration or cross-module implementation. The configuration slice below adds V8 persistence; feature activation, Work Items/delivery APIs and other planned Projects mutations remain separate work.
+
+## Ownership transfer — merged through PR #21
+
+POST `/api/v1/projects/{projectId}/ownership-transfer` is merged through PR #21. Only the current ACTIVE designated Owner may call it. The body has
+one required UUID `newOwnerUserId`; unknown/malformed/null values return safe 400.
+The target must be different, ACTIVE and an existing MANAGER in this same project.
+Self/inactive/non-Manager/non-member/missing targets return safe 409
+PROJECT_OWNERSHIP_CONFLICT without exposing account details. Archived transfers
+return 409 PROJECT_ARCHIVED; non-Owner participants 403, hidden/missing projects 404.
+ADMIN and PROJECT_CREATE alone never grant transfer authority.
+
+A writable READ_COMMITTED transaction acquires the unchanged Users lifecycle lock
+before the Project row lock, refreshes the Project, rechecks current Owner and
+membership, locks actor/target membership rows in UUID order and refreshes them,
+then checks current ACTIVE target state. Only owner_user_id is changed; creator,
+status, brief and both MANAGER memberships are preserved. V5's deferred composite
+Owner/MANAGER FK remains authoritative at commit. Failure rolls back the complete
+transaction. Concurrent transfers from the same previous Owner serialize; after
+one succeeds, the other loses Owner authorization. Account blocking that wins the
+lifecycle lock prevents an ineligible target from becoming Owner.
+
+The 200 ProjectResponse belongs to the acting previous Owner: ownerUserId identifies
+the new Owner, while permissions.isOwner is false and Owner-only actions disappear.
+The new Owner's next permissions lookup includes ADD_PROJECT_MANAGER and
+TRANSFER_PROJECT_OWNERSHIP. Archived projects expose neither action. Transfer hints
+represent role/lifecycle authority, not a promise that an eligible target exists;
+the mutation always validates the selected target again.
+
+Membership PATCH/DELETE and eligibility-reducing changes remain deferred pending
+agreement with Work Items on membership-impact assessment and a shared writer lock/
+recheck protocol. No cross-module reference query, Work Items change, migration,
+member role update/removal or new public user-directory endpoint is introduced.
+
+
+## Project configuration — feature/projects-configuration
+
+GET and PATCH `/api/v1/projects/{projectId}/configuration` are implemented on this
+feature branch, not yet main. Ownership transfer is merged through PR #21.
+V8 adds `project_enabled_views(project_id, view)` and
+`project_enabled_work_types(project_id, work_type)`, with composite primary keys,
+Projects foreign keys and allowed-value checks. Existing and new projects have
+empty collections; Overview and Planning are mandatory, outside these collections.
+This supersedes the earlier response-only temporary configuration defaults.
+
+GET requires a current ACTIVE Owner/MANAGER/MEMBER. VIEWER receives 403 for an
+accessible project; missing/non-disclosable projects return 404. ADMIN and
+PROJECT_CREATE provide no membership bypass. Authorized internal archived reads
+remain available. PATCH requires Owner/MANAGER and rejects archived projects with
+409. A writable READ_COMMITTED transaction holds the existing Users lifecycle lock
+before the Project row lock, refreshes current state and rechecks membership.
+Concurrent patches serialize; omitted collections are preserved, supplied arrays
+replace only that collection and empty arrays clear it atomically.
+
+All optional features remain unavailable: LIST, BOARD, EPIC, STORY, TASK and BUG.
+Every nonempty selection, including recognized values, returns sanitized 400.
+Unknown fields/values, duplicates, null collections/elements, scalar coercion and
+empty PATCH objects are also rejected. No API can activate an unavailable feature.
+Feature activation requires later agreement on frontend readiness and Work Items
+configuration enforcement, including existing-item access, hierarchy dependencies
+and writer locking/rechecks. Disabling settings never deletes or changes Work
+Items, assignments, relationships or history. No Work Items code is changed.
+
+Internal ProjectResponse and permissions/me return actual persisted settings;
+Viewer projections never contain configuration. VIEW_PROJECT_CONFIGURATION is
+advertised to internal participants, including on archived projects.
+UPDATE_PROJECT_CONFIGURATION is advertised to Owner/MANAGER only on ACTIVE
+projects. Existing Work Items/delivery actions remain unadvertised. These hints
+never replace endpoint authorization. No personal preferences are implemented.
+
+Configuration authorization refreshes the actor's managed membership before checking
+its role/responsibility, including when called from a writable outer transaction.
+PATCH performs that refresh only after acquiring Users lifecycle and Project row
+locks. Future membership writers must acquire the same lifecycle -> Project lock
+order before changing membership and recheck current authority; this slice does
+not implement membership role changes/removal. No caller may enter the write
+service while holding conflicting Project/membership locks ahead of lifecycle locks.
