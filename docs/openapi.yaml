@@ -14,9 +14,10 @@ info:
     docs/api-contract.md for the existing password-reset path mismatch.
 
     Modules 2/3 (V13 agreement): project creation, eligible-user lookup and membership GET/POST are merged into main.
-    Project GET list/details and PATCH details are merged. GET project permissions/me is merged. Ownership transfer is merged through PR #21. Configuration GET/PATCH is merged through PR #22. Milestone GET/POST/PATCH is implemented on feature/projects-milestones, not yet main; Work Items and Bugs HTTP operations are implemented on the current feature branch (excluding planned delivery-progress). See docs/api-contract.md for authority rules and
-    Project GET list/details and PATCH details are merged. GET project permissions/me is merged. Ownership transfer is merged through PR #21. Configuration GET/PATCH is merged through PR #22. Milestones are merged through PR #23. Archive PATCH is implemented on feature/projects-archiving, not yet main; other Projects,
-    Work Items core mutations, assignments, subtasks and relationships are merged through PR #13 and PR #24; remaining Bugs operations are planned. See docs/api-contract.md for authority rules and
+    Project GET list/details and PATCH details, permissions, ownership transfer, configuration, milestones and archive are merged through PR #25.
+    Work Items core, relationships, assignments, Bugs lifecycle and work summaries are merged through PR #13, PR #24 and PR #26.
+    Preference GET/PATCH is implemented on feature/projects-workspace-preferences, not yet main; remaining Projects operations remain planned. Delivery progress is merged through PR #27.
+    See docs/api-contract.md for authority rules and
     explicitly unresolved/proposed choices; x-contract-decision marks proposals.
     Existing Module 1 operations and behavior are unchanged.
 
@@ -1099,7 +1100,7 @@ paths:
         Current implemented actions derive from membership, role, Owner designation and archived state. Active Owner
         receives VIEW_PROJECT, VIEW_PROJECT_TEAM, UPDATE_PROJECT_DETAILS, SELECT_ELIGIBLE_USERS, ADD_PROJECT_MEMBER,
         ADD_PROJECT_MANAGER, TRANSFER_PROJECT_OWNERSHIP, VIEW_PROJECT_CONFIGURATION and UPDATE_PROJECT_CONFIGURATION, VIEW_PROJECT_MILESTONES, CREATE_PROJECT_MILESTONE, UPDATE_PROJECT_MILESTONE and ARCHIVE_PROJECT. Additional MANAGER lacks all three Owner-only actions. MEMBER responsibilities receive only
-        VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION and VIEW_PROJECT_MILESTONES. VIEWER receives only VIEW_PROJECT. Archived projects expose read actions
+        VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, VIEW_PROJECT_MILESTONES, VIEW_PROJECT_PREFERENCES and UPDATE_PROJECT_PREFERENCES. VIEWER receives only VIEW_PROJECT. Archived Members retain VIEW_PROJECT_PREFERENCES but not UPDATE_PROJECT_PREFERENCES. Archived projects expose read actions
         only. Internal configuration comes from V8 persistence; optional features remain unavailable for activation. Work/delivery/demotion/removal actions remain unadvertised. ARCHIVE_PROJECT is Owner-only and absent after archiving. Hints never replace operation-specific authorization or publish content.'
       security:
       - BearerAuth: []
@@ -1201,11 +1202,11 @@ paths:
       - Projects
       operationId: getMyProjectPreferences
       summary: Read own workspace preferences
-      x-implementation-status: planned
+      x-implementation-status: implemented
       description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
         per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
         non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
-        returns 403. Authorization: MEMBER only (any responsibility); Manager/Viewer support deferred. '
+        returns 403. Implemented on feature/projects-workspace-preferences, not yet main. Authorization: MEMBER only (any responsibility); Owner/Manager/Viewer denied. V11 persists personal settings; GET without a saved row returns defaults without inserting. Archived GET is allowed. Canonical UUID paths required. '
       security:
       - BearerAuth: []
       x-authorization: MEMBER only (any responsibility); Manager/Viewer support deferred.
@@ -1233,11 +1234,11 @@ paths:
       - Projects
       operationId: updateMyProjectPreferences
       summary: Update own workspace preferences
-      x-implementation-status: planned
+      x-implementation-status: implemented
       description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
         per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
         non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
-        returns 403. Authorization: MEMBER only; current user from verified principal. Unavailable choices fall back
+        returns 403. Implemented on feature/projects-workspace-preferences, not yet main. Authorization: MEMBER only; current user from verified principal. Writable READ_COMMITTED with Users lifecycle then Project locking and refreshed membership; archived PATCH returns 409. Reject nulls, duplicate keys, unknown properties, incorrect types and empty patches. Unavailable choices remain saved and fall back
         to an authorized page and never enable disabled project features.'
       security:
       - BearerAuth: []
@@ -3183,11 +3184,15 @@ components:
       - CREATE_PROJECT_MILESTONE
       - UPDATE_PROJECT_MILESTONE
       - ARCHIVE_PROJECT
+      - VIEW_PROJECT_PREFERENCES
+      - UPDATE_PROJECT_PREFERENCES
       description: >-
         Effective permissions advertise only implemented capabilities, subject to current membership and project lifecycle:
         VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, UPDATE_PROJECT_DETAILS, UPDATE_PROJECT_CONFIGURATION,
         SELECT_ELIGIBLE_USERS, ADD_PROJECT_MEMBER, ADD_PROJECT_MANAGER, TRANSFER_PROJECT_OWNERSHIP,
         VIEW_PROJECT_MILESTONES, CREATE_PROJECT_MILESTONE, UPDATE_PROJECT_MILESTONE and ARCHIVE_PROJECT.
+        VIEW_PROJECT_PREFERENCES and UPDATE_PROJECT_PREFERENCES require MEMBER; only viewing survives archiving.
+        Owner/MANAGER/VIEWER receive neither preference action.
         Internal Owner/MANAGER/MEMBER may VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION and VIEW_PROJECT_MILESTONES,
         including on archived projects. CREATE_PROJECT_MILESTONE and UPDATE_PROJECT_MILESTONE require Owner/MANAGER
         on ACTIVE projects. Only Owner may ADD_PROJECT_MANAGER, TRANSFER_PROJECT_OWNERSHIP or ARCHIVE_PROJECT on ACTIVE projects. ADD_PROJECT_MEMBER
@@ -3571,6 +3576,13 @@ components:
       - BOARD
       description: MEMBER landing whitelist. TECHNICAL_OVERVIEW requires TECHNICAL_LEAD; DEVELOPMENT_OVERVIEW requires
         DEVELOPER; TESTING_OVERVIEW requires QA_TESTER. PLANNING always available; LIST/BOARD require project enablement.
+    ProjectPreferencePriority:
+      type: string
+      enum:
+      - LOW
+      - MEDIUM
+      - HIGH
+      description: Contract-restricted personal filter priority; Work Items URGENT is not accepted by preferences.
     ProjectPreferenceFields:
       type: object
       additionalProperties: false
@@ -3588,7 +3600,7 @@ components:
             status:
               $ref: '#/components/schemas/WorkItemStatus'
             priority:
-              $ref: '#/components/schemas/WorkItemPriority'
+              $ref: '#/components/schemas/ProjectPreferencePriority'
             assignedToMe:
               type: boolean
             bugStatus:
@@ -3633,7 +3645,7 @@ components:
         with id DESC tie-breaker (null due dates last); group NONE/STATUS/ASSIGNEE/TYPE. No arbitrary query/property
         expressions. Unknown/structurally invalid values return 400. A recognized but disabled/disallowed saved choice
         falls back to PLANNING; role changes re-resolve permissions. No preference enables features or expands record/action
-        access. Manager/Viewer preference editing deferred.'
+        access. Manager/Viewer preference editing deferred. V11 stores normalized personal settings. Initial defaults are PLANNING view/landing, empty filters, CREATED_AT_DESC sort and NONE grouping. LIST/BOARD and all role overview pages currently resolve to PLANNING pending usability approval. Nulls and duplicate keys are rejected.'
     UpdateProjectPreferenceRequest:
       allOf:
       - $ref: '#/components/schemas/ProjectPreferenceFields'
