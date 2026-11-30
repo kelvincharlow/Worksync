@@ -14,7 +14,7 @@ info:
     docs/api-contract.md for the existing password-reset path mismatch.
 
     Modules 2/3 (V13 agreement): project creation, eligible-user lookup and membership GET/POST are merged into main.
-    Project GET list/details and PATCH details are merged. GET project permissions/me is merged. Ownership transfer is merged through PR #21. Configuration GET/PATCH is merged through PR #22. Milestone GET/POST/PATCH is implemented on feature/projects-milestones, not yet main; Work Items and Bugs HTTP operations are implemented on the current feature branch (excluding planned subtasks and work-summary). See docs/api-contract.md for authority rules and
+    Project GET list/details and PATCH details are merged. GET project permissions/me is merged. Ownership transfer is merged through PR #21. Configuration GET/PATCH is merged through PR #22. Milestone GET/POST/PATCH is implemented on feature/projects-milestones, not yet main; Work Items and Bugs HTTP operations are implemented on the current feature branch (excluding planned delivery-progress). See docs/api-contract.md for authority rules and
     explicitly unresolved/proposed choices; x-contract-decision marks proposals.
     Existing Module 1 operations and behavior are unchanged.
 
@@ -1748,7 +1748,7 @@ paths:
       - Work Items
       operationId: createSubtask
       summary: Create child TASK
-      x-implementation-status: planned
+      x-implementation-status: implemented
       description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
         per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
         non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
@@ -2384,7 +2384,7 @@ paths:
       - Work Items
       operationId: getProjectWorkSummary
       summary: Read internal work aggregates
-      x-implementation-status: planned
+      x-implementation-status: implemented
       description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
         per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
         non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
@@ -3911,34 +3911,21 @@ components:
       properties:
         title:
           type: string
-          maxLength: 200
+          maxLength: 255
           minLength: 1
           pattern: .*\S.*
         description:
           type: string
         priority:
           $ref: '#/components/schemas/WorkItemPriority'
-        milestoneId:
-          type: string
-          format: uuid
-          nullable: true
         assigneeId:
           type: string
           format: uuid
           nullable: true
-        startDate:
-          type: string
-          format: date
-          nullable: true
-        dueDate:
-          type: string
-          format: date
-          nullable: true
       required:
       - title
-      description: Type is always TASK; parent comes from path. Proposed one TASK-subtask level only; same-project parent
+      description: Type is always TASK; parent comes from path. One TASK-subtask level only; same-project parent
         TASK, no nesting under an existing subtask. Developer child assigned to self; QA denied ordinary creation.
-      x-contract-decision: proposed-pending-review
     CreateWorkItemLinkRequest:
       type: object
       additionalProperties: false
@@ -4314,32 +4301,54 @@ components:
         projectId:
           type: string
           format: uuid
-        byType:
-          type: object
-          additionalProperties:
-            type: integer
-            minimum: 0
-        byStatus:
-          type: object
-          additionalProperties:
-            type: integer
-            minimum: 0
-        byBugStatus:
-          type: object
-          additionalProperties:
-            type: integer
-            minimum: 0
-        total:
+        totalItems:
           type: integer
+          format: int64
+          minimum: 0
+        todoCount:
+          type: integer
+          format: int64
+          minimum: 0
+        inProgressCount:
+          type: integer
+          format: int64
+          minimum: 0
+        inReviewCount:
+          type: integer
+          format: int64
+          minimum: 0
+        doneCount:
+          type: integer
+          format: int64
+          minimum: 0
+        epicCount:
+          type: integer
+          format: int64
+          minimum: 0
+        storyCount:
+          type: integer
+          format: int64
+          minimum: 0
+        taskCount:
+          type: integer
+          format: int64
+          minimum: 0
+        bugCount:
+          type: integer
+          format: int64
           minimum: 0
       required:
       - projectId
-      - total
-      - byType
-      - byStatus
-      - byBugStatus
-      description: Internal authorized aggregate; map keys restricted respectively to WorkItemType, WorkItemStatus and
-        BugStatus values. Never returned to VIEWER. Role-aware counts must not include records hidden from caller.
+      - totalItems
+      - todoCount
+      - inProgressCount
+      - inReviewCount
+      - doneCount
+      - epicCount
+      - storyCount
+      - taskCount
+      - bugCount
+      description: Internal authorized aggregate metrics for managers and team members; never returned to VIEWER.
     ProjectOverviewResponse:
       type: object
       additionalProperties: false
