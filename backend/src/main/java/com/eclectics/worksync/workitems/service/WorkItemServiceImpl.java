@@ -5,6 +5,7 @@ import com.eclectics.worksync.projects.entity.ProjectAction;
 import com.eclectics.worksync.projects.entity.ProjectResponsibility;
 import com.eclectics.worksync.projects.exception.ProjectAccessDeniedException;
 import com.eclectics.worksync.projects.service.ProjectAccessService;
+import com.eclectics.worksync.workitems.dto.CreateSubtaskRequest;
 import com.eclectics.worksync.workitems.dto.CreateWorkItemRequest;
 import com.eclectics.worksync.workitems.dto.UpdateWorkItemRequest;
 import com.eclectics.worksync.workitems.dto.WorkItemPageResponse;
@@ -50,7 +51,7 @@ public class WorkItemServiceImpl implements WorkItemService {
         authorizeCreationAction(projectId, actorId, request.type());
 
         UUID effectiveAssigneeId = resolveAndValidateAssignee(
-                projectId, actorId, request);
+                projectId, actorId, request.type(), request.assigneeId());
 
         if (request.parentId() != null) {
             relationshipService.validateParentRelationship(
@@ -70,6 +71,40 @@ public class WorkItemServiceImpl implements WorkItemService {
         );
 
         WorkItem saved = workItemRepository.save(workItem);
+        return WorkItemResponse.fromEntity(saved);
+    }
+
+    @Override
+    public WorkItemResponse createSubtask(
+            UUID projectId, 
+            UUID actorId, 
+            UUID parentId, 
+            CreateSubtaskRequest request) {
+
+        projectAccessService.requireWritable(projectId);
+        projectAccessService.requireAction(
+                projectId, actorId, ProjectAction.CREATE_TASK);
+
+        UUID effectiveAssigneeId = resolveAndValidateAssignee(
+                projectId, actorId, WorkItemType.TASK, request.assigneeId());
+
+        // Validate hierarchy: verifies parent exists, is not an Epic, and is not a subtask
+        relationshipService.validateParentRelationship(
+                projectId, null, WorkItemType.TASK, parentId);
+
+        WorkItem subtask = new WorkItem(
+                UUID.randomUUID(),
+                projectId,
+                WorkItemType.TASK,
+                request.title(),
+                request.description(),
+                request.priority(),
+                actorId,
+                effectiveAssigneeId,
+                parentId
+        );
+
+        WorkItem saved = workItemRepository.save(subtask);
         return WorkItemResponse.fromEntity(saved);
     }
 
@@ -170,25 +205,25 @@ public class WorkItemServiceImpl implements WorkItemService {
     }
 
     private UUID resolveAndValidateAssignee(
-            UUID projectId, UUID actorId, CreateWorkItemRequest request) {
+            UUID projectId, UUID actorId, WorkItemType type, UUID targetAssigneeId) {
 
         ProjectMemberAccess access = projectAccessService.getMemberAccess(projectId, actorId);
 
         if (access.responsibility() == ProjectResponsibility.DEVELOPER) {
-            if (request.type() != WorkItemType.TASK) {
+            if (type != WorkItemType.TASK) {
                 throw new ProjectAccessDeniedException();
             }
-            if (request.assigneeId() != null && !request.assigneeId().equals(actorId)) {
+            if (targetAssigneeId != null && !targetAssigneeId.equals(actorId)) {
                 throw new InvalidAssigneeException(
                         "Developers can only create tasks assigned to themselves");
             }
             return actorId;
         }
 
-        if (request.assigneeId() != null) {
-            projectAccessService.requireAssignableMember(projectId, request.assigneeId());
+        if (targetAssigneeId != null) {
+            projectAccessService.requireAssignableMember(projectId, targetAssigneeId);
         }
 
-        return request.assigneeId();
+        return targetAssigneeId;
     }
 }

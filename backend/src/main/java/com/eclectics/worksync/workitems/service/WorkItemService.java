@@ -1,5 +1,6 @@
 package com.eclectics.worksync.workitems.service;
 
+import com.eclectics.worksync.workitems.dto.CreateSubtaskRequest;
 import com.eclectics.worksync.workitems.dto.CreateWorkItemRequest;
 import com.eclectics.worksync.workitems.dto.UpdateWorkItemRequest;
 import com.eclectics.worksync.workitems.dto.WorkItemPageResponse;
@@ -19,6 +20,16 @@ public interface WorkItemService {
             UUID projectId, 
             UUID actorId, 
             CreateWorkItemRequest request
+    );
+
+    /**
+     * Creates a child subtask (type TASK) under an existing parent, enforcing depth rules.
+     */
+    WorkItemResponse createSubtask(
+            UUID projectId, 
+            UUID actorId, 
+            UUID parentId, 
+            CreateSubtaskRequest request
     );
 
     /**

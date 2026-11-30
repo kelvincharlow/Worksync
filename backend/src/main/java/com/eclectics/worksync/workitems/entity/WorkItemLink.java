@@ -5,19 +5,14 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(
-    name = "work_item_links",
-    uniqueConstraints = {
-        @UniqueConstraint(
-            name = "uk_work_item_link",
-            columnNames = {"source_id", "target_id", "link_type"}
-        )
-    }
-)
+@Table(name = "work_item_links")
 public class WorkItemLink {
 
     @Id
     private UUID id;
+
+    @Column(name = "project_id", nullable = false)
+    private UUID projectId;
 
     @Column(name = "source_id", nullable = false)
     private UUID sourceId;
@@ -34,8 +29,14 @@ public class WorkItemLink {
 
     public WorkItemLink() {}
 
-    public WorkItemLink(UUID id, UUID sourceId, UUID targetId, WorkItemLinkType linkType) {
+    public WorkItemLink(
+            UUID id, 
+            UUID projectId, 
+            UUID sourceId, 
+            UUID targetId, 
+            WorkItemLinkType linkType) {
         this.id = id != null ? id : UUID.randomUUID();
+        this.projectId = projectId;
         this.sourceId = sourceId;
         this.targetId = targetId;
         this.linkType = linkType;
@@ -43,6 +44,7 @@ public class WorkItemLink {
     }
 
     public UUID getId() { return id; }
+    public UUID getProjectId() { return projectId; }
     public UUID getSourceId() { return sourceId; }
     public UUID getTargetId() { return targetId; }
     public WorkItemLinkType getLinkType() { return linkType; }

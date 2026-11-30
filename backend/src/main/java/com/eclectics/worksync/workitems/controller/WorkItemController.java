@@ -1,6 +1,7 @@
 package com.eclectics.worksync.workitems.controller;
 
 import com.eclectics.worksync.auth.security.WorkSyncPrincipal;
+import com.eclectics.worksync.workitems.dto.CreateSubtaskRequest;
 import com.eclectics.worksync.workitems.dto.CreateWorkItemRequest;
 import com.eclectics.worksync.workitems.dto.UpdateWorkItemRequest;
 import com.eclectics.worksync.workitems.dto.WorkItemPageResponse;
@@ -41,6 +42,23 @@ public class WorkItemController {
         UUID actorId = requireAuthenticatedUserId(principal);
         WorkItemResponse response = workItemService.createWorkItem(
                 projectId, actorId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    /**
+     * Creates a child subtask under a designated parent work item.
+     * Path: POST /api/v1/projects/{projectId}/work-items/{workItemId}/subtasks
+     */
+    @PostMapping("/{workItemId}/subtasks")
+    public ResponseEntity<WorkItemResponse> createSubtask(
+            @PathVariable UUID projectId,
+            @PathVariable UUID workItemId,
+            @AuthenticationPrincipal WorkSyncPrincipal principal,
+            @Valid @RequestBody CreateSubtaskRequest request) {
+
+        UUID actorId = requireAuthenticatedUserId(principal);
+        WorkItemResponse response = workItemService.createSubtask(
+                projectId, actorId, workItemId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
