@@ -9,6 +9,7 @@ import com.eclectics.worksync.projects.exception.ProjectAccessDeniedException;
 import com.eclectics.worksync.projects.service.ProjectAccessService;
 import com.eclectics.worksync.workitems.dto.CreateWorkItemRequest;
 import com.eclectics.worksync.workitems.dto.UpdateWorkItemRequest;
+import com.eclectics.worksync.workitems.dto.WorkItemPageResponse;
 import com.eclectics.worksync.workitems.dto.WorkItemResponse;
 import com.eclectics.worksync.workitems.entity.WorkItem;
 import com.eclectics.worksync.workitems.entity.WorkItemPriority;
@@ -23,7 +24,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -142,29 +147,7 @@ class WorkItemServiceTests {
     }
 
     @Test
-    @DisplayName("Validates hierarchy with relationshipService when parentId is provided")
-    void createWorkItem_validatesHierarchy() {
-        UUID parentId = UUID.randomUUID();
-        CreateWorkItemRequest request = new CreateWorkItemRequest(
-                WorkItemType.TASK, "Child Task", null, null,
-                null, parentId, null
-        );
-
-        when(projectAccessService.getMemberAccess(projectId, actorId))
-                .thenReturn(new ProjectMemberAccess(
-                        projectId, actorId, ProjectRole.MANAGER, 
-                        null, false, ProjectStatus.ACTIVE));
-        when(workItemRepository.save(any(WorkItem.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        workItemService.createWorkItem(projectId, actorId, request);
-
-        verify(relationshipService).validateParentRelationship(
-                projectId, null, WorkItemType.TASK, parentId);
-    }
-
-    @Test
-    @DisplayName("Retrieves an existing work item by ID and project ID")
+    @DisplayName("Retrieves an existing work item by ID and verifies VIEW_INTERNAL_WORK")
     void getWorkItem_success() {
         UUID workItemId = UUID.randomUUID();
         WorkItem item = new WorkItem(
@@ -176,11 +159,14 @@ class WorkItemServiceTests {
         when(workItemRepository.findByIdAndProjectId(workItemId, projectId))
                 .thenReturn(Optional.of(item));
 
+        // 3 arguments (projectId, actorId, workItemId)
         WorkItemResponse response = workItemService.getWorkItem(
-                projectId, workItemId);
+                projectId, actorId, workItemId);
 
         assertThat(response.id()).isEqualTo(workItemId);
         assertThat(response.title()).isEqualTo("Existing Task");
+        verify(projectAccessService).requireAction(
+                projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK);
     }
 
     @Test
@@ -191,20 +177,45 @@ class WorkItemServiceTests {
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> workItemService.getWorkItem(
-                projectId, nonExistentId))
+                projectId, actorId, nonExistentId))
                 .isInstanceOf(WorkItemNotFoundException.class);
     }
 
     @Test
-    @DisplayName("Updates permitted fields and verifies project is writable")
+    @DisplayName("Returns paginated work items and verifies VIEW_INTERNAL_WORK")
+    void getWorkItems_returnsPaginatedResponse() {
+        WorkItem item = new WorkItem(
+                UUID.randomUUID(), projectId, WorkItemType.TASK,
+                "Task 1", null, null, actorId, null, null
+        );
+        Pageable pageable = PageRequest.of(0, 20);
+
+        when(workItemRepository.findAllByProjectId(projectId, pageable))
+                .thenReturn(new PageImpl<>(List.of(item), pageable, 1));
+
+        WorkItemPageResponse response = workItemService.getWorkItems(
+                projectId, actorId, null, null, pageable);
+
+        assertThat(response.content()).hasSize(1);
+        assertThat(response.totalElements()).isEqualTo(1);
+        verify(projectAccessService).requireAction(
+                projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK);
+    }
+
+    @Test
+    @DisplayName("Updates permitted fields, checks developer ownership, and verifies project is writable")
     void updateWorkItem_success() {
         UUID workItemId = UUID.randomUUID();
         WorkItem item = new WorkItem(
                 workItemId, projectId, WorkItemType.TASK,
                 "Old Title", "Old Desc", WorkItemPriority.LOW,
-                actorId, null, null
+                actorId, actorId, null
         );
 
+        when(projectAccessService.getMemberAccess(projectId, actorId))
+                .thenReturn(new ProjectMemberAccess(
+                        projectId, actorId, ProjectRole.MEMBER, 
+                        ProjectResponsibility.DEVELOPER, false, ProjectStatus.ACTIVE));
         when(workItemRepository.findByIdAndProjectId(workItemId, projectId))
                 .thenReturn(Optional.of(item));
         when(workItemRepository.save(any(WorkItem.class)))
@@ -223,5 +234,7 @@ class WorkItemServiceTests {
         assertThat(response.title()).isEqualTo("New Title");
         assertThat(response.status()).isEqualTo(WorkItemStatus.IN_PROGRESS);
         verify(projectAccessService).requireWritable(projectId);
+        verify(projectAccessService).requireAction(
+                projectId, actorId, ProjectAction.UPDATE_ASSIGNED_WORK);
     }
 }

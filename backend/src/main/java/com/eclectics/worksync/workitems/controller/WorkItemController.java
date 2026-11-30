@@ -3,19 +3,22 @@ package com.eclectics.worksync.workitems.controller;
 import com.eclectics.worksync.auth.security.WorkSyncPrincipal;
 import com.eclectics.worksync.workitems.dto.CreateWorkItemRequest;
 import com.eclectics.worksync.workitems.dto.UpdateWorkItemRequest;
+import com.eclectics.worksync.workitems.dto.WorkItemPageResponse;
 import com.eclectics.worksync.workitems.dto.WorkItemResponse;
 import com.eclectics.worksync.workitems.entity.WorkItemStatus;
 import com.eclectics.worksync.workitems.entity.WorkItemType;
 import com.eclectics.worksync.workitems.service.WorkItemService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -44,21 +47,27 @@ public class WorkItemController {
     @GetMapping("/{workItemId}")
     public ResponseEntity<WorkItemResponse> getWorkItem(
             @PathVariable UUID projectId,
+            @AuthenticationPrincipal WorkSyncPrincipal principal,
             @PathVariable UUID workItemId) {
 
+        UUID actorId = requireAuthenticatedUserId(principal);
         WorkItemResponse response = workItemService.getWorkItem(
-                projectId, workItemId);
+                projectId, actorId, workItemId);
         return ResponseEntity.ok(response);
     }
 
     @GetMapping
-    public ResponseEntity<List<WorkItemResponse>> getWorkItems(
+    public ResponseEntity<WorkItemPageResponse> getWorkItems(
             @PathVariable UUID projectId,
+            @AuthenticationPrincipal WorkSyncPrincipal principal,
             @RequestParam(required = false) WorkItemStatus status,
-            @RequestParam(required = false) WorkItemType type) {
+            @RequestParam(required = false) WorkItemType type,
+            @PageableDefault(size = 20, sort = "createdAt", 
+                             direction = Sort.Direction.DESC) Pageable pageable) {
 
-        List<WorkItemResponse> response = workItemService.getWorkItems(
-                projectId, status, type);
+        UUID actorId = requireAuthenticatedUserId(principal);
+        WorkItemPageResponse response = workItemService.getWorkItems(
+                projectId, actorId, status, type, pageable);
         return ResponseEntity.ok(response);
     }
 

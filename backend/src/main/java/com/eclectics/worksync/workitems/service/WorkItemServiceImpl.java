@@ -7,6 +7,7 @@ import com.eclectics.worksync.projects.exception.ProjectAccessDeniedException;
 import com.eclectics.worksync.projects.service.ProjectAccessService;
 import com.eclectics.worksync.workitems.dto.CreateWorkItemRequest;
 import com.eclectics.worksync.workitems.dto.UpdateWorkItemRequest;
+import com.eclectics.worksync.workitems.dto.WorkItemPageResponse;
 import com.eclectics.worksync.workitems.dto.WorkItemResponse;
 import com.eclectics.worksync.workitems.entity.WorkItem;
 import com.eclectics.worksync.workitems.entity.WorkItemPriority;
@@ -15,10 +16,11 @@ import com.eclectics.worksync.workitems.entity.WorkItemType;
 import com.eclectics.worksync.workitems.exception.InvalidAssigneeException;
 import com.eclectics.worksync.workitems.exception.WorkItemNotFoundException;
 import com.eclectics.worksync.workitems.repository.WorkItemRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -44,22 +46,17 @@ public class WorkItemServiceImpl implements WorkItemService {
             UUID actorId, 
             CreateWorkItemRequest request) {
 
-        // 1. Guard: Reject writes if project is archived
         projectAccessService.requireWritable(projectId);
-
-        // 2. Authorize action by type
         authorizeCreationAction(projectId, actorId, request.type());
 
-        // 3. Enforce developer self-assignment and validate assignees
-        UUID effectiveAssigneeId = resolveAndValidateAssignee(projectId, actorId, request);
+        UUID effectiveAssigneeId = resolveAndValidateAssignee(
+                projectId, actorId, request);
 
-        // 4. Validate hierarchy, depth limits, and cycle prevention
         if (request.parentId() != null) {
             relationshipService.validateParentRelationship(
                     projectId, null, request.type(), request.parentId());
         }
 
-        // 5. Persist with 9-parameter constructor
         WorkItem workItem = new WorkItem(
                 UUID.randomUUID(),
                 projectId,
@@ -78,7 +75,10 @@ public class WorkItemServiceImpl implements WorkItemService {
 
     @Override
     @Transactional(readOnly = true)
-    public WorkItemResponse getWorkItem(UUID projectId, UUID workItemId) {
+    public WorkItemResponse getWorkItem(UUID projectId, UUID actorId, UUID workItemId) {
+        projectAccessService.requireAction(
+                projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK);
+
         WorkItem item = workItemRepository.findByIdAndProjectId(workItemId, projectId)
                 .orElseThrow(() -> new WorkItemNotFoundException(workItemId));
         return WorkItemResponse.fromEntity(item);
@@ -86,18 +86,33 @@ public class WorkItemServiceImpl implements WorkItemService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<WorkItemResponse> getWorkItems(
+    public WorkItemPageResponse getWorkItems(
             UUID projectId, 
+            UUID actorId, 
             WorkItemStatus status, 
-            WorkItemType type) {
+            WorkItemType type, 
+            Pageable pageable) {
 
-        List<WorkItem> items = workItemRepository.findAllByProjectId(projectId);
+        projectAccessService.requireAction(
+                projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK);
 
-        return items.stream()
-                .filter(item -> status == null || item.getStatus() == status)
-                .filter(item -> type == null || item.getType() == type)
-                .map(WorkItemResponse::fromEntity)
-                .toList();
+        Page<WorkItem> itemsPage;
+        if (status != null && type != null) {
+            itemsPage = workItemRepository.findAllByProjectIdAndStatusAndType(
+                    projectId, status, type, pageable);
+        } else if (status != null) {
+            itemsPage = workItemRepository.findAllByProjectIdAndStatus(
+                    projectId, status, pageable);
+        } else if (type != null) {
+            itemsPage = workItemRepository.findAllByProjectIdAndType(
+                    projectId, type, pageable);
+        } else {
+            itemsPage = workItemRepository.findAllByProjectId(
+                    projectId, pageable);
+        }
+
+        Page<WorkItemResponse> responsePage = itemsPage.map(WorkItemResponse::fromEntity);
+        return WorkItemPageResponse.fromPage(responsePage);
     }
 
     @Override
@@ -107,25 +122,38 @@ public class WorkItemServiceImpl implements WorkItemService {
             UUID actorId, 
             UpdateWorkItemRequest request) {
 
-        // 1. Guard: Reject writes if project is archived
         projectAccessService.requireWritable(projectId);
+        projectAccessService.requireAction(
+                projectId, actorId, ProjectAction.UPDATE_ASSIGNED_WORK);
 
         WorkItem item = workItemRepository.findByIdAndProjectId(workItemId, projectId)
                 .orElseThrow(() -> new WorkItemNotFoundException(workItemId));
 
-        // 2. Update details
+        validateDeveloperUpdateOwnership(projectId, actorId, item);
+
         if (request.title() != null || request.description() != null 
                 || request.priority() != null) {
             item.updateDetails(request.title(), request.description(), request.priority());
         }
 
-        // 3. Update status
         if (request.status() != null) {
             item.changeStatus(request.status());
         }
 
         WorkItem updated = workItemRepository.save(item);
         return WorkItemResponse.fromEntity(updated);
+    }
+
+    private void validateDeveloperUpdateOwnership(
+            UUID projectId, UUID actorId, WorkItem item) {
+        ProjectMemberAccess access = projectAccessService.getMemberAccess(projectId, actorId);
+        if (access.responsibility() == ProjectResponsibility.DEVELOPER) {
+            boolean isAssignee = actorId.equals(item.getAssigneeId());
+            boolean isCreator = actorId.equals(item.getCreatorId());
+            if (!isAssignee && !isCreator) {
+                throw new ProjectAccessDeniedException();
+            }
+        }
     }
 
     private void authorizeCreationAction(UUID projectId, UUID actorId, WorkItemType type) {
@@ -146,9 +174,8 @@ public class WorkItemServiceImpl implements WorkItemService {
 
         ProjectMemberAccess access = projectAccessService.getMemberAccess(projectId, actorId);
 
-        // Developers can only create self-assigned Tasks
         if (access.responsibility() == ProjectResponsibility.DEVELOPER) {
-           if (request.type() != WorkItemType.TASK) {
+            if (request.type() != WorkItemType.TASK) {
                 throw new ProjectAccessDeniedException();
             }
             if (request.assigneeId() != null && !request.assigneeId().equals(actorId)) {
@@ -158,7 +185,6 @@ public class WorkItemServiceImpl implements WorkItemService {
             return actorId;
         }
 
-        // For Managers and Tech Leads, validate assignee if provided
         if (request.assigneeId() != null) {
             projectAccessService.requireAssignableMember(projectId, request.assigneeId());
         }

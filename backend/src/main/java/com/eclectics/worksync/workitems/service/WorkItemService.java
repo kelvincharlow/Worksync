@@ -2,17 +2,18 @@ package com.eclectics.worksync.workitems.service;
 
 import com.eclectics.worksync.workitems.dto.CreateWorkItemRequest;
 import com.eclectics.worksync.workitems.dto.UpdateWorkItemRequest;
+import com.eclectics.worksync.workitems.dto.WorkItemPageResponse;
 import com.eclectics.worksync.workitems.dto.WorkItemResponse;
 import com.eclectics.worksync.workitems.entity.WorkItemStatus;
 import com.eclectics.worksync.workitems.entity.WorkItemType;
+import org.springframework.data.domain.Pageable;
 
-import java.util.List;
 import java.util.UUID;
 
 public interface WorkItemService {
 
     /**
-     * Creates a new EPIC, STORY, or TASK within a project.
+     * Creates a new EPIC, STORY, or TASK within a project with role authorization.
      */
     WorkItemResponse createWorkItem(
             UUID projectId, 
@@ -21,21 +22,27 @@ public interface WorkItemService {
     );
 
     /**
-     * Retrieves an authorized work item by its ID and project ID.
+     * Retrieves an authorized work item by ID, verifying VIEW_INTERNAL_WORK.
      */
-    WorkItemResponse getWorkItem(UUID projectId, UUID workItemId);
-
-    /**
-     * Lists all work items in a project with optional status and type filters.
-     */
-    List<WorkItemResponse> getWorkItems(
+    WorkItemResponse getWorkItem(
             UUID projectId, 
-            WorkItemStatus status, 
-            WorkItemType type
+            UUID actorId, 
+            UUID workItemId
     );
 
     /**
-     * Updates permitted fields (title, description, status, priority, milestone).
+     * Returns paginated, filtered work items, blocking unauthorized roles (VIEWER).
+     */
+    WorkItemPageResponse getWorkItems(
+            UUID projectId, 
+            UUID actorId, 
+            WorkItemStatus status, 
+            WorkItemType type, 
+            Pageable pageable
+    );
+
+    /**
+     * Updates permitted fields, enforcing developer task ownership rules.
      */
     WorkItemResponse updateWorkItem(
             UUID projectId, 

@@ -1,7 +1,10 @@
 package com.eclectics.worksync.workitems.controller;
 
+import com.eclectics.worksync.projects.exception.ProjectAccessDeniedException;
+import com.eclectics.worksync.projects.exception.ProjectArchivedException;
 import com.eclectics.worksync.workitems.dto.WorkItemErrorResponse;
 import com.eclectics.worksync.workitems.exception.InvalidAssigneeException;
+import com.eclectics.worksync.workitems.exception.InvalidWorkItemRelationshipException;
 import com.eclectics.worksync.workitems.exception.WorkItemNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,12 +24,48 @@ public class WorkItemExceptionHandler {
                         "WORK_ITEM_NOT_FOUND", ex.getMessage()));
     }
 
+    @ExceptionHandler(ProjectAccessDeniedException.class)
+    public ResponseEntity<WorkItemErrorResponse> handleAccessDenied(
+            ProjectAccessDeniedException ex) {
+        String message = ex.getMessage() != null 
+                ? ex.getMessage() 
+                : "Project access denied";
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new WorkItemErrorResponse("ACCESS_DENIED", message));
+    }
+
+    @ExceptionHandler(ProjectArchivedException.class)
+    public ResponseEntity<WorkItemErrorResponse> handleArchived(
+            ProjectArchivedException ex) {
+        String message = ex.getMessage() != null 
+                ? ex.getMessage() 
+                : "Project is archived and cannot be modified";
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new WorkItemErrorResponse("PROJECT_ARCHIVED", message));
+    }
+
     @ExceptionHandler(InvalidAssigneeException.class)
     public ResponseEntity<WorkItemErrorResponse> handleInvalidAssignee(
             InvalidAssigneeException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new WorkItemErrorResponse(
                         "INVALID_ASSIGNEE", ex.getMessage()));
+    }
+
+    @ExceptionHandler(InvalidWorkItemRelationshipException.class)
+    public ResponseEntity<WorkItemErrorResponse> handleInvalidRelationship(
+            InvalidWorkItemRelationshipException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new WorkItemErrorResponse(
+                        "INVALID_RELATIONSHIP", ex.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<WorkItemErrorResponse> handleIllegalArgument(
+            IllegalArgumentException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new WorkItemErrorResponse(
+                        "INVALID_REQUEST", ex.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

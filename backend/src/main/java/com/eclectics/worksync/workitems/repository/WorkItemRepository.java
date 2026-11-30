@@ -45,6 +45,14 @@ public interface WorkItemRepository extends JpaRepository<WorkItem, UUID> {
     Page<WorkItem> findAllByProjectIdAndStatus(
             UUID projectId, WorkItemStatus status, Pageable pageable);
 
+    // Combined status and type filter with pagination
+    Page<WorkItem> findAllByProjectIdAndStatusAndType(
+            UUID projectId, 
+            WorkItemStatus status, 
+            WorkItemType type, 
+            Pageable pageable
+    );
+
     // Aggregation counts
     long countByProjectId(UUID projectId);
 

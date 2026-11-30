@@ -2,6 +2,7 @@ package com.eclectics.worksync.workitems.controller;
 
 import com.eclectics.worksync.auth.security.WorkSyncPrincipal;
 import com.eclectics.worksync.workitems.dto.CreateWorkItemRequest;
+import com.eclectics.worksync.workitems.dto.WorkItemPageResponse;
 import com.eclectics.worksync.workitems.dto.WorkItemResponse;
 import com.eclectics.worksync.workitems.entity.WorkItemPriority;
 import com.eclectics.worksync.workitems.entity.WorkItemStatus;
@@ -17,6 +18,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.MethodParameter;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -24,8 +28,13 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.support.WebDataBinderFactory;
+import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -52,6 +61,23 @@ class WorkItemControllerTests {
     private final UUID actorId = UUID.randomUUID();
     private Authentication auth;
 
+    // Direct resolver: tells MockMvc how to resolve Pageable parameters
+    private final HandlerMethodArgumentResolver pageableResolver = 
+            new HandlerMethodArgumentResolver() {
+        @Override
+        public boolean supportsParameter(MethodParameter parameter) {
+            return Pageable.class.isAssignableFrom(parameter.getParameterType());
+        }
+
+        @Override
+        public Object resolveArgument(MethodParameter parameter,
+                                      ModelAndViewContainer mavContainer,
+                                      NativeWebRequest webRequest,
+                                      WebDataBinderFactory binderFactory) {
+            return PageRequest.of(0, 20);
+        }
+    };
+
     @BeforeEach
     void setUp() {
         WorkSyncPrincipal principal = new WorkSyncPrincipal(actorId, "user@example.com");
@@ -60,7 +86,10 @@ class WorkItemControllerTests {
 
         mockMvc = MockMvcBuilders
                 .standaloneSetup(workItemController)
-                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
+                .setCustomArgumentResolvers(
+                        new AuthenticationPrincipalArgumentResolver(),
+                        pageableResolver
+                )
                 .setControllerAdvice(new WorkItemExceptionHandler())
                 .build();
     }
@@ -96,6 +125,7 @@ class WorkItemControllerTests {
                 .thenReturn(mockResponse);
 
         mockMvc.perform(post("/api/v1/projects/{projectId}/work-items", projectId)
+                .principal(auth)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
@@ -107,7 +137,6 @@ class WorkItemControllerTests {
     @Test
     @DisplayName("POST returns 401 Unauthorized when caller is unauthenticated")
     void createWorkItem_unauthenticated_returns401() throws Exception {
-        // Clear security context to simulate an unauthenticated request
         SecurityContextHolder.clearContext();
 
         UUID projectId = UUID.randomUUID();
@@ -135,6 +164,7 @@ class WorkItemControllerTests {
         );
 
         mockMvc.perform(post("/api/v1/projects/{projectId}/work-items", projectId)
+                .principal(auth)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
@@ -142,7 +172,7 @@ class WorkItemControllerTests {
     }
 
     @Test
-    @DisplayName("GET returns 200 OK with work item details")
+    @DisplayName("GET returns 200 OK with work item details when authenticated")
     void getWorkItem_found_returns200() throws Exception {
         UUID projectId = UUID.randomUUID();
         UUID workItemId = UUID.randomUUID();
@@ -155,11 +185,12 @@ class WorkItemControllerTests {
                 Instant.now(), Instant.now()
         );
 
-        when(workItemService.getWorkItem(projectId, workItemId))
+        when(workItemService.getWorkItem(projectId, actorId, workItemId))
                 .thenReturn(mockResponse);
 
         mockMvc.perform(get("/api/v1/projects/{projectId}/work-items/{workItemId}",
-                projectId, workItemId))
+                projectId, workItemId)
+                .principal(auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(workItemId.toString()))
                 .andExpect(jsonPath("$.title").value("Task 1"));
@@ -171,12 +202,38 @@ class WorkItemControllerTests {
         UUID projectId = UUID.randomUUID();
         UUID nonExistentId = UUID.randomUUID();
 
-        when(workItemService.getWorkItem(projectId, nonExistentId))
+        when(workItemService.getWorkItem(projectId, actorId, nonExistentId))
                 .thenThrow(new WorkItemNotFoundException(nonExistentId));
 
         mockMvc.perform(get("/api/v1/projects/{projectId}/work-items/{workItemId}",
-                projectId, nonExistentId))
+                projectId, nonExistentId)
+                .principal(auth))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("WORK_ITEM_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("GET returns 200 OK with paginated WorkItemPageResponse")
+    void getWorkItems_returnsPaginatedResponse() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        WorkItemResponse mockItem = new WorkItemResponse(
+                UUID.randomUUID(), projectId, WorkItemType.TASK,
+                "Task 1", null, WorkItemStatus.TODO, WorkItemPriority.LOW,
+                actorId, null, null, Instant.now(), Instant.now()
+        );
+
+        WorkItemPageResponse mockPage = new WorkItemPageResponse(
+                List.of(mockItem), 0, 20, 1, 1, true
+        );
+
+        when(workItemService.getWorkItems(eq(projectId), eq(actorId), any(), any(), any()))
+                .thenReturn(mockPage);
+
+        mockMvc.perform(get("/api/v1/projects/{projectId}/work-items", projectId)
+                .principal(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].title").value("Task 1"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.last").value(true));
     }
 }
