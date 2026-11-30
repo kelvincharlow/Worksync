@@ -76,7 +76,7 @@ class ProjectPermissionIntegrationTests {
         if(role!=ProjectRole.VIEWER)expected.addAll(Set.of("VIEW_PROJECT_TEAM","VIEW_PROJECT_CONFIGURATION","VIEW_PROJECT_MILESTONES"));
         if(status==ProjectStatus.ACTIVE && role==ProjectRole.MANAGER) {
             expected.addAll(Set.of("UPDATE_PROJECT_DETAILS","SELECT_ELIGIBLE_USERS","ADD_PROJECT_MEMBER","UPDATE_PROJECT_CONFIGURATION","CREATE_PROJECT_MILESTONE","UPDATE_PROJECT_MILESTONE"));
-            if(isOwner)expected.addAll(Set.of("ADD_PROJECT_MANAGER","TRANSFER_PROJECT_OWNERSHIP"));
+            if(isOwner)expected.addAll(Set.of("ADD_PROJECT_MANAGER","TRANSFER_PROJECT_OWNERSHIP","ARCHIVE_PROJECT"));
         }
         assertThat((List<String>)result.get("actions")).containsExactlyInAnyOrderElementsOf(expected).doesNotHaveDuplicates();
         if(role==ProjectRole.VIEWER) {

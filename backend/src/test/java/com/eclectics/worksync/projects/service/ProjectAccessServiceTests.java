@@ -99,7 +99,7 @@ class ProjectAccessServiceTests {
         if (action == ProjectAction.VIEW_DELIVERY || action == ProjectAction.VIEW_INTERNAL_WORK
                 || action == ProjectAction.VIEW_PROJECT || action == ProjectAction.VIEW_PROJECT_TEAM || action == ProjectAction.VIEW_PROJECT_CONFIGURATION || action == ProjectAction.VIEW_PROJECT_MILESTONES)
             assertThatCode(() -> service.requireAction(projectId, actor, action)).doesNotThrowAnyException();
-        else if(action==ProjectAction.ADD_PROJECT_MANAGER || action==ProjectAction.TRANSFER_PROJECT_OWNERSHIP)
+        else if(action==ProjectAction.ADD_PROJECT_MANAGER || action==ProjectAction.TRANSFER_PROJECT_OWNERSHIP || action==ProjectAction.ARCHIVE_PROJECT)
             assertThatThrownBy(() -> service.requireAction(projectId, actor, action)).isInstanceOf(ProjectAccessDeniedException.class);
         else assertThatThrownBy(() -> service.requireAction(projectId, actor, action)).isInstanceOf(ProjectArchivedException.class);
     }

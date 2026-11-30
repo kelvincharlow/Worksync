@@ -138,7 +138,7 @@ not instructions to implement modules or release them in this change.
 OpenAPI version **0.3.0**, specification **3.0.3**, adds Projects (M2, Kelvin) and
 Work Items/Bugs (M3, Phoebe). Project creation, eligible-user lookup and membership GET/POST
 are merged into main. Project GET list/details and PATCH details are merged through PR #19. Effective permissions
-is merged through PR #20; ownership transfer is merged through PR #21. Configuration GET/PATCH is merged through PR #22; milestone GET/POST/PATCH is implemented on `feature/projects-milestones`; other M2/M3 HTTP operations remain planned. Existing Module 1 paths, operations, schemas,
+is merged through PR #20; ownership transfer is merged through PR #21. Configuration GET/PATCH is merged through PR #22; milestones are merged through PR #23; archive PATCH is implemented on `feature/projects-archiving`; other Projects operations remain planned. Work Items core mutations, assignments, subtasks and relationship operations are merged through PR #13 and PR #24; their archive/write locking integration remains deferred. Existing Module 1 paths, operations, schemas,
 error definitions and public Auth security overrides are preserved. The earlier
 Module 1 sections above describe that baseline. This creation slice does not implement
 other M2/M3 endpoints, feature activation, frontend screens or deployment changes.
@@ -459,7 +459,7 @@ Safe responses use 400 for invalid bodies, 401 for unauthenticated callers, 403 
 missing effective permission (pending accounts receive 403; Auth rejects blocked/rejected tokens with 401), and 409 for persistence conflicts after rollback.
 
 Project creation returns `permissions.role=MANAGER`, `responsibility=null`,
-`isOwner=true` and the twelve currently implemented Owner capabilities.
+`isOwner=true` and the thirteen currently implemented Owner capabilities.
 V8 persists project configuration. Existing and newly created projects default to
 `configuration.enabledViews=[]` and `configuration.enabledWorkTypes=[]`.
 GET/PATCH configuration is merged through PR #22. Overview and Planning remain mandatory. Optional feature
@@ -478,7 +478,7 @@ schema-validation infrastructure is introduced in this slice.
 
 POST `/projects` is merged through PR #17. The following additions are implemented
 in main through PR #18; membership PATCH/DELETE,
-project archiving and frontend work remain planned; ownership transfer is implemented in the slice below, and project details updates are merged through PR #19:
+frontend work remains planned; archiving is implemented on feature/projects-archiving, ownership transfer is merged through PR #21, and project details updates are merged through PR #19:
 
 | Endpoint | Authorization and behavior |
 | --- | --- |
@@ -584,7 +584,7 @@ The approved action-vocabulary update describes implemented Projects APIs only:
 
 | Participant | ACTIVE project actions |
 | --- | --- |
-| Owner | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, UPDATE_PROJECT_DETAILS, UPDATE_PROJECT_CONFIGURATION, SELECT_ELIGIBLE_USERS, ADD_PROJECT_MEMBER, ADD_PROJECT_MANAGER, TRANSFER_PROJECT_OWNERSHIP, VIEW_PROJECT_MILESTONES, CREATE_PROJECT_MILESTONE, UPDATE_PROJECT_MILESTONE |
+| Owner | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, UPDATE_PROJECT_DETAILS, UPDATE_PROJECT_CONFIGURATION, SELECT_ELIGIBLE_USERS, ADD_PROJECT_MEMBER, ADD_PROJECT_MANAGER, TRANSFER_PROJECT_OWNERSHIP, VIEW_PROJECT_MILESTONES, CREATE_PROJECT_MILESTONE, UPDATE_PROJECT_MILESTONE, ARCHIVE_PROJECT |
 | Additional MANAGER | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, UPDATE_PROJECT_DETAILS, UPDATE_PROJECT_CONFIGURATION, SELECT_ELIGIBLE_USERS, ADD_PROJECT_MEMBER, VIEW_PROJECT_MILESTONES, CREATE_PROJECT_MILESTONE, UPDATE_PROJECT_MILESTONE |
 | MEMBER / TECHNICAL_LEAD | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, VIEW_PROJECT_MILESTONES |
 | MEMBER / DEVELOPER | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, VIEW_PROJECT_MILESTONES |
@@ -595,7 +595,7 @@ Archived projects retain only viewing actions: VIEW_PROJECT for everyone and
 VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION and VIEW_PROJECT_MILESTONES for Owner/MANAGER/MEMBER. ADD_PROJECT_MEMBER means adding MEMBER
 or VIEWER, with existing responsibility rules; only Owner may ADD_PROJECT_MANAGER.
 Ownership transfer is now advertised only to the ACTIVE Owner of a non-archived project.
-Demotion, member removal and archive capabilities remain unadvertised. Configuration read/update actions are merged through PR #22; milestone actions are implemented on feature/projects-milestones. Work Items and delivery enum
+Demotion and member removal remain unadvertised; ARCHIVE_PROJECT is advertised only to the current Owner on ACTIVE projects. Configuration read/update actions are merged through PR #22; milestone actions are merged through PR #23. Work Items and delivery enum
 values remain in the draft/shared authorization vocabulary, but are excluded from
 these UI hints until backend functionality and enabled-feature policy support them.
 Existing Work Items authorization behavior is not changed by this endpoint.
@@ -689,11 +689,10 @@ not implement membership role changes/removal. No caller may enter the write
 service while holding conflicting Project/membership locks ahead of lifecycle locks.
 
 
-## Project milestones — feature/projects-milestones
+## Project milestones — merged through PR #23
 
 GET/POST `/api/v1/projects/{projectId}/milestones` and PATCH
-`/api/v1/projects/{projectId}/milestones/{milestoneId}` are implemented on this
-feature branch, not yet main. V9 adds project_milestones with required UUID id,
+`/api/v1/projects/{projectId}/milestones/{milestoneId}` are merged through PR #23. V9 adds project_milestones with required UUID id,
 project_id, title, due_date, status and creation/update timestamps. Project FK uses
 ON DELETE RESTRICT; index (project_id, due_date, id) supports fixed stable ordering.
 No automatic milestones or publication records are created; V1–V8 remain unchanged.
@@ -731,3 +730,51 @@ projects. CREATE_PROJECT_MILESTONE/UPDATE_PROJECT_MILESTONE are advertised only 
 Owner/MANAGER on ACTIVE projects. VIEWER gets no publication/milestone action;
 its listing endpoint remains an empty privacy-preserving response. Other Work
 Items/delivery capabilities and optional feature activation remain unavailable.
+
+
+## Project archiving — feature/projects-archiving
+
+PATCH `/api/v1/projects/{projectId}/archive` is implemented on this feature branch,
+not yet main. Only the current ACTIVE designated Owner may archive. Additional
+Managers, Members, Viewers, ADMIN and PROJECT_CREATE alone cannot bypass ownership.
+Known non-Owner participants receive safe 403; unknown/nondisclosable projects 404.
+Project ID requires canonical 8-4-4-4-12 hexadecimal UUID text (either case). The
+endpoint is bodyless; nonempty bodies, shortened/nonstandard UUIDs return safe 400.
+
+Only ACTIVE -> ARCHIVED is allowed. Repeated Owner archive returns 409
+PROJECT_ARCHIVED. The response is 200 ProjectResponse with ARCHIVED status and
+permissions recalculated after the change, preserving Owner/MANAGER metadata and
+read actions only. ARCHIVE_PROJECT appears solely for the current Owner of an
+ACTIVE project. No migration, restore, delete or general status setter is added.
+Only status and updatedAt change; ownership, team, configuration, milestones, Work
+Items and historical records remain intact. Archiving neither publishes data nor
+changes feature enablement or milestone completion.
+
+The writable READ_COMMITTED transaction acquires the existing V7 Users lifecycle
+lock before the Project pessimistic row lock. Project and membership are refreshed
+before current Owner authorization. The complete operation rolls back on failure.
+All implemented Projects mutation services share compatible lock ordering and
+refresh/recheck archived state: details, membership addition, ownership transfer,
+configuration, milestones and competing archive. If another mutation commits first,
+archive sees its result; a winning ownership transfer removes the old Owner's
+archive authority. If archive commits first, authorized competing writes fail 409.
+Account blocking that wins the lifecycle lock prevents a now-inactive actor archiving.
+
+Authorized historical reads remain available, including Viewer-safe Project
+summaries and empty unpublished milestone pages. Internal team/configuration remain
+Viewer-inaccessible. Eligible-user lookup deliberately retains its existing 409
+restriction. Global Users/account operations and creation of unrelated new projects
+remain independent of this Project's archive status.
+
+Work Items enforcement dependency: PR #13 and PR #24 introduced mutation controllers
+and services. These services check archived status but do not yet hold a Project
+write lock through transaction completion. Direct repository writes/dirty checking can
+still persist after archive; Project foreign keys check existence, not ACTIVE state.
+Phoebe's mutation services need a separately agreed Projects-owned lock-aware
+write-access boundary in their outer writable transaction, retaining the Project
+lock until commit and checking archived state after lock acquisition. A standalone
+requireWritable check before an unlocked write cannot prevent races. No Work Items
+locking integration or concurrency guarantee is provided by this slice. That work
+requires a separate PR coordinated with Module 3. This slice
+adds no such shared interface or Work Items changes and makes no broader write-safety
+claim. Viewer publication and delivery capabilities remain deferred.
