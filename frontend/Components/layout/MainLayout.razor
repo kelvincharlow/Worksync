@@ -30,58 +30,55 @@
                     </div>
 
                     <div class="ws-side-scroll">
-                        @if (!Auth.IsActiveUser)
-                            {
-                                <div class="ws-nav-label">Workspace</div>
-                                <NavLink href="/pending-approval" Match="NavLinkMatch.All" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.HourglassEmpty" Size="Size.Small" />
-                                    <span>Approval Status</span>
-                                </NavLink>
-                                <NavLink href="/pending-approval" Match="NavLinkMatch.All" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.HourglassEmpty" Size="Size.Small" />
-                                    <span>Approval Status</span>
-                                </NavLink>
-                            }
-                            else if (Auth.IsActiveAdmin)
-                            {
-                                <div class="ws-nav-label">Administration</div>
+                        @if (string.Equals(Auth.User?.Role, "ADMIN", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    @if (Auth.IsActiveAdmin)
+                                    {
+                                        <div class="ws-nav-label">Administration</div>
 
-                                <NavLink href="/dashboard" Match="NavLinkMatch.All" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Dashboard" Size="Size.Small" />
-                                    <span>Overview</span>
-                                </NavLink>
+                                        <NavLink href="/dashboard" Match="NavLinkMatch.All" class="ws-nav-link">
+                                            <MudIcon Icon="@Icons.Material.Outlined.Dashboard" Size="Size.Small" />
+                                            <span>Overview</span>
+                                        </NavLink>
 
-                                <NavLink href="/admin/approvals" Match="NavLinkMatch.Prefix" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.HowToReg" Size="Size.Small" />
-                                    <span>Approvals</span>
-                                </NavLink>
+                                        <NavLink href="/admin/approvals" Match="NavLinkMatch.Prefix" class="ws-nav-link">
+                                            <MudIcon Icon="@Icons.Material.Outlined.HowToReg" Size="Size.Small" />
+                                            <span>Approvals</span>
+                                        </NavLink>
 
-                                <NavLink href="/admin/users" Match="NavLinkMatch.Prefix" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Group" Size="Size.Small" />
-                                    <span>User Management</span>
-                                </NavLink>
-                            }
-                            else
-                            {
-                                @if (ProjectContext.CanCreateProjects)
-{
-                                    <NavLink href="/home" Match="NavLinkMatch.All" class="ws-nav-link">
-                                        <MudIcon Icon="@Icons.Material.Outlined.Home" Size="Size.Small" />
-                                        <span>Home</span>
-                                    </NavLink>
-
-                                    <NavLink href="/projects" Match="NavLinkMatch.All" class="ws-nav-link">
-                                        <MudIcon Icon="@Icons.Material.Outlined.Folder" Size="Size.Small" />
-                                        <span>My Projects</span>
-                                    </NavLink>
+                                        <NavLink href="/admin/users" Match="NavLinkMatch.Prefix" class="ws-nav-link">
+                                            <MudIcon Icon="@Icons.Material.Outlined.Group" Size="Size.Small" />
+                                            <span>User Management</span>
+                                        </NavLink>
                                     }
-                            @if (ProjectContext.CanCreateProjects)
-                            {
-                                <NavLink href="/projects/new" class="ws-create-btn">
-                                    <MudIcon Icon="@Icons.Material.Rounded.Add" Size="Size.Small" />
-                                    <span>New project</span>
-                                </NavLink>
-                            }
+                                }
+                                else
+                                {
+                                    <div class="ws-nav-label">Workspace</div>
+
+                                    <NavLink href="/pending-approval" Match="NavLinkMatch.All" class="ws-nav-link">
+                                        <MudIcon Icon="@Icons.Material.Outlined.HourglassEmpty" Size="Size.Small" />
+                                        <span>Approval Status</span>
+                                    </NavLink>
+
+                                    @if (ProjectContext.CanCreateProjects)
+                                    {
+                                        <NavLink href="/home" Match="NavLinkMatch.All" class="ws-nav-link">
+                                            <MudIcon Icon="@Icons.Material.Outlined.Home" Size="Size.Small" />
+                                            <span>Home</span>
+                                        </NavLink>
+
+                                        <NavLink href="/projects" Match="NavLinkMatch.All" class="ws-nav-link">
+                                            <MudIcon Icon="@Icons.Material.Outlined.Folder" Size="Size.Small" />
+                                            <span>My Projects</span>
+                                        </NavLink>
+
+                                        <NavLink href="/projects/new" class="ws-create-btn">
+                                            <MudIcon Icon="@Icons.Material.Rounded.Add" Size="Size.Small" />
+                                            <span>New project</span>
+                                        </NavLink>
+                                    }
+                                }
 
                             @if (ProjectContext.HasActiveProject && ProjectContext.ActiveProject is not null)
                             {
@@ -325,17 +322,7 @@
 
                     <div class="ws-side-bottom">
 
-                        @if (Auth.IsActiveUser)
-                        {
-                            <NavLink href="/pending-approval"
-                                    Match="NavLinkMatch.All"
-                                    class="ws-nav-link">
-                                <MudIcon Icon="@Icons.Material.Outlined.HourglassEmpty"
-                                        Size="Size.Small" />
-                                <span>Approval Status</span>
-                            </NavLink>
-                        }
-
+            
                         <NavLink href="/profile"
                                 Match="NavLinkMatch.All"
                                 class="ws-nav-link">

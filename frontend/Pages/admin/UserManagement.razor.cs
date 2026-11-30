@@ -5,7 +5,7 @@ using Worksync.Frontend.Components.Admin;
 
 namespace Worksync.Frontend.Pages.Admin;
 
-public partial class Users
+public partial class UserManagement
 {
     private const int PageSize = 10;
 

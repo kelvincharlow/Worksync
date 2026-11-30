@@ -2,8 +2,7 @@
 /* =========================================
    WORKSYNC DESIGN TOKENS
    ========================================= */
-
-.wizard-page {
+:host {
     --accent: #3F51B5;
     --accent-hover: #303F9F;
     --accent-pale: #E8EAF6;
@@ -24,13 +23,7 @@
     font-family: -apple-system, 'Inter', 'Segoe UI',
         Helvetica, Arial, sans-serif;
 
-    background: var(--bg);
-    padding: 32px;
     color: var(--text-dark);
-}
-
-.wizard-page * {
-    box-sizing: border-box;
 }
 
 /* =========================================
@@ -369,19 +362,7 @@
    ========================================= */
 
 @media (max-width: 768px) {
-    .wizard-page {
-        padding: 20px;
-    }
-
-    .stepper-card {
-        padding: 20px 16px;
-        overflow-x: auto;
-    }
-
-    .stepper {
-        min-width: 650px;
-    }
-
+    @media (max-width: 768px) {
     .form-card {
         padding: 24px 20px;
     }
@@ -390,11 +371,7 @@
         grid-template-columns: 1fr;
     }
 }
-
 @media (max-width: 480px) {
-    .wizard-page {
-        padding: 14px;
-    }
 
     .wizard-header {
         flex-direction: column;
@@ -407,4 +384,5 @@
     .form-card {
         padding: 20px 16px;
     }
+}
 }

@@ -1,0 +1,46 @@
+
+@namespace Worksync.Frontend.Components.Projects
+
+<div class="form-card">
+
+    <p class="eyebrow">Step @CurrentStep of @TotalSteps</p>
+
+    <h2 class="form-title">Choose your planning tools</h2>
+
+    <p class="form-subtitle">
+        Keep things simple. Optional structures can be switched on at any time.
+    </p>
+
+    <div class="tool-list">
+        @foreach (var tool in PlanningTools)
+        {
+            <div class="tool-row">
+
+                <div class="tool-text">
+                    <h3 class="tool-title">@tool.Title</h3>
+                    <p class="tool-description">@tool.Description</p>
+                </div>
+
+                @if (tool.Locked)
+                {
+                    <span class="included-pill">Included</span>
+                }
+                else
+                {
+                    <input id="@($"tool-{tool.Id}")"
+                           type="checkbox"
+                           class="tool-checkbox"
+                           checked="@tool.Enabled"
+                           aria-label="@($"Enable {tool.Title}")"
+                           @onchange="args => SetToolEnabledAsync(tool, args)" />
+                }
+
+            </div>
+        }
+    </div>
+
+    <p class="hint-text">
+        No forced hierarchy: you can always create a standalone task.
+    </p>
+
+</div>

@@ -24,10 +24,15 @@ public partial class UserReviewDialog
 
     private bool IsDestructiveAction =>
         _pendingAction is "reject" or "block";
+    private bool HasProjectCreatePermission =>
+    _user?.Permissions?.Contains(
+        "PROJECT_CREATE",
+        StringComparer.OrdinalIgnoreCase) == true;
 
     private string ActionHeading => _pendingAction switch
     {
         "approve" => "Approve registration",
+        "grant-project-create" => "Grant Project Creation Access",
         "reject" => "Reject registration",
         "block" => "Block account",
         "unblock" => "Unblock account",
@@ -37,6 +42,7 @@ public partial class UserReviewDialog
     private string ActionExplanation => _pendingAction switch
     {
         "approve" => "The user will become ACTIVE and gain access according to their role.",
+        "grant-project-create" => "This will allow the user to create new projects in WorkSync. Their existing permissions will be preserved.",
         "reject" => "The registration will become REJECTED. Rejected accounts cannot sign in.",
         "block" => "The account will become BLOCKED and immediately lose access to protected endpoints.",
         "unblock" => "The blocked account will return to ACTIVE status.",
@@ -84,80 +90,126 @@ public partial class UserReviewDialog
         _pendingAction = action;
     }
 
-    private void BackToDetails()
-    {
-        if (_isSubmitting) return;
+    
+private void BackToDetails()
+{
+    if (_isSubmitting) return;
 
-        _actionError = null;
-        _pendingAction = null;
+    _actionError = null;
+
+    // If the admin chooses "Not now" after approval,
+    // close the dialog and refresh the user list.
+    if (_pendingAction == "grant-project-create")
+    {
+        MudDialog.Close(DialogResult.Ok(_user));
+        return;
     }
 
-    private void Close()
+    // For other actions, return to the user details.
+    _pendingAction = null;
+}
+
+
+    
+private void Close()
+{
+    if (_isSubmitting) return;
+
+    if (_pendingAction == "grant-project-create" && _user is not null)
     {
-        if (!_isSubmitting)
-            MudDialog.Cancel();
+        MudDialog.Close(DialogResult.Ok(_user));
+        return;
     }
 
-    private async Task ApplyActionAsync()
+    MudDialog.Cancel();
+}
+
+
+    
+private async Task ApplyActionAsync()
+{
+    if (_isSubmitting || _user is null || _pendingAction is null)
+        return;
+
+    if (_reason.Trim().Length > 500)
     {
-        if (_isSubmitting || _user is null || _pendingAction is null)
-            return;
+        _actionError = "Reason must not exceed 500 characters.";
+        return;
+    }
 
-        if (_reason.Trim().Length > 500)
+    _isSubmitting = true;
+    _actionError = null;
+
+    try
+    {
+        var result = _pendingAction switch
         {
-            _actionError = "Reason must not exceed 500 characters.";
-            return;
-        }
+            "approve" => await UserApi.ApproveUserAsync(_user.Id),
 
-        _isSubmitting = true;
-        _actionError = null;
+            "reject" => await UserApi.RejectUserAsync(_user.Id, _reason),
 
-        try
+            "block" => await UserApi.ChangeUserStatusAsync(
+                _user.Id, "BLOCKED", _reason),
+
+            "unblock" => await UserApi.ChangeUserStatusAsync(
+                _user.Id, "ACTIVE", _reason),
+
+            "grant-project-create" => await UserApi.UpdateUserPermissionsAsync(
+                _user.Id,
+                _user.Permissions
+                    .Append("PROJECT_CREATE")
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList()),
+
+            _ => ApiResult<UserRecord>.Fail("Unsupported action.")
+        };
+
+        if (result.IsSuccess && result.Data is not null)
         {
-            var result = _pendingAction switch
+            _user = result.Data;
+
+            if (_pendingAction == "approve"
+                && _user.Status == "ACTIVE"
+                && !HasProjectCreatePermission)
             {
-                "approve" => await UserApi.ApproveUserAsync(_user.Id),
-
-                "reject" => await UserApi.RejectUserAsync(_user.Id, _reason),
-
-                "block" => await UserApi.ChangeUserStatusAsync(
-                    _user.Id, "BLOCKED", _reason),
-
-                "unblock" => await UserApi.ChangeUserStatusAsync(
-                    _user.Id, "ACTIVE", _reason),
-
-                _ => ApiResult<UserRecord>.Fail("Unsupported action.")
-            };
-
-            if (result.IsSuccess && result.Data is not null)
-            {
-                Snackbar.Add(
-                    $"{_user.FirstName} {_user.LastName}: status updated to {FormatStatus(result.Data.Status)}.",
-                    Severity.Success);
-
-                MudDialog.Close(DialogResult.Ok(result.Data));
+                _pendingAction = "grant-project-create";
+                _reason = string.Empty;
                 return;
             }
 
-            _actionError = result.StatusCode switch
+            if (_pendingAction == "grant-project-create")
             {
-                403 => result.ErrorMessage ??
-                       "Forbidden: ACTIVE ADMIN access is required for this operation.",
+                Snackbar.Add(
+                    "Project Creation Access has been granted.",
+                    Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add(
+                    $"{_user.FirstName} {_user.LastName}: status updated to {FormatStatus(_user.Status)}.",
+                    Severity.Success);
+            }
 
-                404 => result.ErrorMessage ?? "User account not found.",
-
-                409 => result.ErrorMessage ??
-                       "This status change is not permitted (invalid transition or protected admin account).",
-
-                _ => result.ErrorMessage ??
-                     "Could not apply account status change."
-            };
+            MudDialog.Close(DialogResult.Ok(_user));
+            return;
         }
-        finally
+
+        _actionError = result.StatusCode switch
         {
-            _isSubmitting = false;
-        }
+            400 => result.ErrorMessage ?? "The request contains invalid information.",
+            403 => result.ErrorMessage ??
+                   "Forbidden: ACTIVE ADMIN access is required for this operation.",
+            404 => result.ErrorMessage ?? "User account not found.",
+            409 => result.ErrorMessage ??
+                   "This operation is not permitted because of the user's current status.",
+            _ => result.ErrorMessage ?? "Could not complete the requested action."
+        };
     }
+    finally
+    {
+        _isSubmitting = false;
+    }
+}
 
     private static string GetInitials(UserRecord user)
     {

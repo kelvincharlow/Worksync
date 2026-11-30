@@ -1,0 +1,120 @@
+
+.wizard-page {
+    width: 100%;
+    min-height: 100%;
+    padding: 32px;
+    background-color: #F4F5F7;
+    color: #1A1A1A;
+    box-sizing: border-box;
+}
+
+.wizard-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 20px;
+}
+
+.wizard-header h1 {
+    margin: 0;
+    color: #1B2A4A;
+    font-size: 26px;
+    font-weight: 700;
+}
+
+.wizard-header p {
+    margin: 8px 0 0;
+    color: #6B7280;
+    font-size: 14px;
+}
+
+.wizard-cancel-button,
+.wizard-secondary-button,
+.wizard-primary-button {
+    min-height: 40px;
+    padding: 0 20px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.wizard-cancel-button {
+    background-color: #FFFFFF;
+    border: 1px solid #E0E2E7;
+    color: #1B2A4A;
+}
+
+.wizard-cancel-button:hover,
+.wizard-secondary-button:hover {
+    background-color: #F4F5F7;
+}
+
+.wizard-content {
+    width: 100%;
+    background-color: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+.wizard-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-top: 24px;
+}
+
+.wizard-navigation {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.wizard-secondary-button {
+    background-color: #FFFFFF;
+    border: 1px solid #E0E2E7;
+    color: #1B2A4A;
+}
+
+.wizard-primary-button {
+    background-color: #3F51B5;
+    border: 1px solid #3F51B5;
+    color: #FFFFFF;
+}
+
+.wizard-primary-button:hover {
+    background-color: #303F9F;
+    border-color: #303F9F;
+}
+
+button:focus-visible {
+    outline: 3px solid rgba(63, 81, 181, 0.25);
+    outline-offset: 2px;
+}
+
+@media (max-width: 700px) {
+    .wizard-page {
+        padding: 18px;
+    }
+
+    .wizard-header {
+        flex-direction: column;
+    }
+
+    .wizard-header h1 {
+        font-size: 22px;
+    }
+
+    .wizard-footer {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .wizard-navigation {
+        justify-content: flex-end;
+    }
+}

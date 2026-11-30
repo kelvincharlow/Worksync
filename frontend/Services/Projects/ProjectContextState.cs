@@ -119,20 +119,20 @@ public class ProjectContextState : IDisposable
         OnChange?.Invoke();
     }
 
-    private void HandleAuthChanged()
+   private void HandleAuthChanged()
+{
+    if (!_authState.IsAuthenticated)
     {
-        if (!_authState.IsAuthenticated)
-        {
-            AccessibleProjects = Array.Empty<ProjectSummary>();
-            ActiveProject = null;
-            ActivePermissions = null;
-            ActiveConfiguration = null;
-            ActivePreference = null;
-
-            OnChange?.Invoke();
-        }
+        AccessibleProjects = Array.Empty<ProjectSummary>();
+        ActiveProject = null;
+        ActivePermissions = null;
+        ActiveConfiguration = null;
+        ActivePreference = null;
     }
 
+    // Notify subscribers whenever authentication or user details change.
+    OnChange?.Invoke();
+}
     public void Dispose()
     {
         _authState.OnChange -= HandleAuthChanged;

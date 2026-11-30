@@ -1,3 +1,4 @@
+
 @namespace Worksync.Frontend.Components.Admin
 
 @inject UserApiService UserApi
@@ -93,41 +94,63 @@
                 <MudDivider Class="mb-4" />
 
                 <div class="d-flex justify-end gap-2 flex-wrap">
-                    <MudButton Variant="Variant.Outlined" OnClick="Close">Close</MudButton>
+    <MudButton Variant="Variant.Outlined" OnClick="Close">
+        Close
+    </MudButton>
 
-                    @if (_user.Status == "PENDING_APPROVAL")
-                    {
-                        <MudButton Variant="Variant.Outlined"
-                                   Color="Color.Error"
-                                   OnClick="@(() => StartAction("reject"))">
-                            Reject
-                        </MudButton>
-                        <MudButton Variant="Variant.Filled"
-                                   Color="Color.Primary"
-                                   StartIcon="@Icons.Material.Outlined.Check"
-                                   OnClick="@(() => StartAction("approve"))">
-                            Approve user
-                        </MudButton>
-                    }
-                    else if (_user.Status == "ACTIVE")
-                    {
-                        <MudButton Variant="Variant.Outlined"
-                                   Color="Color.Error"
-                                   StartIcon="@Icons.Material.Outlined.Block"
-                                   OnClick="@(() => StartAction("block"))">
-                            Block user
-                        </MudButton>
-                    }
-                    else if (_user.Status == "BLOCKED")
-                    {
-                        <MudButton Variant="Variant.Filled"
-                                   Color="Color.Primary"
-                                   StartIcon="@Icons.Material.Outlined.Check"
-                                   OnClick="@(() => StartAction("unblock"))">
-                            Unblock user
-                        </MudButton>
-                    }
-                </div>
+    @if (!string.Equals(_user.Role, "ADMIN", StringComparison.OrdinalIgnoreCase))
+    {
+        @if (_user.Status == "PENDING_APPROVAL")
+        {
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Error"
+                       OnClick="@(() => StartAction("reject"))">
+                Reject
+            </MudButton>
+
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Outlined.Check"
+                       OnClick="@(() => StartAction("approve"))">
+                Approve user
+            </MudButton>
+        }
+        else if (_user.Status == "ACTIVE")
+        {
+            @if (!HasProjectCreatePermission)
+            {
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Outlined.Add"
+                           OnClick="@(() => StartAction("grant-project-create"))">
+                    Grant Project Creation Access
+                </MudButton>
+            }
+            else
+            {
+                <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined">
+                    Project Creation Access granted
+                </MudChip>
+            }
+
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Error"
+                       StartIcon="@Icons.Material.Outlined.Block"
+                       OnClick="@(() => StartAction("block"))">
+                Block user
+            </MudButton>
+        }
+        else if (_user.Status == "BLOCKED")
+        {
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Outlined.Check"
+                       OnClick="@(() => StartAction("unblock"))">
+                Unblock user
+            </MudButton>
+        }
+    }
+</div>
             }
             else if (_user is not null && _pendingAction is not null)
             {
@@ -141,10 +164,25 @@
                                    OnClick="Close" />
                 </div>
 
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
-                    Are you sure you want to <strong>@_pendingAction</strong>
-                    <strong>@($"{_user.FirstName} {_user.LastName}".Trim())</strong>?
-                </MudText>
+                @if (_pendingAction == "grant-project-create")
+                {
+                    <MudText Typo="Typo.body1" Class="mb-3">
+                        The account for
+                        <strong>@($"{_user.FirstName} {_user.LastName}".Trim())</strong>
+                        is now active.
+                    </MudText>
+
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+                        Would you also like to grant this user permission to create new projects in WorkSync?
+                    </MudText>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+                        Are you sure you want to <strong>@_pendingAction</strong>
+                        <strong>@($"{_user.FirstName} {_user.LastName}".Trim())</strong>?
+                    </MudText>
+                }
 
                 <MudAlert Severity="@(IsDestructiveAction ? Severity.Warning : Severity.Info)"
                           Dense="true"
@@ -180,8 +218,9 @@
                     <MudButton Variant="Variant.Outlined"
                                Disabled="@_isSubmitting"
                                OnClick="BackToDetails">
-                        Back
+                        @(_pendingAction == "grant-project-create" ? "Not now" : "Back")
                     </MudButton>
+
                     <MudButton Variant="Variant.Filled"
                                Color="@(IsDestructiveAction ? Color.Error : Color.Primary)"
                                Disabled="@_isSubmitting"
@@ -196,7 +235,11 @@
                         }
                         else
                         {
-                            <span>Confirm @_pendingAction</span>
+                            <span>
+                                @(_pendingAction == "grant-project-create"
+                                    ? "Grant access"
+                                    : $"Confirm {_pendingAction}")
+                            </span>
                         }
                     </MudButton>
                 </div>
@@ -204,4 +247,4 @@
         </div>
     </DialogContent>
 </MudDialog>
-
+}

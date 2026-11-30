@@ -99,6 +99,26 @@ public class UserApiService
             $"admin/users/{Uri.EscapeDataString(userId)}/status",
             body);
     }
+        // PATCH /api/v1/admin/users/{userId}/permissions
+    // Replaces the user's complete organization permissions collection.
+    public Task<ApiResult<UserRecord>> UpdateUserPermissionsAsync(
+        string userId,
+        List<string> permissions)
+    {
+        var body = new UpdatePermissionsRequest
+        {
+            Permissions = permissions
+                .Where(permission => !string.IsNullOrWhiteSpace(permission))
+                .Select(permission => permission.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList()
+        };
+
+        return SendJsonAsync<UserRecord>(
+            HttpMethod.Patch,
+            $"admin/users/{Uri.EscapeDataString(userId)}/permissions",
+            body);
+    }
 
     private async Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string path)
     {

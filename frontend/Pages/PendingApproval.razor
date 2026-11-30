@@ -2,12 +2,14 @@
 @page "/pending-approval"
 @attribute [Authorize]
 @using Worksync.Frontend.Models.Shared
+@using Worksync.Frontend.Services.Projects
 
 @inject AuthState Auth
 @inject UserApiService UserApi
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject ProjectContextState ProjectContext
 
 <PageTitle>Approval Status · Worksync</PageTitle>
 
@@ -24,30 +26,53 @@
                 </MudText>
             </div>
 
-            @if (CurrentStatus == "REJECTED")
-            {
-                <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">
-                    <strong>Registration rejected.</strong>
-                    Your account request was not approved by an administrator.
-                    Contact your administrator if you believe this is an error.
-                </MudAlert>
-            }
-            else if (CurrentStatus == "BLOCKED")
-            {
-                <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">
-                    <strong>Account blocked.</strong>
-                    Your access has been suspended. Please contact an administrator.
-                </MudAlert>
-            }
-            else
-            {
-                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-                    <strong>Awaiting administrator approval.</strong>
-                    Your account is currently
-                    <strong>PENDING_APPROVAL</strong>.
-                    Your workspace access will unlock once an administrator approves your account.
-                </MudAlert>
-            }
+            @if (CurrentStatus == "ACTIVE")
+                {
+                    @if (ProjectContext.CanCreateProjects)
+                    {
+                        <MudAlert Severity="Severity.Success" Variant="Variant.Outlined">
+                            <strong>Access granted.</strong>
+                            You have permission to create new projects in WorkSync.
+                        </MudAlert>
+                    }
+                    else
+                    {
+                        <MudAlert Severity="Severity.Success" Variant="Variant.Outlined">
+                            <strong>Account active.</strong>
+                            Your account has been approved and is active.
+                        </MudAlert>
+                    }
+                }
+                else if (CurrentStatus == "PENDING_APPROVAL")
+                {
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                        <strong>Pending approval.</strong>
+                        Your registration is waiting for administrator approval.
+                    </MudAlert>
+                }
+                else if (CurrentStatus == "BLOCKED")
+                {
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">
+                        <strong>Account blocked.</strong>
+                        Your access has been suspended. Please contact an administrator.
+                    </MudAlert>
+                }
+                else if (CurrentStatus == "REJECTED")
+                {
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">
+                        <strong>Registration rejected.</strong>
+                        Your account request was not approved. Contact your administrator if you believe this is an error.
+                    </MudAlert>
+                }
+                else
+                {
+                    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                        <strong>Account status: @CurrentStatus</strong>
+                        Please contact your administrator if you need clarification.
+                    </MudAlert>
+                }
+                                
+                
 
             @if (!string.IsNullOrWhiteSpace(_infoMessage))
             {

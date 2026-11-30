@@ -1,0 +1,34 @@
+
+@namespace Worksync.Frontend.Components.Projects
+
+<div class="form-card">
+
+    <p class="eyebrow">Step @CurrentStep of @TotalSteps</p>
+
+    <h2 class="form-title">Everything looks ready</h2>
+
+    <p class="form-subtitle">
+        Review your choices before creating the project.
+        You can fine-tune them afterward.
+    </p>
+
+    <div class="review-grid">
+
+        @foreach (var item in ReviewItems)
+        {
+            <div class="review-card">
+                <p class="review-label">@item.Label</p>
+                <p class="review-value">@item.Value</p>
+            </div>
+        }
+
+    </div>
+
+    <div class="info-banner">
+        Your workspace will contain the core modules and your selected
+        tools. Workflow Configuration can enable others later.
+        Start planning at your own pace.
+    </div>
+
+
+</div>

@@ -1,0 +1,277 @@
+
+/* =========================================
+   WORKSYNC DESIGN TOKENS
+   ========================================= */
+
+:host {
+    --accent: #3F51B5;
+    --accent-hover: #303F9F;
+    --accent-pale: #EEF0FB;
+
+    --bg: #F4F5F7;
+    --card-bg: #FFFFFF;
+
+    --text-dark: #1A1A1A;
+    --text-muted: #666D7A;
+    --text-placeholder: #8A909B;
+
+    --border: #E0E2E7;
+    --error: #C62828;
+
+    --radius: 8px;
+    --radius-sm: 6px;
+
+    font-family: 'Segoe UI', Arial, sans-serif;
+    color: var(--text-dark);
+}
+
+:host * {
+    box-sizing: border-box;
+}
+
+/* =========================================
+   STEP INFORMATION
+   ========================================= */
+
+.eyebrow {
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    margin: 0 0 6px;
+}
+
+.form-card {
+    width: 100%;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 32px;
+}
+
+.form-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text-dark);
+    margin: 0 0 6px;
+}
+
+.form-subtitle {
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1.5;
+    margin: 0 0 24px;
+}
+
+/* =========================================
+   OWNER AND MEMBER ROWS
+   ========================================= */
+
+.owner-row,
+.added-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 20px;
+    margin-bottom: 12px;
+}
+
+.owner-text {
+    min-width: 0;
+}
+
+.added-list {
+    margin-bottom: 12px;
+}
+
+.added-list .added-row {
+    margin-bottom: 8px;
+}
+
+.owner-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-dark);
+    margin: 0 0 4px;
+}
+
+.owner-description {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin: 0;
+    line-height: 1.5;
+}
+
+/* =========================================
+   ROLE PILL
+   ========================================= */
+
+.role-pill {
+    flex-shrink: 0;
+    background: var(--accent-pale);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 14px;
+    border-radius: 999px;
+}
+
+/* =========================================
+   REMOVE MEMBER
+   ========================================= */
+
+.remove-btn {
+    flex-shrink: 0;
+    background: none;
+    border: none;
+    color: var(--error);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 6px 8px;
+}
+
+.remove-btn:hover {
+    text-decoration: underline;
+}
+
+/* =========================================
+   FORM FIELDS
+   ========================================= */
+
+.field {
+    margin-bottom: 20px;
+    min-width: 0;
+}
+
+.field-row {
+    display: flex;
+    gap: 24px;
+}
+
+.field-row .field {
+    flex: 1;
+}
+
+label {
+    display: block;
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--text-dark);
+    margin-bottom: 8px;
+}
+
+.input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 14px;
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--text-dark);
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-pale);
+}
+
+.field-hint {
+    display: block;
+    color: var(--text-muted);
+    font-size: 12px;
+    margin-top: 6px;
+    line-height: 1.5;
+}
+
+/* =========================================
+   ADD MEMBER BUTTON
+   ========================================= */
+
+.add-member-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--accent-pale);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 14px;
+    padding: 12px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    margin-bottom: 16px;
+    transition: background-color 0.15s ease;
+}
+
+.add-member-btn:hover:not(:disabled) {
+    background: #E0E5F8;
+}
+
+.add-member-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.plus {
+    font-weight: 700;
+    font-size: 18px;
+}
+
+/* =========================================
+   MESSAGES
+   ========================================= */
+
+.error-message {
+    color: var(--error);
+    font-size: 13px;
+    margin: 0 0 12px;
+}
+
+.hint-text {
+    font-size: 13px;
+    color: var(--accent);
+    margin: 0 0 8px;
+    line-height: 1.5;
+}
+
+/* =========================================
+   ACCESSIBILITY
+   ========================================= */
+
+.remove-btn:focus-visible,
+.add-member-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+}
+
+/* =========================================
+   RESPONSIVE DESIGN
+   ========================================= */
+
+@media (max-width: 768px) {
+    .form-card {
+        padding: 22px 18px;
+    }
+
+    .field-row {
+        flex-direction: column;
+        gap: 0;
+    }
+}
+
+@media (max-width: 480px) {
+    .owner-row,
+    .added-row {
+        padding: 14px 12px;
+    }
+}

@@ -5,6 +5,7 @@ using MudBlazor;
 namespace Worksync.Frontend.Pages;
 using Worksync.Frontend.Components.Layout;
 
+
 public partial class PendingApproval
 {
     private bool _isRefreshing;
@@ -23,10 +24,7 @@ public partial class PendingApproval
 
     protected override void OnInitialized()
     {
-        if (Auth.IsActiveUser)
-        {
-            Navigation.NavigateTo("/dashboard", replace: true);
-        }
+        // All authenticated non-admin users can view their account status.
     }
 
     private async Task RefreshStatusAsync()
@@ -55,11 +53,7 @@ public partial class PendingApproval
             switch (result.Data.Status)
             {
                 case "ACTIVE":
-                    Snackbar.Add(
-                        "Your account has been approved!",
-                        Severity.Success);
-
-                    Navigation.NavigateTo("/dashboard", replace: true);
+                    _infoMessage = "Status checked: your account is active.";
                     break;
 
                 case "PENDING_APPROVAL":

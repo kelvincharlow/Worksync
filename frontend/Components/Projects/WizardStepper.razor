@@ -1,0 +1,44 @@
+
+@namespace Worksync.Frontend.Components.Projects
+
+<div class="wizard-stepper">
+    @foreach (var step in Steps)
+    {
+        <div class="wizard-step @(CurrentStep == step.Number ? "active" : CurrentStep > step.Number ? "completed" : "")">
+            <div class="wizard-step-indicator">
+                @if (CurrentStep > step.Number)
+                {
+                    <span>✓</span>
+                }
+                else
+                {
+                    <span>@step.Number</span>
+                }
+            </div>
+
+            <span class="wizard-step-label">@step.Label</span>
+        </div>
+
+        @if (step.Number < Steps.Count)
+        {
+            <div class="wizard-step-connector @(CurrentStep > step.Number ? "completed" : "")"></div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int CurrentStep { get; set; } = 1;
+
+    private readonly List<WizardStep> Steps = new()
+    {
+        new(1, "Basics"),
+        new(2, "Approach"),
+        new(3, "Structure"),
+        new(4, "Team"),
+        new(5, "Workspace"),
+        new(6, "Review")
+    };
+
+    private record WizardStep(int Number, string Label);
+}
