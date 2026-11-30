@@ -11,10 +11,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.*;
 
-@RestControllerAdvice(assignableTypes={ProjectTeamController.class,ProjectDetailsController.class,ProjectPermissionController.class,ProjectOwnershipController.class,ProjectConfigurationController.class})
+@RestControllerAdvice(assignableTypes={ProjectTeamController.class,ProjectDetailsController.class,ProjectPermissionController.class,ProjectOwnershipController.class,ProjectConfigurationController.class,ProjectMilestoneController.class})
 public class ProjectTeamExceptionHandler {
     @ExceptionHandler(ProjectNotFoundException.class)
     public ResponseEntity<ProjectErrorResponse> missing() { return error(HttpStatus.NOT_FOUND,"PROJECT_NOT_FOUND","Project not found"); }
+    @ExceptionHandler(MilestoneNotFoundException.class)
+    public ResponseEntity<ProjectErrorResponse> milestoneMissing(){return error(HttpStatus.NOT_FOUND,"MILESTONE_NOT_FOUND","Milestone not found");}
+    @ExceptionHandler(MilestoneConflictException.class)
+    public ResponseEntity<ProjectErrorResponse> milestoneConflict(){return error(HttpStatus.CONFLICT,"MILESTONE_CONFLICT","Milestone conflicts with its current status");}
     @ExceptionHandler(ProjectAccessDeniedException.class)
     public ResponseEntity<ProjectErrorResponse> denied() { return error(HttpStatus.FORBIDDEN,"PROJECT_ACCESS_DENIED","Project access denied"); }
     @ExceptionHandler(ProjectArchivedException.class)
