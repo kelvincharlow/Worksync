@@ -59,6 +59,13 @@ public class WorkItemSummaryServiceImpl implements WorkItemSummaryService {
     }
 
     @Override
+    public ClientWorkProgressSummary getClientSafeSummary(UUID projectId, UUID actorId) {
+        projectAccessService.requireAction(
+                projectId, actorId, ProjectAction.VIEW_DELIVERY);
+        return getClientSafeSummary(projectId);
+    }
+
+    @Override
     public ClientWorkProgressSummary getClientSafeSummary(UUID projectId) {
         List<WorkItem> items = workItemRepository.findAllByProjectId(projectId);
 

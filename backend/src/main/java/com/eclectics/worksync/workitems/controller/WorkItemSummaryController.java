@@ -1,6 +1,7 @@
 package com.eclectics.worksync.workitems.controller;
 
 import com.eclectics.worksync.auth.security.WorkSyncPrincipal;
+import com.eclectics.worksync.workitems.dto.ClientWorkProgressSummary;
 import com.eclectics.worksync.workitems.dto.WorkItemSummaryResponse;
 import com.eclectics.worksync.workitems.service.WorkItemSummaryService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -16,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/projects/{projectId}/work-summary")
+@RequestMapping("/api/v1/projects/{projectId}")
 @SecurityRequirement(name = "bearerAuth")
 public class WorkItemSummaryController {
 
@@ -30,13 +31,28 @@ public class WorkItemSummaryController {
      * Returns internal aggregate work item counts for authorized project participants.
      * Path: GET /api/v1/projects/{projectId}/work-summary
      */
-    @GetMapping
+    @GetMapping("/work-summary")
     public ResponseEntity<WorkItemSummaryResponse> getProjectWorkSummary(
             @PathVariable UUID projectId,
             @AuthenticationPrincipal WorkSyncPrincipal principal) {
 
         UUID actorId = requireAuthenticatedUserId(principal);
         WorkItemSummaryResponse response = workItemSummaryService.getProjectSummary(
+                projectId, actorId);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Returns client-safe delivery progress metrics for authorized project participants (including VIEWER).
+     * Path: GET /api/v1/projects/{projectId}/delivery-progress
+     */
+    @GetMapping("/delivery-progress")
+    public ResponseEntity<ClientWorkProgressSummary> getClientDeliveryProgress(
+            @PathVariable UUID projectId,
+            @AuthenticationPrincipal WorkSyncPrincipal principal) {
+
+        UUID actorId = requireAuthenticatedUserId(principal);
+        ClientWorkProgressSummary response = workItemSummaryService.getClientSafeSummary(
                 projectId, actorId);
         return ResponseEntity.ok(response);
     }
