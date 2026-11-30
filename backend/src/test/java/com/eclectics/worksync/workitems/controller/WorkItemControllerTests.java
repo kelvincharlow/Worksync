@@ -1,6 +1,7 @@
 package com.eclectics.worksync.workitems.controller;
 
 import com.eclectics.worksync.auth.security.WorkSyncPrincipal;
+import com.eclectics.worksync.workitems.dto.CreateSubtaskRequest;
 import com.eclectics.worksync.workitems.dto.CreateWorkItemRequest;
 import com.eclectics.worksync.workitems.dto.WorkItemPageResponse;
 import com.eclectics.worksync.workitems.dto.WorkItemResponse;
@@ -61,7 +62,6 @@ class WorkItemControllerTests {
     private final UUID actorId = UUID.randomUUID();
     private Authentication auth;
 
-    // Direct resolver: tells MockMvc how to resolve Pageable parameters
     private final HandlerMethodArgumentResolver pageableResolver = 
             new HandlerMethodArgumentResolver() {
         @Override
@@ -132,6 +132,39 @@ class WorkItemControllerTests {
                 .andExpect(jsonPath("$.id").value(workItemId.toString()))
                 .andExpect(jsonPath("$.title").value("Valid Title"))
                 .andExpect(jsonPath("$.status").value("TODO"));
+    }
+
+    @Test
+    @DisplayName("POST /{workItemId}/subtasks returns 201 Created when subtask is valid")
+    void createSubtask_validRequest_returns201() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID parentId = UUID.randomUUID();
+        UUID subtaskId = UUID.randomUUID();
+
+        CreateSubtaskRequest request = new CreateSubtaskRequest(
+                "Subtask Title", "Details", WorkItemPriority.MEDIUM, null
+        );
+
+        WorkItemResponse mockResponse = new WorkItemResponse(
+                subtaskId, projectId, WorkItemType.TASK,
+                "Subtask Title", "Details",
+                WorkItemStatus.TODO, WorkItemPriority.MEDIUM,
+                actorId, null, parentId,
+                Instant.now(), Instant.now()
+        );
+
+        when(workItemService.createSubtask(eq(projectId), eq(actorId), eq(parentId), any()))
+                .thenReturn(mockResponse);
+
+        mockMvc.perform(post("/api/v1/projects/{projectId}/work-items/{workItemId}/subtasks",
+                projectId, parentId)
+                .principal(auth)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(subtaskId.toString()))
+                .andExpect(jsonPath("$.parentId").value(parentId.toString()))
+                .andExpect(jsonPath("$.type").value("TASK"));
     }
 
     @Test
