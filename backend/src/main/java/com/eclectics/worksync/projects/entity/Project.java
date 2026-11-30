@@ -75,6 +75,12 @@ public class Project {
         ownerUserId=newOwnerUserId;
     }
 
+    /** One-way lifecycle change; authorization and locks belong to ProjectArchiveService. */
+    public void archive() {
+        if(status!=ProjectStatus.ACTIVE)throw new com.eclectics.worksync.projects.exception.ProjectArchivedException();
+        status=ProjectStatus.ARCHIVED;
+    }
+
     /** Controlled brief update only; validate the complete resulting dates before changing any field. */
     public void updateDetails(String name,String description,String requirements,String scope,String deliverables,
             String successCriteria,LocalDate startDate,LocalDate dueDate) {
@@ -93,7 +99,7 @@ public class Project {
     @PrePersist private void insertTimestamps() { createdAt = updatedAt = Instant.now(); }
     @PreUpdate private void updateTimestamp() { updatedAt = Instant.now(); }
 
-    // No general owner/status setters: ownership transfer and archive workflows are later slices.
+    // No general owner/status setters; lifecycle changes use controlled operations.
     public UUID getId() { return id; }
     public UUID getCreatorUserId() { return creatorUserId; }
     public UUID getOwnerUserId() { return ownerUserId; }
