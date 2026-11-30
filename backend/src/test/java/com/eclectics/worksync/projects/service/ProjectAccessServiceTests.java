@@ -65,9 +65,10 @@ class ProjectAccessServiceTests {
                 }
                 expected=EnumSet.copyOf(expected);
                 expected.add(ProjectAction.VIEW_PROJECT);
-                if(role!=ProjectRole.VIEWER) expected.addAll(Set.of(ProjectAction.VIEW_PROJECT_TEAM,ProjectAction.VIEW_PROJECT_CONFIGURATION));
+                if(role==ProjectRole.MEMBER){expected.add(ProjectAction.VIEW_PROJECT_PREFERENCES);expected.add(ProjectAction.UPDATE_PROJECT_PREFERENCES);}
+                if(role!=ProjectRole.VIEWER) expected.addAll(Set.of(ProjectAction.VIEW_PROJECT_TEAM,ProjectAction.VIEW_PROJECT_CONFIGURATION,ProjectAction.VIEW_PROJECT_MILESTONES));
                 if(role==ProjectRole.MANAGER) expected.addAll(Set.of(ProjectAction.UPDATE_PROJECT_DETAILS,
-                        ProjectAction.SELECT_ELIGIBLE_USERS,ProjectAction.ADD_PROJECT_MEMBER,ProjectAction.UPDATE_PROJECT_CONFIGURATION));
+                        ProjectAction.SELECT_ELIGIBLE_USERS,ProjectAction.ADD_PROJECT_MEMBER,ProjectAction.UPDATE_PROJECT_CONFIGURATION,ProjectAction.CREATE_PROJECT_MILESTONE,ProjectAction.UPDATE_PROJECT_MILESTONE));
                 boolean allowed = expected.contains(action);
                 if (allowed) assertThatCode(() -> service.requireAction(projectId, actor, action)).doesNotThrowAnyException();
                 else assertThatThrownBy(() -> service.requireAction(projectId, actor, action)).isInstanceOf(ProjectAccessDeniedException.class);
@@ -97,9 +98,9 @@ class ProjectAccessServiceTests {
         setupMember(ProjectRole.MANAGER, null);
         ReflectionTestUtils.setField(project, "status", ProjectStatus.ARCHIVED);
         if (action == ProjectAction.VIEW_DELIVERY || action == ProjectAction.VIEW_INTERNAL_WORK
-                || action == ProjectAction.VIEW_PROJECT || action == ProjectAction.VIEW_PROJECT_TEAM || action == ProjectAction.VIEW_PROJECT_CONFIGURATION)
+                || action == ProjectAction.VIEW_PROJECT || action == ProjectAction.VIEW_PROJECT_TEAM || action == ProjectAction.VIEW_PROJECT_CONFIGURATION || action == ProjectAction.VIEW_PROJECT_MILESTONES)
             assertThatCode(() -> service.requireAction(projectId, actor, action)).doesNotThrowAnyException();
-        else if(action==ProjectAction.ADD_PROJECT_MANAGER || action==ProjectAction.TRANSFER_PROJECT_OWNERSHIP)
+        else if(action==ProjectAction.VIEW_PROJECT_PREFERENCES || action==ProjectAction.UPDATE_PROJECT_PREFERENCES || action==ProjectAction.ADD_PROJECT_MANAGER || action==ProjectAction.TRANSFER_PROJECT_OWNERSHIP || action==ProjectAction.ARCHIVE_PROJECT)
             assertThatThrownBy(() -> service.requireAction(projectId, actor, action)).isInstanceOf(ProjectAccessDeniedException.class);
         else assertThatThrownBy(() -> service.requireAction(projectId, actor, action)).isInstanceOf(ProjectArchivedException.class);
     }

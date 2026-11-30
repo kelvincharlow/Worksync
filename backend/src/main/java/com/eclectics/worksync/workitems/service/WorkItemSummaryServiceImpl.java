@@ -1,5 +1,7 @@
 package com.eclectics.worksync.workitems.service;
 
+import com.eclectics.worksync.projects.entity.ProjectAction;
+import com.eclectics.worksync.projects.service.ProjectAccessService;
 import com.eclectics.worksync.workitems.dto.ClientWorkProgressSummary;
 import com.eclectics.worksync.workitems.dto.WorkItemSummaryResponse;
 import com.eclectics.worksync.workitems.entity.WorkItem;
@@ -17,9 +19,20 @@ import java.util.UUID;
 public class WorkItemSummaryServiceImpl implements WorkItemSummaryService {
 
     private final WorkItemRepository workItemRepository;
+    private final ProjectAccessService projectAccessService;
 
-    public WorkItemSummaryServiceImpl(WorkItemRepository workItemRepository) {
+    public WorkItemSummaryServiceImpl(
+            WorkItemRepository workItemRepository,
+            ProjectAccessService projectAccessService) {
         this.workItemRepository = workItemRepository;
+        this.projectAccessService = projectAccessService;
+    }
+
+    @Override
+    public WorkItemSummaryResponse getProjectSummary(UUID projectId, UUID actorId) {
+        projectAccessService.requireAction(
+                projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK);
+        return getProjectSummary(projectId);
     }
 
     @Override
@@ -43,6 +56,13 @@ public class WorkItemSummaryServiceImpl implements WorkItemSummaryService {
                 projectId, total, todo, inProgress, inReview, done,
                 epics, stories, tasks, bugs
         );
+    }
+
+    @Override
+    public ClientWorkProgressSummary getClientSafeSummary(UUID projectId, UUID actorId) {
+        projectAccessService.requireAction(
+                projectId, actorId, ProjectAction.VIEW_DELIVERY);
+        return getClientSafeSummary(projectId);
     }
 
     @Override

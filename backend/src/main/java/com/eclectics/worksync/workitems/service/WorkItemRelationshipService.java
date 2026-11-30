@@ -1,27 +1,126 @@
 package com.eclectics.worksync.workitems.service;
 
+import com.eclectics.worksync.projects.entity.ProjectAction;
+import com.eclectics.worksync.projects.service.ProjectAccessService;
+import com.eclectics.worksync.workitems.dto.CreateWorkItemLinkRequest;
+import com.eclectics.worksync.workitems.dto.WorkItemLinkResponse;
 import com.eclectics.worksync.workitems.entity.WorkItem;
+import com.eclectics.worksync.workitems.entity.WorkItemLink;
 import com.eclectics.worksync.workitems.entity.WorkItemLinkType;
 import com.eclectics.worksync.workitems.entity.WorkItemType;
 import com.eclectics.worksync.workitems.exception.InvalidWorkItemRelationshipException;
 import com.eclectics.worksync.workitems.exception.WorkItemNotFoundException;
+import com.eclectics.worksync.workitems.repository.WorkItemLinkRepository;
 import com.eclectics.worksync.workitems.repository.WorkItemRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 @Service
-@Transactional(readOnly = true)
+@Transactional
 public class WorkItemRelationshipService {
 
     private final WorkItemRepository workItemRepository;
+    private final WorkItemLinkRepository workItemLinkRepository;
+    private final ProjectAccessService projectAccessService;
 
-    public WorkItemRelationshipService(WorkItemRepository workItemRepository) {
+    public WorkItemRelationshipService(
+            WorkItemRepository workItemRepository,
+            WorkItemLinkRepository workItemLinkRepository,
+            ProjectAccessService projectAccessService) {
         this.workItemRepository = workItemRepository;
+        this.workItemLinkRepository = workItemLinkRepository;
+        this.projectAccessService = projectAccessService;
+    }
+
+    /**
+     * Creates a new same-project relationship link between two work items.
+     */
+    public WorkItemLinkResponse createLink(
+            UUID projectId, 
+            UUID actorId, 
+            UUID sourceId, 
+            CreateWorkItemLinkRequest request) {
+
+        projectAccessService.requireWritable(projectId);
+        projectAccessService.requireAction(
+                projectId, actorId, ProjectAction.UPDATE_ASSIGNED_WORK);
+
+        validateLinkRelationship(projectId, sourceId, request.targetId(), request.linkType());
+
+        // Prevent duplicate link
+        if (workItemLinkRepository.existsByProjectIdAndSourceIdAndTargetIdAndLinkType(
+                projectId, sourceId, request.targetId(), request.linkType())) {
+            throw new InvalidWorkItemRelationshipException(
+                    "Duplicate link already exists between these work items");
+        }
+
+        // Prevent circular dependency: A blocks B while B already blocks A
+        if (request.linkType() == WorkItemLinkType.BLOCKS &&
+                workItemLinkRepository.existsByProjectIdAndSourceIdAndTargetIdAndLinkType(
+                        projectId, request.targetId(), sourceId, WorkItemLinkType.BLOCKS)) {
+            throw new InvalidWorkItemRelationshipException(
+                    "Circular dependency: target item already blocks source item");
+        }
+
+        WorkItemLink link = new WorkItemLink(
+                UUID.randomUUID(), 
+                projectId, 
+                sourceId, 
+                request.targetId(), 
+                request.linkType()
+        );
+
+        WorkItemLink saved = workItemLinkRepository.save(link);
+        return WorkItemLinkResponse.fromEntity(saved);
+    }
+
+    /**
+     * Retrieves all incoming and outgoing links for a specific work item.
+     */
+    @Transactional(readOnly = true)
+    public List<WorkItemLinkResponse> getLinksForWorkItem(
+            UUID projectId, 
+            UUID actorId, 
+            UUID workItemId) {
+
+        projectAccessService.requireAction(
+                projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK);
+
+        if (!workItemRepository.existsByIdAndProjectId(workItemId, projectId)) {
+            throw new WorkItemNotFoundException(workItemId);
+        }
+
+        List<WorkItemLink> outgoing = 
+                workItemLinkRepository.findAllByProjectIdAndSourceId(projectId, workItemId);
+        List<WorkItemLink> incoming = 
+                workItemLinkRepository.findAllByProjectIdAndTargetId(projectId, workItemId);
+
+        List<WorkItemLinkResponse> allLinks = new ArrayList<>();
+        outgoing.forEach(l -> allLinks.add(WorkItemLinkResponse.fromEntity(l)));
+        incoming.forEach(l -> allLinks.add(WorkItemLinkResponse.fromEntity(l)));
+
+        return allLinks;
+    }
+
+    /**
+     * Deletes a specific relationship link within project boundaries.
+     */
+    public void deleteLink(UUID projectId, UUID actorId, UUID linkId) {
+        projectAccessService.requireWritable(projectId);
+        projectAccessService.requireAction(
+                projectId, actorId, ProjectAction.UPDATE_ASSIGNED_WORK);
+
+        WorkItemLink link = workItemLinkRepository.findByIdAndProjectId(linkId, projectId)
+                .orElseThrow(() -> new WorkItemNotFoundException("Link not found: " + linkId));
+
+        workItemLinkRepository.delete(link);
     }
 
     /**
@@ -34,7 +133,7 @@ public class WorkItemRelationshipService {
             UUID parentId) {
 
         if (parentId == null) {
-            return; // Standalone items are allowed
+            return;
         }
 
         if (childType == WorkItemType.EPIC) {
@@ -42,38 +141,27 @@ public class WorkItemRelationshipService {
                     "An EPIC cannot have a parent work item");
         }
 
-        // Direct self-parent check
         if (childId != null && childId.equals(parentId)) {
             throw new InvalidWorkItemRelationshipException(
                     "Work item cannot reference itself as parent");
         }
 
-        // Fetch parent strictly within the same project
         WorkItem parent = workItemRepository.findByIdAndProjectId(parentId, projectId)
                 .orElseThrow(() -> new WorkItemNotFoundException(
                         "Parent work item not found in project: " + parentId));
 
-        // Validate type hierarchy (EPIC -> STORY -> TASK)
         validateTypeHierarchy(childType, parent.getType());
 
-        // Enforce maximum 1 subtask level (TASK -> TASK)
         if (childType == WorkItemType.TASK && parent.getType() == WorkItemType.TASK) {
-            // Rule A: The parent task cannot already be a subtask
             validateParentNotAlreadySubtask(projectId, parent);
-
-            // Rule B: The child cannot already have subtasks of its own!
             validateChildDoesNotHaveExistingSubtasks(projectId, childId);
         }
 
-        // Prevent indirect circular ancestor loops (A -> B -> A)
         if (childId != null) {
             checkForCycles(projectId, childId, parentId);
         }
     }
 
-    /**
-     * Validates that both items in a link belong to the same project and do not self-link.
-     */
     public void validateLinkRelationship(
             UUID projectId, 
             UUID sourceId, 
@@ -111,9 +199,7 @@ public class WorkItemRelationshipService {
                             + parentType);
                 }
             }
-            case BUG -> {
-                // Bugs can attach to Epic, Story, Task, or be standalone
-            }
+            case BUG -> {}
             case EPIC -> throw new InvalidWorkItemRelationshipException(
                     "An EPIC cannot have a parent");
         }
