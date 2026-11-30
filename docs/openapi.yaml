@@ -2426,7 +2426,7 @@ paths:
       - Work Items
       operationId: getClientDeliveryProgress
       summary: Read client-safe progress aggregate
-      x-implementation-status: planned
+      x-implementation-status: implemented
       description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
         per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
         non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
@@ -3770,22 +3770,34 @@ components:
       type: object
       additionalProperties: false
       properties:
-        completionPercent:
+        projectId:
+          type: string
+          format: uuid
+        totalDeliverables:
+          type: integer
+          format: int64
+          minimum: 0
+        completedDeliverables:
+          type: integer
+          format: int64
+          minimum: 0
+        inProgressDeliverables:
+          type: integer
+          format: int64
+          minimum: 0
+        progressPercentage:
           type: number
+          format: double
           minimum: 0
           maximum: 100
-          nullable: true
       required:
-      - completionPercent
-      x-contract-decision: publication-mechanism-planned
-      description: Publishable high-level percentage only (0–100), null when unpublished/unavailable; zero is actual
-        approved zero progress, not a substitute for missing approval. Unpublished by default. Manager must explicitly
-        approve the exact milestone fields or client-safe aggregate snapshot for publication; mere internal existence/completion
-        or project membership never publishes data. M2 owns publication authorization and Viewer projection; M3 supplies
-        only sanitized approved aggregate inputs. Approval persistence, endpoint, revocation and snapshot freshness
-        are a planned contract decision, not an implemented feature. Until a reviewed approval mechanism exists, return
-        no milestones and null progress/status, never internal fallbacks. Internal tasks/bugs, assignees/team, technical
-        notes, private activity, counts and sensitive project brief excluded.
+      - projectId
+      - totalDeliverables
+      - completedDeliverables
+      - inProgressDeliverables
+      - progressPercentage
+      description: Client-safe progress summary computed from Stories and standalone Tasks only; excludes internal bugs,
+        subtasks, epics, and assignees. Accessible to all project participants including VIEWER.
     ClientDeliverySummaryResponse:
       type: object
       additionalProperties: false

@@ -21,4 +21,9 @@ public interface WorkItemSummaryService {
      * Returns sanitized progress metrics suitable for external or client-facing viewers.
      */
     ClientWorkProgressSummary getClientSafeSummary(UUID projectId);
+
+    /**
+     * Authorizes delivery-progress access for the actor and returns client-safe progress metrics.
+     */
+    ClientWorkProgressSummary getClientSafeSummary(UUID projectId, UUID actorId);
 }

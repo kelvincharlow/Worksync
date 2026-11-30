@@ -1,5 +1,8 @@
 package com.eclectics.worksync.workitems;
 
+import com.eclectics.worksync.projects.entity.ProjectAction;
+import com.eclectics.worksync.projects.exception.ProjectAccessDeniedException;
+import com.eclectics.worksync.projects.service.ProjectAccessService;
 import com.eclectics.worksync.workitems.dto.ClientWorkProgressSummary;
 import com.eclectics.worksync.workitems.dto.WorkItemSummaryResponse;
 import com.eclectics.worksync.workitems.entity.WorkItem;
@@ -20,6 +23,9 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,6 +33,9 @@ class WorkItemSummaryServiceTests {
 
     @Mock
     private WorkItemRepository workItemRepository;
+
+    @Mock
+    private ProjectAccessService projectAccessService;
 
     @InjectMocks
     private WorkItemSummaryServiceImpl summaryService;
@@ -135,5 +144,44 @@ class WorkItemSummaryServiceTests {
         assertThat(clientSummary.totalDeliverables()).isEqualTo(0);
         assertThat(clientSummary.completedDeliverables()).isEqualTo(0);
         assertThat(clientSummary.progressPercentage()).isEqualTo(0.0);
+    }
+
+    @Test
+    @DisplayName("Authorizes VIEW_INTERNAL_WORK before returning internal project summary")
+    void getProjectSummary_withActor_checksInternalWorkAccess() {
+        UUID projectId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        when(workItemRepository.findAllByProjectId(projectId)).thenReturn(List.of());
+
+        WorkItemSummaryResponse summary = summaryService.getProjectSummary(projectId, actorId);
+
+        verify(projectAccessService).requireAction(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK);
+        assertThat(summary.projectId()).isEqualTo(projectId);
+    }
+
+    @Test
+    @DisplayName("Authorizes VIEW_DELIVERY before returning client-safe delivery progress")
+    void getClientSafeSummary_withActor_checksDeliveryAccess() {
+        UUID projectId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        when(workItemRepository.findAllByProjectId(projectId)).thenReturn(List.of());
+
+        ClientWorkProgressSummary summary = summaryService.getClientSafeSummary(projectId, actorId);
+
+        verify(projectAccessService).requireAction(projectId, actorId, ProjectAction.VIEW_DELIVERY);
+        assertThat(summary.projectId()).isEqualTo(projectId);
+    }
+
+    @Test
+    @DisplayName("Propagates ProjectAccessDeniedException when actor lacks VIEW_DELIVERY")
+    void getClientSafeSummary_withActor_deniesUnauthorizedActor() {
+        UUID projectId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        doThrow(new ProjectAccessDeniedException())
+                .when(projectAccessService)
+                .requireAction(projectId, actorId, ProjectAction.VIEW_DELIVERY);
+
+        assertThatThrownBy(() -> summaryService.getClientSafeSummary(projectId, actorId))
+                .isInstanceOf(ProjectAccessDeniedException.class);
     }
 }

@@ -2,6 +2,7 @@ package com.eclectics.worksync.workitems.controller;
 
 import com.eclectics.worksync.auth.security.WorkSyncPrincipal;
 import com.eclectics.worksync.projects.exception.ProjectAccessDeniedException;
+import com.eclectics.worksync.workitems.dto.ClientWorkProgressSummary;
 import com.eclectics.worksync.workitems.dto.WorkItemSummaryResponse;
 import com.eclectics.worksync.workitems.service.WorkItemSummaryService;
 import org.junit.jupiter.api.AfterEach;
@@ -94,6 +95,32 @@ class WorkItemSummaryControllerTests {
                 .thenThrow(new ProjectAccessDeniedException());
 
         mockMvc.perform(get("/api/v1/projects/{projectId}/work-summary", projectId))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    }
+
+    @Test
+    void getClientDeliveryProgress_authorized_returns200() throws Exception {
+        ClientWorkProgressSummary response = new ClientWorkProgressSummary(
+                projectId, 8, 4, 2, 50.0);
+
+        when(workItemSummaryService.getClientSafeSummary(projectId, actorId)).thenReturn(response);
+
+        mockMvc.perform(get("/api/v1/projects/{projectId}/delivery-progress", projectId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectId").value(projectId.toString()))
+                .andExpect(jsonPath("$.totalDeliverables").value(8))
+                .andExpect(jsonPath("$.completedDeliverables").value(4))
+                .andExpect(jsonPath("$.inProgressDeliverables").value(2))
+                .andExpect(jsonPath("$.progressPercentage").value(50.0));
+    }
+
+    @Test
+    void getClientDeliveryProgress_forbidden_returns403() throws Exception {
+        when(workItemSummaryService.getClientSafeSummary(projectId, actorId))
+                .thenThrow(new ProjectAccessDeniedException());
+
+        mockMvc.perform(get("/api/v1/projects/{projectId}/delivery-progress", projectId))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
     }
