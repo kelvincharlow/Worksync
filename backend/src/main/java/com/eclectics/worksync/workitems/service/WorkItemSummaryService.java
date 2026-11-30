@@ -13,6 +13,11 @@ public interface WorkItemSummaryService {
     WorkItemSummaryResponse getProjectSummary(UUID projectId);
 
     /**
+     * Authorizes internal work access for the actor and returns aggregate project metrics.
+     */
+    WorkItemSummaryResponse getProjectSummary(UUID projectId, UUID actorId);
+
+    /**
      * Returns sanitized progress metrics suitable for external or client-facing viewers.
      */
     ClientWorkProgressSummary getClientSafeSummary(UUID projectId);

@@ -2,8 +2,11 @@ package com.eclectics.worksync.workitems.controller;
 
 import com.eclectics.worksync.projects.exception.ProjectAccessDeniedException;
 import com.eclectics.worksync.projects.exception.ProjectArchivedException;
+import com.eclectics.worksync.projects.exception.ProjectNotFoundException;
 import com.eclectics.worksync.workitems.dto.WorkItemErrorResponse;
 import com.eclectics.worksync.workitems.exception.InvalidAssigneeException;
+import com.eclectics.worksync.workitems.exception.InvalidBugTransitionException;
+import com.eclectics.worksync.workitems.exception.InvalidBugVerifierException;
 import com.eclectics.worksync.workitems.exception.InvalidWorkItemRelationshipException;
 import com.eclectics.worksync.workitems.exception.WorkItemNotFoundException;
 import org.springframework.http.HttpStatus;
@@ -42,6 +45,32 @@ public class WorkItemExceptionHandler {
                 : "Project is archived and cannot be modified";
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new WorkItemErrorResponse("PROJECT_ARCHIVED", message));
+    }
+
+    @ExceptionHandler(ProjectNotFoundException.class)
+    public ResponseEntity<WorkItemErrorResponse> handleProjectNotFound(
+            ProjectNotFoundException ex) {
+        String message = ex.getMessage() != null
+                ? ex.getMessage()
+                : "Project not found";
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new WorkItemErrorResponse("PROJECT_NOT_FOUND", message));
+    }
+
+    @ExceptionHandler(InvalidBugTransitionException.class)
+    public ResponseEntity<WorkItemErrorResponse> handleInvalidBugTransition(
+            InvalidBugTransitionException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new WorkItemErrorResponse(
+                        "INVALID_BUG_TRANSITION", ex.getMessage()));
+    }
+
+    @ExceptionHandler(InvalidBugVerifierException.class)
+    public ResponseEntity<WorkItemErrorResponse> handleInvalidBugVerifier(
+            InvalidBugVerifierException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new WorkItemErrorResponse(
+                        "INVALID_BUG_VERIFIER", ex.getMessage()));
     }
 
     @ExceptionHandler(InvalidAssigneeException.class)
