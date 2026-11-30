@@ -14,7 +14,7 @@ public final class ProjectCapabilities {
             case VIEW_PROJECT -> true;
             case VIEW_PROJECT_TEAM,VIEW_PROJECT_CONFIGURATION,VIEW_PROJECT_MILESTONES -> role!=ProjectRole.VIEWER;
             case UPDATE_PROJECT_DETAILS,SELECT_ELIGIBLE_USERS,ADD_PROJECT_MEMBER,UPDATE_PROJECT_CONFIGURATION,CREATE_PROJECT_MILESTONE,UPDATE_PROJECT_MILESTONE -> role==ProjectRole.MANAGER;
-            case ADD_PROJECT_MANAGER,TRANSFER_PROJECT_OWNERSHIP -> role==ProjectRole.MANAGER && isOwner;
+            case ADD_PROJECT_MANAGER,TRANSFER_PROJECT_OWNERSHIP,ARCHIVE_PROJECT -> role==ProjectRole.MANAGER && isOwner;
             default -> false; // Planned Work Items/delivery operations are never advertised here.
         };
     }
