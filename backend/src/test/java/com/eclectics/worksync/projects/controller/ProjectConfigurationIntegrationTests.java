@@ -246,7 +246,7 @@ class ProjectConfigurationIntegrationTests {
                 statement.execute("INSERT INTO projects(id,creator_user_id,owner_user_id,name) VALUES ('"+project+"','"+owner.id()+"','"+owner.id()+"','Existing')");
                 statement.execute("INSERT INTO project_members(project_id,user_id,role) VALUES ('"+project+"','"+owner.id()+"','MANAGER')");connection.commit();
             }
-            var result=org.flywaydb.core.Flyway.configure().dataSource(dbUrl,dbUser,dbPassword).schemas(schema).defaultSchema(schema).load().migrate();
+            var result=org.flywaydb.core.Flyway.configure().dataSource(dbUrl,dbUser,dbPassword).schemas(schema).defaultSchema(schema).target("8").load().migrate();
             assertThat(result.migrationsExecuted).isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT name FROM "+schema+".projects WHERE id=?",String.class,project)).isEqualTo("Existing");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM "+schema+".project_enabled_views",Integer.class)).isZero();

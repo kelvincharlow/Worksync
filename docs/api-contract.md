@@ -138,7 +138,7 @@ not instructions to implement modules or release them in this change.
 OpenAPI version **0.3.0**, specification **3.0.3**, adds Projects (M2, Kelvin) and
 Work Items/Bugs (M3, Phoebe). Project creation, eligible-user lookup and membership GET/POST
 are merged into main. Project GET list/details and PATCH details are merged through PR #19. Effective permissions
-is merged through PR #20; ownership transfer is merged through PR #21. Configuration GET/PATCH is implemented on `feature/projects-configuration`; other M2/M3 HTTP operations remain planned. Existing Module 1 paths, operations, schemas,
+is merged through PR #20; ownership transfer is merged through PR #21. Configuration GET/PATCH is merged through PR #22; milestone GET/POST/PATCH is implemented on `feature/projects-milestones`; other M2/M3 HTTP operations remain planned. Existing Module 1 paths, operations, schemas,
 error definitions and public Auth security overrides are preserved. The earlier
 Module 1 sections above describe that baseline. This creation slice does not implement
 other M2/M3 endpoints, feature activation, frontend screens or deployment changes.
@@ -362,10 +362,9 @@ Agreed security invariants above apply regardless of eventual vocabulary.
 - Ordinary creation starts TODO; omitted ordinary priority and initial bug priority
   default to MEDIUM as a pending-review proposal. Initial priority LOW/MEDIUM/HIGH
   (URGENT deferred), severity
-  LOW/MEDIUM/HIGH/CRITICAL, links RELATES_TO/BLOCKS, milestone lifecycle
-  PLANNED/ACHIEVED, delivery NOT_STARTED/IN_PROGRESS/DELIVERED need final approval.
-- Name/title/affected-area limits of 200 and fix-reference limit 500 remain
-  proposals, not claimed V13 decisions. Preference whitelists above
+  LOW/MEDIUM/HIGH/CRITICAL, links RELATES_TO/BLOCKS and delivery NOT_STARTED/IN_PROGRESS/DELIVERED need final approval. Milestone PLANNED/ACHIEVED lifecycle and 200-character title limit are now approved as specified below.
+- Remaining Work Items name/title/affected-area limits of 200 and fix-reference limit 500 remain
+  proposals, not claimed V13 decisions; the milestone title limit is approved. Preference whitelists above
   are now defined. Completion calculation, approval persistence/revocation and
   client-safe milestone publication mechanics remain planned decisions.
 - V5/V6/V7 are merged. POST `/projects` now uses the transactional Users PROJECT_CREATE guard;
@@ -460,11 +459,10 @@ Safe responses use 400 for invalid bodies, 401 for unauthenticated callers, 403 
 missing effective permission (pending accounts receive 403; Auth rejects blocked/rejected tokens with 401), and 409 for persistence conflicts after rollback.
 
 Project creation returns `permissions.role=MANAGER`, `responsibility=null`,
-`isOwner=true` and the nine currently implemented Owner capabilities.
+`isOwner=true` and the twelve currently implemented Owner capabilities.
 V8 persists project configuration. Existing and newly created projects default to
 `configuration.enabledViews=[]` and `configuration.enabledWorkTypes=[]`.
-GET/PATCH configuration is implemented on `feature/projects-configuration`, not
-merged into main. Overview and Planning remain mandatory. Optional feature
+GET/PATCH configuration is merged through PR #22. Overview and Planning remain mandatory. Optional feature
 activation remains unavailable pending frontend readiness and Work Items enforcement
 agreement. Only implemented backend capabilities are advertised. Creation-only Owner
 metadata is not reused for other actors; internal responses derive their role,
@@ -586,18 +584,18 @@ The approved action-vocabulary update describes implemented Projects APIs only:
 
 | Participant | ACTIVE project actions |
 | --- | --- |
-| Owner | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, UPDATE_PROJECT_DETAILS, UPDATE_PROJECT_CONFIGURATION, SELECT_ELIGIBLE_USERS, ADD_PROJECT_MEMBER, ADD_PROJECT_MANAGER, TRANSFER_PROJECT_OWNERSHIP |
-| Additional MANAGER | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, UPDATE_PROJECT_DETAILS, UPDATE_PROJECT_CONFIGURATION, SELECT_ELIGIBLE_USERS, ADD_PROJECT_MEMBER |
-| MEMBER / TECHNICAL_LEAD | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION |
-| MEMBER / DEVELOPER | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION |
-| MEMBER / QA_TESTER | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION |
+| Owner | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, UPDATE_PROJECT_DETAILS, UPDATE_PROJECT_CONFIGURATION, SELECT_ELIGIBLE_USERS, ADD_PROJECT_MEMBER, ADD_PROJECT_MANAGER, TRANSFER_PROJECT_OWNERSHIP, VIEW_PROJECT_MILESTONES, CREATE_PROJECT_MILESTONE, UPDATE_PROJECT_MILESTONE |
+| Additional MANAGER | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, UPDATE_PROJECT_DETAILS, UPDATE_PROJECT_CONFIGURATION, SELECT_ELIGIBLE_USERS, ADD_PROJECT_MEMBER, VIEW_PROJECT_MILESTONES, CREATE_PROJECT_MILESTONE, UPDATE_PROJECT_MILESTONE |
+| MEMBER / TECHNICAL_LEAD | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, VIEW_PROJECT_MILESTONES |
+| MEMBER / DEVELOPER | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, VIEW_PROJECT_MILESTONES |
+| MEMBER / QA_TESTER | VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, VIEW_PROJECT_MILESTONES |
 | VIEWER | VIEW_PROJECT |
 
 Archived projects retain only viewing actions: VIEW_PROJECT for everyone and
-VIEW_PROJECT_TEAM and VIEW_PROJECT_CONFIGURATION for Owner/MANAGER/MEMBER. ADD_PROJECT_MEMBER means adding MEMBER
+VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION and VIEW_PROJECT_MILESTONES for Owner/MANAGER/MEMBER. ADD_PROJECT_MEMBER means adding MEMBER
 or VIEWER, with existing responsibility rules; only Owner may ADD_PROJECT_MANAGER.
 Ownership transfer is now advertised only to the ACTIVE Owner of a non-archived project.
-Demotion, member removal and archive capabilities remain unadvertised. Configuration read/update actions are implemented on feature/projects-configuration. Work Items and delivery enum
+Demotion, member removal and archive capabilities remain unadvertised. Configuration read/update actions are merged through PR #22; milestone actions are implemented on feature/projects-milestones. Work Items and delivery enum
 values remain in the draft/shared authorization vocabulary, but are excluded from
 these UI hints until backend functionality and enabled-feature policy support them.
 Existing Work Items authorization behavior is not changed by this endpoint.
@@ -648,10 +646,9 @@ recheck protocol. No cross-module reference query, Work Items change, migration,
 member role update/removal or new public user-directory endpoint is introduced.
 
 
-## Project configuration — feature/projects-configuration
+## Project configuration — merged through PR #22
 
-GET and PATCH `/api/v1/projects/{projectId}/configuration` are implemented on this
-feature branch, not yet main. Ownership transfer is merged through PR #21.
+GET and PATCH `/api/v1/projects/{projectId}/configuration` are merged through PR #22. Ownership transfer is merged through PR #21.
 V8 adds `project_enabled_views(project_id, view)` and
 `project_enabled_work_types(project_id, work_type)`, with composite primary keys,
 Projects foreign keys and allowed-value checks. Existing and new projects have
@@ -690,3 +687,47 @@ locks. Future membership writers must acquire the same lifecycle -> Project lock
 order before changing membership and recheck current authority; this slice does
 not implement membership role changes/removal. No caller may enter the write
 service while holding conflicting Project/membership locks ahead of lifecycle locks.
+
+
+## Project milestones — feature/projects-milestones
+
+GET/POST `/api/v1/projects/{projectId}/milestones` and PATCH
+`/api/v1/projects/{projectId}/milestones/{milestoneId}` are implemented on this
+feature branch, not yet main. V9 adds project_milestones with required UUID id,
+project_id, title, due_date, status and creation/update timestamps. Project FK uses
+ON DELETE RESTRICT; index (project_id, due_date, id) supports fixed stable ordering.
+No automatic milestones or publication records are created; V1–V8 remain unchanged.
+
+Creation requires a nonblank string title of at most 200 characters and a required
+strict YYYY-MM-DD calendar date (years 0001–9999). There is no future-date or
+project-date-range restriction. New status is always PLANNED; clients cannot set
+projectId, id or status at creation. PATCH supports only title, dueDate and status;
+omitted fields remain unchanged, while nulls, unknown fields, invalid JSON types
+and empty objects return sanitized 400.
+
+Approved lifecycle: PLANNED may change title/date and transition to ACHIEVED in
+one atomic update. ACHIEVED is terminal: actual title/date changes or reverting
+to PLANNED return 409 MILESTONE_CONFLICT. Repeating current status without actual
+changes is a no-op, preserving timestamps. Missing or cross-project milestones
+return safe 404 MILESTONE_NOT_FOUND after project authorization.
+
+Current ACTIVE Owner/MANAGER/MEMBER can read internal paginated milestones.
+VIEWER receives a separately constructed empty ClientMilestonePageResponse with
+content=[] and totalElements=0, without querying internal milestone records/counts.
+No publication approval, delivery capability or internal fallback is introduced.
+Only Owner/MANAGER can create (201) or update (200). ADMIN and PROJECT_CREATE alone
+never confer project access. Archived projects allow authorized reads but reject
+all mutations with 409. Pagination uses page >= 0, size 1–100/default 20, bounded
+integer offsets calculated with long arithmetic, dueDate ASC then id ASC.
+
+Mutations use writable READ_COMMITTED transactions and Users lifecycle -> Project
+row -> milestone row lock order. Project, membership and milestone state are
+refreshed before decisions to prevent stale managed-entity authorization or lost
+updates. Failure rolls back the entire operation. Future membership/archiving
+writers must use the same lifecycle -> Project ordering and recheck authority.
+
+VIEW_PROJECT_MILESTONES is advertised to internal participants, including archived
+projects. CREATE_PROJECT_MILESTONE/UPDATE_PROJECT_MILESTONE are advertised only to
+Owner/MANAGER on ACTIVE projects. VIEWER gets no publication/milestone action;
+its listing endpoint remains an empty privacy-preserving response. Other Work
+Items/delivery capabilities and optional feature activation remain unavailable.
