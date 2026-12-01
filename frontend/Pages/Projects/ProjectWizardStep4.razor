@@ -50,12 +50,6 @@
                         </p>
                     </div>
 
-                    <button type="button"
-                            class="remove-btn"
-                            @onclick="() => RemoveMemberAsync(member)">
-                        Remove
-                    </button>
-
                 </div>
             }
 
@@ -141,15 +135,17 @@
             @onclick="AddToProjectAsync">
 
         <span class="plus">+</span>
-        Add to project
+        @(IsAddingMember ? "Adding..." : "Add to project")
 
     </button>
 
+    <!-- API Error -->
     @if (!string.IsNullOrWhiteSpace(_errorMessage))
     {
         <p class="error-message">@_errorMessage</p>
     }
 
+    <!-- Team Hint -->
     <p class="hint-text">
         You can skip this step.
 

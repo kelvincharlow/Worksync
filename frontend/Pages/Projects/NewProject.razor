@@ -7,13 +7,18 @@
 
 <PageTitle>New Project · Worksync</PageTitle>
 
-<WizardLayout CurrentStep="@CurrentStep"
-              TotalSteps="@TotalSteps"
-              ContinueText="@(CurrentStep == TotalSteps ? "Create project" : "Continue")"
-              OnCancel="HandleCancel"
-              OnSaveDraft="HandleSaveDraft"
-              OnBack="HandleBack"
-              OnContinue="HandleContinue">
+<WizardLayout 
+    CurrentStep="@CurrentStep"
+    TotalSteps="@TotalSteps"
+    ContinueText="@(CurrentStep == TotalSteps ? "Create project" : "Continue")"
+    OnCancel="HandleCancel"
+    OnSaveDraft="HandleSaveDraft"
+    OnBack="HandleBack"
+    OnContinue="HandleContinue">
+    @if (!string.IsNullOrWhiteSpace(ApiErrorMessage))
+{
+    <p class="error-message">@ApiErrorMessage</p>
+}
 
     @if (CurrentStep == 1)
     {
@@ -119,12 +124,13 @@
     else if (CurrentStep == 4)
     {
         <ProjectWizardStep4
-            CurrentStep="@CurrentStep"
-            TotalSteps="@TotalSteps"
-            OwnerName="You"
-            ApprovedEmployees="@ApprovedEmployees"
-            AddedMembers="@TeamMembers"
-            OnTeamMembersChanged="HandleTeamMembersChanged" />
+                ProjectId="@(CreatedProjectId ?? string.Empty)"
+                CurrentStep="@CurrentStep"
+                TotalSteps="@TotalSteps"
+                OwnerName="You"
+                ApprovedEmployees="@ApprovedEmployees"
+                AddedMembers="@TeamMembers"
+                OnTeamMembersChanged="HandleTeamMembersChanged" />
     }
     else if (CurrentStep == 5)
     {

@@ -1,4 +1,3 @@
-
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 using MudBlazor;
@@ -14,13 +13,13 @@ public partial class MainLayout
     [Inject] private AuthState Auth { get; set; } = default!;
     [Inject] private ProjectContextState ProjectContext { get; set; } = default!;
     [Inject] private IProjectService ProjectService { get; set; } = default!;
+    [Inject] private ProjectWorkspaceContextLoader WorkspaceLoader { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
 
     private bool _drawerOpen = true;
     private bool _viewsExpanded = true;
 
-    // Retained for your existing topbar.
     private string GreetingName => FirstNameOrDisplay;
 
     private string FirstNameOrDisplay =>
@@ -78,6 +77,9 @@ public partial class MainLayout
             if (CurrentRoute.EndsWith("/planning")) return "Planning";
             if (CurrentRoute.EndsWith("/list")) return "List view";
             if (CurrentRoute.EndsWith("/board")) return "Board view";
+            if (CurrentRoute.Contains("/work-items/")) return "Work Item Detail";
+            if (CurrentRoute.EndsWith("/bugs")) return "Bugs";
+            if (CurrentRoute.Contains("/bugs/")) return "Bug Detail";
             if (CurrentRoute.EndsWith("/team")) return "Team & Access";
             if (CurrentRoute.EndsWith("/reports")) return "Reports";
             if (CurrentRoute.EndsWith("/configuration")) return "Workflow Configuration";
@@ -132,6 +134,15 @@ public partial class MainLayout
         if (string.IsNullOrWhiteSpace(projectId))
             return;
 
+        // Try loading real project & permissions via ProjectApiService first
+        var apiLoad = await WorkspaceLoader.LoadAsync(projectId, forceRefresh: true);
+        if (apiLoad.IsSuccess)
+        {
+            Navigation.NavigateTo($"/projects/{projectId}/overview");
+            return;
+        }
+
+        // Fallback for in-memory workspace projects
         var detailTask = ProjectService.GetProjectAsync(projectId);
         var permTask = ProjectService.GetMyPermissionsAsync(projectId);
         var configTask = ProjectService.GetConfigurationAsync(projectId);

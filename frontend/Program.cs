@@ -8,6 +8,8 @@ using Worksync.Frontend;
 using Worksync.Frontend.Services.Projects;
 
 
+
+
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
@@ -88,4 +90,8 @@ builder.Services.AddHttpClient("WorksyncApi", client =>
 builder.Services.AddScoped(sp =>
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("WorksyncApi"));
 builder.Services.AddScoped<UserApiService>();
+builder.Services.AddScoped<ProjectApiService>();
+builder.Services.AddScoped<WorkItemApiService>();
+builder.Services.AddScoped<BugApiService>();
+builder.Services.AddScoped<ProjectWorkspaceContextLoader>();
 await builder.Build().RunAsync();

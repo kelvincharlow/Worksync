@@ -1,6 +1,8 @@
 
 using Microsoft.AspNetCore.Components;
 using Worksync.Frontend.Models.Projects;
+using Worksync.Frontend.Models.Projects.Api;
+using Worksync.Frontend.Services.Projects;
 
 namespace Worksync.Frontend.Pages.Projects;
 
@@ -9,23 +11,37 @@ public partial class NewProject : ComponentBase
     protected int CurrentStep { get; set; } = 1;
     protected int TotalSteps => 6;
 
+    // Backend project state
+    protected string? CreatedProjectId { get; set; }
+    protected bool IsBusy { get; set; }
+    protected string? ApiErrorMessage { get; set; }
+
+    private bool EligibleUsersLoaded { get; set; }
+
+    [Inject]
+    protected ProjectApiService ProjectApi { get; set; } = default!;
+
+    [Inject]
+    protected NavigationManager Navigation { get; set; } = default!;
+
     // Step 1: Project basics
     protected string ProjectName { get; set; } = string.Empty;
     protected string ProjectGoal { get; set; } = string.Empty;
     protected DateOnly? StartDate { get; set; }
     protected DateOnly? TargetDate { get; set; }
-    protected Task HandleStartDateChanged()
-{
-    if (StartDate.HasValue &&
-        TargetDate.HasValue &&
-        TargetDate.Value < StartDate.Value)
-    {
-        TargetDate = null;
-        DateError = null;
-    }
 
-    return Task.CompletedTask;
-}
+    protected Task HandleStartDateChanged()
+    {
+        if (StartDate.HasValue &&
+            TargetDate.HasValue &&
+            TargetDate.Value < StartDate.Value)
+        {
+            TargetDate = null;
+            DateError = null;
+        }
+
+        return Task.CompletedTask;
+    }
 
     protected string? NameError { get; set; }
     protected string? GoalError { get; set; }
@@ -60,10 +76,7 @@ public partial class NewProject : ComponentBase
         }).ToList();
 
     // Step 4: Team
-    // This stays empty until the backend team provides
-    // the dedicated approved-employees endpoint.
     protected List<ApprovedEmployeeOption> ApprovedEmployees { get; set; } = new();
-
     protected List<ProjectWizardTeamMember> TeamMembers { get; set; } = new();
 
     // Step 5: Workspace
@@ -81,9 +94,6 @@ public partial class NewProject : ComponentBase
 
     protected string DefaultProjectPage { get; set; } = "Overview";
 
-    [Inject]
-    protected NavigationManager Navigation { get; set; } = default!;
-
     // Step 1 validation
     private bool ValidateProjectBasics()
     {
@@ -99,37 +109,172 @@ public partial class NewProject : ComponentBase
                 ? "Project description cannot exceed 1000 characters."
                 : null;
 
-        DateError = StartDate.HasValue
-                    && TargetDate.HasValue
-                    && TargetDate.Value < StartDate.Value
+        DateError = StartDate.HasValue &&
+                    TargetDate.HasValue &&
+                    TargetDate.Value < StartDate.Value
             ? "Target date cannot be earlier than the start date."
             : null;
 
-        return NameError is null
-            && GoalError is null
-            && DateError is null;
+        return NameError is null &&
+               GoalError is null &&
+               DateError is null;
     }
 
-    // Shared Continue / Create Project button
-    protected Task HandleContinue()
+    // Continue button
+    
+protected async Task HandleContinue()
+{
+    if (IsBusy)
     {
-        if (CurrentStep == 1 && !ValidateProjectBasics())
+        return;
+    }
+
+    ApiErrorMessage = null;
+
+    if (CurrentStep == 1)
+    {
+        if (!ValidateProjectBasics())
         {
-            return Task.CompletedTask;
+            return;
         }
 
-        if (CurrentStep < TotalSteps)
+        CurrentStep = 2;
+        return;
+    }
+
+    if (CurrentStep == 2)
+    {
+        CurrentStep = 3;
+        return;
+    }
+
+    if (CurrentStep == 3)
+    {
+        await CreateProjectAndLoadEligibleUsersAsync();
+        return;
+    }
+
+    if (CurrentStep == 5)
+    {
+        CurrentStep = 6;
+        return;
+    }
+
+    if (CurrentStep == 6)
+    {
+        if (string.IsNullOrWhiteSpace(CreatedProjectId))
         {
-            CurrentStep++;
-            return Task.CompletedTask;
+            ApiErrorMessage =
+                "The project ID is missing. Please try again.";
+
+            return;
         }
 
-        // Project creation will be connected to the backend service later.
-        return Task.CompletedTask;
+        Navigation.NavigateTo(
+            $"/projects/{Uri.EscapeDataString(CreatedProjectId)}");
+
+        return;
+    }
+
+    if (CurrentStep < TotalSteps)
+    {
+        CurrentStep++;
+    }
+}
+
+
+    private async Task CreateProjectAndLoadEligibleUsersAsync()
+    {
+        IsBusy = true;
+        ApiErrorMessage = null;
+
+        try
+        {
+            // Create the project only if it has not already been created.
+            if (string.IsNullOrWhiteSpace(CreatedProjectId))
+            {
+                var request = new CreateProjectApiRequest
+                {
+                    Name = ProjectName.Trim(),
+                    Description = ProjectGoal.Trim(),
+                    StartDate = StartDate,
+                    DueDate = TargetDate
+                };
+
+                var createResult =
+                    await ProjectApi.CreateProjectAsync(request);
+
+                if (!createResult.IsSuccess)
+                {
+                    ApiErrorMessage = createResult.ErrorMessage
+                        ?? "The project could not be created.";
+
+                    return;
+                }
+
+                CreatedProjectId = createResult.Data?.Id;
+
+                if (string.IsNullOrWhiteSpace(CreatedProjectId))
+                {
+                    ApiErrorMessage =
+                        "The project was created, but the server did not return its project ID.";
+
+                    return;
+                }
+            }
+
+            // If employee loading failed previously, retry it using
+            // the existing project ID. Do not create another project.
+            if (!EligibleUsersLoaded)
+            {
+                var eligibleResult =
+                    await ProjectApi.GetEligibleUsersAsync(
+                        CreatedProjectId,
+                        page: 0,
+                        size: 100);
+
+                if (!eligibleResult.IsSuccess)
+                {
+                    ApiErrorMessage = eligibleResult.ErrorMessage
+                        ?? "The project was created, but eligible employees could not be loaded.";
+
+                    return;
+                }
+
+                ApprovedEmployees = eligibleResult.Data?.Content
+                    .Select(user => new ApprovedEmployeeOption
+                    {
+                        EmployeeId = user.Id,
+                        Name = user.DisplayName
+                    })
+                    .ToList() ?? new List<ApprovedEmployeeOption>();
+
+                EligibleUsersLoaded = true;
+            }
+
+            // Move to Step 4 only after employee loading succeeds.
+            CurrentStep = 4;
+        }
+        catch (Exception)
+        {
+            ApiErrorMessage =
+                "Something went wrong while setting up the project. Please try again.";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     protected void HandleBack()
     {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        ApiErrorMessage = null;
+
         if (CurrentStep > 1)
         {
             CurrentStep--;
@@ -151,7 +296,8 @@ public partial class NewProject : ComponentBase
     }
 
     // Step 4 callback
-    protected Task HandleTeamMembersChanged(List<ProjectWizardTeamMember> members)
+    protected Task HandleTeamMembersChanged(
+        List<ProjectWizardTeamMember> members)
     {
         TeamMembers = members.ToList();
         return Task.CompletedTask;
@@ -178,7 +324,7 @@ public partial class NewProject : ComponentBase
 
     protected Task HandleSaveDraft()
     {
-        // Draft saving will be connected to the backend service later.
+        // Draft saving will be connected separately.
         return Task.CompletedTask;
     }
 }
