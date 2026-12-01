@@ -35,6 +35,8 @@ public class WorkItemApiService
         int size = 20,
         string sort = "createdAt,desc")
     {
+        if (priority.HasValue || assigneeId.HasValue)
+            return Task.FromResult(ApiResult<WorkItemPageResponse>.Fail("The backend currently supports only status and type filters.", 400));
         var query = new List<string>
         {
             $"page={Math.Max(0, page)}",

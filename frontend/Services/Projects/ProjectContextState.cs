@@ -27,7 +27,6 @@ public class ProjectContextState : IDisposable
 
     public bool CanCreateProjects =>
     _authState.IsActiveUser
-    && !_authState.IsActiveAdmin
     && (_authState.User?.Permissions.Contains(
         "PROJECT_CREATE",
         StringComparer.OrdinalIgnoreCase) == true);

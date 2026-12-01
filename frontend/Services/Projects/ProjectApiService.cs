@@ -1,5 +1,7 @@
 
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using Worksync.Frontend.Models.Projects.Api;
 using Worksync.Frontend.Services;
@@ -31,10 +33,7 @@ public async Task<ApiResult<ProjectResponse>> CreateProjectAsync(
             HttpMethod.Post,
             path)
         {
-            Content = JsonContent.Create(new
-            {
-                name = request.Name
-            })
+            Content = JsonContent.Create(request, options: new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull })
         };
 
         using var response = await _http.SendAsync(httpRequest);
@@ -223,20 +222,46 @@ public async Task<ApiResult<ProjectResponse>> CreateProjectAsync(
         }
     }
 
-    // GET /api/v1/projects/{projectId}/members
+    // Spring returns a page, not a bare array. Read all pages for selectors.
     public async Task<ApiResult<List<ProjectMemberApiResponse>>> GetProjectMembersAsync(string projectId)
     {
-        var path = $"projects/{Uri.EscapeDataString(projectId)}/members";
+        var members = new List<ProjectMemberApiResponse>();
+        for (var page = 0; ; page++)
+        {
+            var result = await GetAsync<ProjectMemberPageApiResponse>(
+                $"projects/{Uri.EscapeDataString(projectId)}/members?page={page}&size=100");
+            if (!result.IsSuccess || result.Data is null)
+                return ApiResult<List<ProjectMemberApiResponse>>.Fail(result.ErrorMessage ?? "Unable to load project members.", result.StatusCode);
+            members.AddRange(result.Data.Content);
+            if (members.Count >= result.Data.TotalElements || result.Data.Content.Count == 0) break;
+        }
+        return ApiResult<List<ProjectMemberApiResponse>>.Ok(members);
+    }
+
+    public async Task<ApiResult<List<ProjectSummaryResponse>>> GetMyProjectsAsync()
+    {
+        var projects = new List<ProjectSummaryResponse>();
+        for (var page = 0; ; page++)
+        {
+            var result = await GetAsync<ProjectPageResponse>($"projects?page={page}&size=100");
+            if (!result.IsSuccess || result.Data is null)
+                return ApiResult<List<ProjectSummaryResponse>>.Fail(result.ErrorMessage ?? "Unable to load projects.", result.StatusCode);
+            projects.AddRange(result.Data.Content);
+            if (projects.Count >= result.Data.TotalElements || result.Data.Content.Count == 0) break;
+        }
+        return ApiResult<List<ProjectSummaryResponse>>.Ok(projects);
+    }
+
+    private async Task<ApiResult<T>> GetAsync<T>(string path)
+    {
         try
         {
             using var response = await _http.GetAsync(path);
-            return await ApiResponseHelper.ReadResultAsync<List<ProjectMemberApiResponse>>(
-                response, path, _logger, ApiErrorContext.ProtectedResource);
+            return await ApiResponseHelper.ReadResultAsync<T>(response, path, _logger, ApiErrorContext.ProtectedResource);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            _logger.LogError(ex, "Error loading members for project {ProjectId}", projectId);
-            return ApiResult<List<ProjectMemberApiResponse>>.Fail("Unable to load project members.");
+            return ApiResult<T>.Fail("Cannot reach the server. Please retry.");
         }
     }
 }

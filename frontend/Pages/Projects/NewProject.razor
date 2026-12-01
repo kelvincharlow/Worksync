@@ -1,6 +1,6 @@
 
 @page "/projects/new"
-@* @attribute [Authorize(Policy = "CanCreateProject")] *@
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "CanCreateProject")]
 
 @using Worksync.Frontend.Components.Projects
 @using Worksync.Frontend.Models.Projects
@@ -8,16 +8,21 @@
 <PageTitle>New Project · Worksync</PageTitle>
 
 <WizardLayout 
+    IsBusy="@IsBusy"
     CurrentStep="@CurrentStep"
     TotalSteps="@TotalSteps"
-    ContinueText="@(CurrentStep == TotalSteps ? "Create project" : "Continue")"
+    ContinueText="@(CurrentStep == TotalSteps ? "Open project" : "Continue")"
     OnCancel="HandleCancel"
     OnSaveDraft="HandleSaveDraft"
     OnBack="HandleBack"
     OnContinue="HandleContinue">
     @if (!string.IsNullOrWhiteSpace(ApiErrorMessage))
 {
-    <p class="error-message">@ApiErrorMessage</p>
+    <p class="error-message" role="alert">@ApiErrorMessage</p>
+    @if (CurrentStep == 4)
+    {
+        <button type="button" disabled="@IsBusy" @onclick="RetryEligibleUsersAsync">Retry eligible users</button>
+    }
 }
 
     @if (CurrentStep == 1)
@@ -37,9 +42,9 @@
                     Project name <span class="required">*</span>
                 </label>
 
-                <input id="projectName"
+                <input id="projectName" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
                        type="text"
-                       maxlength="100"
+                       maxlength="200"
                        placeholder="e.g. HR Management System"
                        class="@(NameError is not null ? "input invalid" : "input")"
                        @bind="ProjectName"
@@ -57,7 +62,7 @@
                     <span class="required">*</span>
                 </label>
 
-                <textarea id="projectGoal"
+                <textarea id="projectGoal" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
                           rows="3"
                           maxlength="1000"
                           placeholder="Briefly describe the goal of this project"
@@ -75,7 +80,7 @@
                 <div class="field">
                     <label for="startDate">Start date (optional)</label>
 
-                    <input id="startDate"
+                    <input id="startDate" disabled="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
                             type="date"
                             class="input"
                             @bind="StartDate"
@@ -86,7 +91,7 @@
                 <div class="field">
                     <label for="targetDate">Target date (optional)</label>
 
-                    <input id="targetDate"
+                    <input id="targetDate" disabled="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
                            type="date"
                            class="input"
                            min="@StartDate?.ToString("yyyy-MM-dd")"

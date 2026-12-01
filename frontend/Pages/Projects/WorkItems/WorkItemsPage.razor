@@ -116,7 +116,7 @@ else
                 </MudSelect>
             </MudItem>
             <MudItem xs="12" sm="3">
-                <MudSelect T="WorkItemPriority?"
+                <MudSelect T="WorkItemPriority?" Disabled="true"
                            Label="Priority"
                            Value="_filterPriority"
                            ValueChanged="OnPriorityFilterChangedAsync"
@@ -130,7 +130,7 @@ else
                 </MudSelect>
             </MudItem>
             <MudItem xs="12" sm="3">
-                <MudSelect T="Guid?"
+                <MudSelect T="Guid?" Disabled="true"
                            Label="Assignee"
                            Value="_filterAssigneeId"
                            ValueChanged="OnAssigneeFilterChangedAsync"
@@ -292,10 +292,6 @@ else
         _isViewerBlocked = false;
 
         var route = Navigation.ToBaseRelativePath(Navigation.Uri).ToLowerInvariant();
-        _isBoardMode = route.Contains("/board") && WorkspaceLoader.BoardViewEnabled;
-        if (!WorkspaceLoader.ListViewEnabled && WorkspaceLoader.BoardViewEnabled)
-            _isBoardMode = true;
-
         var loadResult = await WorkspaceLoader.LoadAsync(ProjectId);
         if (!loadResult.IsSuccess)
         {
@@ -304,6 +300,15 @@ else
             return;
         }
 
+        _isBoardMode = route.Contains("/board") && WorkspaceLoader.BoardViewEnabled;
+        if (route.EndsWith("/board") && !WorkspaceLoader.BoardViewEnabled
+            || route.EndsWith("/list") && !WorkspaceLoader.ListViewEnabled)
+        {
+            _errorMessage = "This optional view is disabled. Open Planning instead.";
+            _isLoading = false;
+            return;
+        }
+        _filterAssigneeId = null;
         if (WorkspaceLoader.IsViewer)
         {
             _isViewerBlocked = true;
@@ -312,7 +317,11 @@ else
         }
 
         if (route.Contains("/my-work"))
-            _filterAssigneeId = WorkspaceLoader.CurrentUserId;
+        {
+            _errorMessage = "Use Home for your assignments; the backend does not support an assignee filter here yet.";
+            _isLoading = false;
+            return;
+        }
 
         _members = await WorkspaceLoader.LoadEligibleAssigneesAsync(ProjectId);
         await LoadWorkItemsAsync();

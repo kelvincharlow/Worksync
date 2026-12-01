@@ -55,7 +55,7 @@
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Primary"
                                StartIcon="@Icons.Material.Outlined.List"
-                               OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/list"))">
+                               OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/planning"))">
                         Work Items List
                     </MudButton>
                 }
@@ -194,10 +194,13 @@
                 <span>Target date</span>
                 <strong>@(_project.DueDate?.ToString("dd MMM yyyy") ?? "Not set")</strong>
             </div>
+            @if (!WorkspaceLoader.IsViewer)
+            {
             <div class="overview-detail">
                 <span>Project owner</span>
                 <strong>@_project.OwnerUserId</strong>
             </div>
+            }
         </div>
     }
 </div>

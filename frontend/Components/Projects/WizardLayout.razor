@@ -12,7 +12,7 @@
                 <p>@Subtitle</p>
             </div>
 
-            <button type="button"
+            <button type="button" disabled="@IsBusy"
                     class="wizard-cancel-button"
                     @onclick="OnCancel">
                 Cancel
@@ -32,7 +32,7 @@
 
         <div class="wizard-footer">
 
-            <button type="button"
+            <button type="button" disabled="@IsBusy"
                     class="wizard-secondary-button"
                     @onclick="OnSaveDraft">
                 Save as draft
@@ -42,14 +42,14 @@
 
                 @if (CurrentStep > 1)
                 {
-                    <button type="button"
+                    <button type="button" disabled="@IsBusy"
                             class="wizard-secondary-button"
                             @onclick="OnBack">
                         Back
                     </button>
                 }
 
-                <button type="button"
+                <button type="button" disabled="@IsBusy"
                         class="wizard-primary-button"
                         @onclick="OnContinue">
                     @ContinueText
@@ -64,6 +64,7 @@
 </div>
 
 @code {
+    [Parameter] public bool IsBusy { get; set; }
     [Parameter] public int TotalSteps { get; set; } = 6;
     [Parameter] public string Title { get; set; } = "Create a project";
     [Parameter] public string Subtitle { get; set; } = "Set up your project in a few simple steps.";

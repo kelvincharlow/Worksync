@@ -12,13 +12,12 @@ public partial class MainLayout
 {
     [Inject] private AuthState Auth { get; set; } = default!;
     [Inject] private ProjectContextState ProjectContext { get; set; } = default!;
-    [Inject] private IProjectService ProjectService { get; set; } = default!;
     [Inject] private ProjectWorkspaceContextLoader WorkspaceLoader { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
 
     private bool _drawerOpen = true;
-    private bool _viewsExpanded = true;
+    private string? _workspaceError;
 
     private string GreetingName => FirstNameOrDisplay;
 
@@ -102,20 +101,31 @@ public partial class MainLayout
 
     protected override async Task OnInitializedAsync()
     {
-        Auth.OnChange += HandleStateChanged;
+        Auth.OnChange += HandleAuthChanged;
         ProjectContext.OnChange += HandleStateChanged;
         Navigation.LocationChanged += HandleLocationChanged;
 
         await Auth.InitializeAsync();
 
-        if (Auth.IsActiveUser && ProjectContext.AccessibleProjects.Count == 0)
+        if (Auth.IsActiveUser)
         {
-            var res = await ProjectService.GetMyProjectsAsync();
-
-            if (res.IsSuccess && res.Data is not null)
-                ProjectContext.SetAccessibleProjects(res.Data);
+            var projects = await WorkspaceLoader.RefreshProjectsAsync();
+            if (!projects.IsSuccess) _workspaceError = projects.ErrorMessage;
+            var segments = CurrentRoute.Split('/');
+            if (segments.Length >= 2 && segments[0] == "projects" && Guid.TryParse(segments[1], out _))
+                await WorkspaceLoader.LoadAsync(segments[1], forceRefresh: true);
         }
     }
+
+    private void HandleAuthChanged() => _ = InvokeAsync(async () =>
+    {
+        if (Auth.IsActiveUser)
+        {
+            var projects = await WorkspaceLoader.RefreshProjectsAsync();
+            _workspaceError = projects.IsSuccess ? null : projects.ErrorMessage;
+        }
+        StateHasChanged();
+    });
 
     private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
 
@@ -134,34 +144,10 @@ public partial class MainLayout
         if (string.IsNullOrWhiteSpace(projectId))
             return;
 
-        // Try loading real project & permissions via ProjectApiService first
-        var apiLoad = await WorkspaceLoader.LoadAsync(projectId, forceRefresh: true);
-        if (apiLoad.IsSuccess)
-        {
-            Navigation.NavigateTo($"/projects/{projectId}/overview");
-            return;
-        }
-
-        // Fallback for in-memory workspace projects
-        var detailTask = ProjectService.GetProjectAsync(projectId);
-        var permTask = ProjectService.GetMyPermissionsAsync(projectId);
-        var configTask = ProjectService.GetConfigurationAsync(projectId);
-        var prefTask = ProjectService.GetMyPreferencesAsync(projectId);
-
-        await Task.WhenAll(detailTask, permTask, configTask, prefTask);
-
-        if (detailTask.Result.IsSuccess && detailTask.Result.Data is not null
-            && permTask.Result.IsSuccess && permTask.Result.Data is not null
-            && configTask.Result.IsSuccess && configTask.Result.Data is not null)
-        {
-            ProjectContext.SetActiveProject(
-                detailTask.Result.Data,
-                permTask.Result.Data,
-                configTask.Result.Data,
-                prefTask.Result.Data);
-
-            Navigation.NavigateTo($"/projects/{projectId}/overview");
-        }
+        _workspaceError = null;
+        var load = await WorkspaceLoader.LoadAsync(projectId, forceRefresh: true);
+        if (!load.IsSuccess) { _workspaceError = load.ErrorMessage; return; }
+        if (load.IsSuccess) Navigation.NavigateTo($"/projects/{projectId}/overview");
     }
 
     private Task OpenLogoutDialogAsync() =>
@@ -174,7 +160,7 @@ public partial class MainLayout
 
     public void Dispose()
     {
-        Auth.OnChange -= HandleStateChanged;
+        Auth.OnChange -= HandleAuthChanged;
         ProjectContext.OnChange -= HandleStateChanged;
         Navigation.LocationChanged -= HandleLocationChanged;
     }

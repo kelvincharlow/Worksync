@@ -8,7 +8,7 @@
     <h2 class="form-title">Choose your planning tools</h2>
 
     <p class="form-subtitle">
-        Keep things simple. Optional structures can be switched on at any time.
+        Planning is available. Optional work types remain disabled pending project-wide feature activation.
     </p>
 
     <div class="tool-list">
@@ -28,7 +28,7 @@
                 else
                 {
                     <input id="@($"tool-{tool.Id}")"
-                           type="checkbox"
+                           type="checkbox" disabled
                            class="tool-checkbox"
                            checked="@tool.Enabled"
                            aria-label="@($"Enable {tool.Title}")"
@@ -40,7 +40,7 @@
     </div>
 
     <p class="hint-text">
-        No forced hierarchy: you can always create a standalone task.
+        Selections here do not activate project features. Work Items access remains subject to backend authorization.
     </p>
 
 </div>

@@ -17,6 +17,8 @@ public partial class NewProject : ComponentBase
     protected string? ApiErrorMessage { get; set; }
 
     private bool EligibleUsersLoaded { get; set; }
+    private bool CreationOutcomeUnknown;
+    [Inject] protected ProjectWorkspaceContextLoader WorkspaceLoader { get; set; } = default!;
 
     [Inject]
     protected ProjectApiService ProjectApi { get; set; } = default!;
@@ -99,8 +101,8 @@ public partial class NewProject : ComponentBase
     {
         NameError = string.IsNullOrWhiteSpace(ProjectName)
             ? "Project name is required."
-            : ProjectName.Trim().Length > 100
-                ? "Project name cannot exceed 100 characters."
+            : ProjectName.Trim().Length > 200
+                ? "Project name cannot exceed 200 characters."
                 : null;
 
         GoalError = string.IsNullOrWhiteSpace(ProjectGoal)
@@ -170,8 +172,10 @@ protected async Task HandleContinue()
             return;
         }
 
-        Navigation.NavigateTo(
-            $"/projects/{Uri.EscapeDataString(CreatedProjectId)}");
+        await WorkspaceLoader.RefreshProjectsAsync();
+        var load = await WorkspaceLoader.LoadAsync(CreatedProjectId, forceRefresh: true);
+        if (!load.IsSuccess) { ApiErrorMessage = load.ErrorMessage; return; }
+        Navigation.NavigateTo($"/projects/{Uri.EscapeDataString(CreatedProjectId)}/overview");
 
         return;
     }
@@ -193,6 +197,11 @@ protected async Task HandleContinue()
             // Create the project only if it has not already been created.
             if (string.IsNullOrWhiteSpace(CreatedProjectId))
             {
+                if (CreationOutcomeUnknown)
+                {
+                    ApiErrorMessage = "The previous creation outcome is uncertain. Check My Projects before starting another project.";
+                    return;
+                }
                 var request = new CreateProjectApiRequest
                 {
                     Name = ProjectName.Trim(),
@@ -206,6 +215,7 @@ protected async Task HandleContinue()
 
                 if (!createResult.IsSuccess)
                 {
+                    CreationOutcomeUnknown = createResult.StatusCode is null or >= 200 and < 300;
                     ApiErrorMessage = createResult.ErrorMessage
                         ?? "The project could not be created.";
 
@@ -216,6 +226,7 @@ protected async Task HandleContinue()
 
                 if (string.IsNullOrWhiteSpace(CreatedProjectId))
                 {
+                    CreationOutcomeUnknown = true;
                     ApiErrorMessage =
                         "The project was created, but the server did not return its project ID.";
 
@@ -223,31 +234,28 @@ protected async Task HandleContinue()
                 }
             }
 
+            await WorkspaceLoader.RefreshProjectsAsync();
+            await WorkspaceLoader.LoadAsync(CreatedProjectId, forceRefresh: true);
+            CurrentStep = 4;
             // If employee loading failed previously, retry it using
             // the existing project ID. Do not create another project.
             if (!EligibleUsersLoaded)
             {
-                var eligibleResult =
-                    await ProjectApi.GetEligibleUsersAsync(
-                        CreatedProjectId,
-                        page: 0,
-                        size: 100);
-
-                if (!eligibleResult.IsSuccess)
+                var available = new List<ApprovedEmployeeOption>();
+                for (var page = 0; ; page++)
                 {
-                    ApiErrorMessage = eligibleResult.ErrorMessage
-                        ?? "The project was created, but eligible employees could not be loaded.";
-
-                    return;
-                }
-
-                ApprovedEmployees = eligibleResult.Data?.Content
-                    .Select(user => new ApprovedEmployeeOption
+                    var eligibleResult = await ProjectApi.GetEligibleUsersAsync(CreatedProjectId, page: page, size: 100);
+                    if (!eligibleResult.IsSuccess || eligibleResult.Data is null)
                     {
-                        EmployeeId = user.Id,
-                        Name = user.DisplayName
-                    })
-                    .ToList() ?? new List<ApprovedEmployeeOption>();
+                        ApiErrorMessage = eligibleResult.ErrorMessage ?? "Project created. Retry loading eligible users; do not create another project.";
+                        return;
+                    }
+                    available.AddRange(eligibleResult.Data.Content.Select(user => new ApprovedEmployeeOption {
+                        EmployeeId = user.Id, Name = user.DisplayName
+                    }));
+                    if (available.Count >= eligibleResult.Data.TotalElements || eligibleResult.Data.Content.Count == 0) break;
+                }
+                ApprovedEmployees = available;
 
                 EligibleUsersLoaded = true;
             }
@@ -280,6 +288,8 @@ protected async Task HandleContinue()
             CurrentStep--;
         }
     }
+
+    protected Task RetryEligibleUsersAsync() => CreateProjectAndLoadEligibleUsersAsync();
 
     // Step 2 callback
     protected Task HandleApproachChanged(string? approachId)
@@ -324,7 +334,7 @@ protected async Task HandleContinue()
 
     protected Task HandleSaveDraft()
     {
-        // Draft saving will be connected separately.
+        ApiErrorMessage = "Draft saving is not available. A project saved at Step 3 remains in My Projects.";
         return Task.CompletedTask;
     }
 }
