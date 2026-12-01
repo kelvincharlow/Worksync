@@ -58,7 +58,7 @@ builder.Services.AddAuthorizationCore(options =>
               !context.User.IsInRole("ADMIN")));
               });
 
-builder.Services.AddScoped<AuthState>();
+builder.Services.AddSingleton<AuthState>();
 // Project management services
 builder.Services.AddScoped<ProjectContextState>();
 
@@ -70,7 +70,7 @@ builder.Services.AddScoped<IProjectService>(sp =>
 builder.Services.AddScoped<IWorkItemService>(sp =>
     sp.GetRequiredService<InMemoryProjectWorkspaceService>());
 builder.Services.AddScoped<AuthenticationStateProvider, WorksyncAuthenticationStateProvider>();
-builder.Services.AddScoped<AuthSessionService>();
+builder.Services.AddSingleton<AuthSessionService>();
 builder.Services.AddTransient<AuthMessageHandler>();
 
 // Plain HttpClient for public auth & token refresh (prevents circular DI and refresh loops)

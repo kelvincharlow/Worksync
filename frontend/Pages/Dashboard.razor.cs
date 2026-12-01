@@ -72,7 +72,7 @@ public partial class Dashboard
                 {
                     _pendingCount = pendingRes.Data.TotalElements;
                 }
-                else
+                else if (pendingRes.StatusCode != 401)
                 {
                     _errorMessage = pendingRes.ErrorMessage
                         ?? "Could not load overview metrics.";
