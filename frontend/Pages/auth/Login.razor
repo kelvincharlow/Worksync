@@ -109,6 +109,12 @@
         _editContext = new EditContext(_loginModel);
         _messageStore = new ValidationMessageStore(_editContext);
         _editContext.OnFieldChanged += (_, args) => _messageStore.Clear(args.FieldIdentifier);
+    }
+
+    protected override void OnParametersSet()
+    {
+        _successMessage = null;
+        _errorMessage = null;
 
         if (Registered == true)
             _successMessage = "Account created. An administrator must approve it before you can access the workspace.";

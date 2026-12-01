@@ -9,6 +9,8 @@ public class AuthSessionService
     private readonly ILogger<AuthSessionService> _logger;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
 
+    public bool IsLoggingOut { get; private set; }
+
     public AuthSessionService(
         AuthApiService authApi,
         AuthState authState,
@@ -90,18 +92,27 @@ public class AuthSessionService
     /// Calls POST /auth/logout if an access token is present, and always clears local auth state.
     /// </summary>
     public async Task<ApiResult> LogoutAsync()
-{
-    await _authState.InitializeAsync();
-    var accessToken = _authState.AccessToken;
-
-    // Clear local state & browser storage immediately before calling the server
-    await _authState.ClearAsync();
-
-    if (string.IsNullOrWhiteSpace(accessToken))
     {
-        return ApiResult.Ok();
-    }
+        await _authState.InitializeAsync();
+        IsLoggingOut = true;
 
-    return await _authApi.LogoutAsync(accessToken);
-}
+        try
+        {
+            var accessToken = _authState.AccessToken;
+
+            // Clear local state & browser storage immediately before calling the server
+            await _authState.ClearAsync();
+
+            if (string.IsNullOrWhiteSpace(accessToken))
+            {
+                return ApiResult.Ok();
+            }
+
+            return await _authApi.LogoutAsync(accessToken);
+        }
+        finally
+        {
+            IsLoggingOut = false;
+        }
+    }
 }

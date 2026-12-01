@@ -35,6 +35,14 @@ public class AuthMessageHandler : DelegatingHandler
         
         await _authState.InitializeAsync();
 
+        if (_sessionService.IsLoggingOut)
+        {
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                RequestMessage = request
+            };
+        }
+
         if (IsOnPublicAuthRoute())
         {
             return await base.SendAsync(request, cancellationToken);
@@ -55,6 +63,14 @@ public class AuthMessageHandler : DelegatingHandler
         }
 
         var tokenUsed = _authState.AccessToken;
+        if (string.IsNullOrWhiteSpace(tokenUsed) && !_authState.HasRefreshToken)
+        {
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                RequestMessage = request
+            };
+        }
+
         if (!string.IsNullOrWhiteSpace(tokenUsed))
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokenUsed);
@@ -96,7 +112,10 @@ public class AuthMessageHandler : DelegatingHandler
 
         // Refresh failed or no refresh token: clear local session
         await _authState.ClearAsync();
-        RedirectToExpiredLogin();
+        if (!_sessionService.IsLoggingOut && !string.IsNullOrWhiteSpace(tokenUsed))
+        {
+            RedirectToExpiredLogin();
+        }
 
         return response;
     }
