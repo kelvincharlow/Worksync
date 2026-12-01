@@ -1,0 +1,105 @@
+
+@namespace Worksync.Frontend.Components.Projects
+
+<div class="form-card">
+
+    <p class="eyebrow">Step @CurrentStep of @TotalSteps</p>
+
+    <h2 class="form-title">Choose additional tools</h2>
+
+    <p class="form-subtitle">
+        Your core workspace is ready automatically. Choose only the optional
+        tools this project needs - all can be enabled later.
+    </p>
+
+    <p class="section-label">Optional workspace modules</p>
+
+    <div class="module-grid">
+
+        @foreach (var module in Modules)
+        {
+            <div class="module-row"
+                 @key="module.Id"
+                 @onclick="() => ToggleModuleAsync(module)">
+
+                <div class="module-icon">
+
+                    @switch (module.Icon)
+                    {
+                        case "icon-list":
+                            <svg width="18" height="18" viewBox="0 0 24 24"
+                                 fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="3" width="18" height="18" rx="2" />
+                                <line x1="7" y1="8" x2="17" y2="8" />
+                                <line x1="7" y1="12" x2="17" y2="12" />
+                                <line x1="7" y1="16" x2="13" y2="16" />
+                            </svg>
+                            break;
+
+                        case "icon-board":
+                            <svg width="18" height="18" viewBox="0 0 24 24"
+                                 fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="3" width="18" height="18" rx="2" />
+                                <line x1="9" y1="3" x2="9" y2="21" />
+                                <line x1="15" y1="3" x2="15" y2="21" />
+                            </svg>
+                            break;
+
+                        case "icon-chart":
+                            <svg width="18" height="18" viewBox="0 0 24 24"
+                                 fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="5" y1="20" x2="5" y2="12" />
+                                <line x1="12" y1="20" x2="12" y2="6" />
+                                <line x1="19" y1="20" x2="19" y2="14" />
+                            </svg>
+                            break;
+
+                        case "icon-clock":
+                            <svg width="18" height="18" viewBox="0 0 24 24"
+                                 fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="9" />
+                                <polyline points="12 7 12 12 15.5 14" />
+                            </svg>
+                            break;
+                    }
+
+                </div>
+
+                <div class="module-text">
+                    <h3 class="module-title">@module.Title</h3>
+                    <p class="module-description">@module.Description</p>
+                </div>
+
+                <input type="checkbox"
+                       class="module-checkbox"
+                       checked="@module.Enabled"
+                       @onchange="args => SetModuleEnabledAsync(module, args)"
+                       @onclick:stopPropagation="true" />
+
+            </div>
+        }
+
+    </div>
+
+    <div class="info-banner">
+        Overview, Planning, Team &amp; Access and Workflow Configuration
+        are already included. You do not need to select them here.
+    </div>
+
+    <div class="field">
+        <label for="defaultPage">Default project page</label>
+
+        <select id="defaultPage"
+                class="input"
+                value="@DefaultProjectPage"
+                @onchange="HandleDefaultPageChanged">
+
+            @foreach (var pageName in DefaultPageOptions)
+            {
+                <option value="@pageName">@pageName</option>
+            }
+
+        </select>
+    </div>
+
+</div>

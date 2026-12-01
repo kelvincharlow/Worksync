@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Worksync.Frontend.Models.Auth;
+using System.Text.Json.Serialization;
 
 namespace Worksync.Frontend.Services;
 
@@ -14,13 +15,14 @@ public enum ApiErrorContext
 }
 
 public static class ApiResponseHelper
+{private static readonly JsonSerializerOptions JsonOptions = new()
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    PropertyNameCaseInsensitive = true,
+    Converters =
     {
-        PropertyNameCaseInsensitive = true
-    };
-
-    public static async Task<ApiResult<T>> ReadResultAsync<T>(
+        new JsonStringEnumConverter()
+    }
+};    public static async Task<ApiResult<T>> ReadResultAsync<T>(
         HttpResponseMessage response,
         string path,
         ILogger logger,

@@ -5,6 +5,9 @@ using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using MudBlazor;
 using MudBlazor.Services;
 using Worksync.Frontend;
+using Worksync.Frontend.Services.Projects;
+
+
 
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
@@ -44,11 +47,30 @@ builder.Services.AddAuthorizationCore(options =>
         policy.RequireAuthenticatedUser()
               .RequireClaim("status", "ACTIVE")
               .RequireRole("ADMIN"));
-});
 
-builder.Services.AddScoped<AuthState>();
+    // Only active users with explicit project creation permission.
+    // Being an administrator does not automatically grant access.
+    options.AddPolicy("CanCreateProject", policy =>
+    policy.RequireAuthenticatedUser()
+          .RequireClaim("status", "ACTIVE")
+          .RequireClaim("permission", "PROJECT_CREATE")
+          .RequireAssertion(context =>
+              !context.User.IsInRole("ADMIN")));
+              });
+
+builder.Services.AddSingleton<AuthState>();
+// Project management services
+builder.Services.AddScoped<ProjectContextState>();
+
+builder.Services.AddScoped<InMemoryProjectWorkspaceService>();
+
+builder.Services.AddScoped<IProjectService>(sp =>
+    sp.GetRequiredService<InMemoryProjectWorkspaceService>());
+
+builder.Services.AddScoped<IWorkItemService>(sp =>
+    sp.GetRequiredService<InMemoryProjectWorkspaceService>());
 builder.Services.AddScoped<AuthenticationStateProvider, WorksyncAuthenticationStateProvider>();
-builder.Services.AddScoped<AuthSessionService>();
+builder.Services.AddSingleton<AuthSessionService>();
 builder.Services.AddTransient<AuthMessageHandler>();
 
 // Plain HttpClient for public auth & token refresh (prevents circular DI and refresh loops)
@@ -68,4 +90,8 @@ builder.Services.AddHttpClient("WorksyncApi", client =>
 builder.Services.AddScoped(sp =>
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("WorksyncApi"));
 builder.Services.AddScoped<UserApiService>();
+builder.Services.AddScoped<ProjectApiService>();
+builder.Services.AddScoped<WorkItemApiService>();
+builder.Services.AddScoped<BugApiService>();
+builder.Services.AddScoped<ProjectWorkspaceContextLoader>();
 await builder.Build().RunAsync();

@@ -1,0 +1,157 @@
+
+@namespace Worksync.Frontend.Components.Projects
+
+<div class="form-card">
+
+    <p class="eyebrow">Step @CurrentStep of @TotalSteps</p>
+
+    <h2 class="form-title">Bring your team together</h2>
+
+    <p class="form-subtitle">
+        Add approved WorkSync employees now, or invite them later from Team.
+    </p>
+
+    <!-- Project Owner -->
+    <div class="owner-row">
+        <div class="owner-text">
+            <h3 class="owner-title">
+                @OwnerName · Project Owner (Manager)
+            </h3>
+
+            <p class="owner-description">
+                Included automatically, and protected during setup.
+            </p>
+        </div>
+
+        <span class="role-pill">Manager</span>
+    </div>
+
+    <!-- Added Members -->
+    @if (AddedMembers.Count > 0)
+    {
+        <div class="added-list">
+
+            @foreach (var member in AddedMembers)
+            {
+                <div class="added-row" @key="member.EmployeeId">
+
+                    <div class="owner-text">
+                        <h3 class="owner-title">@member.Name</h3>
+
+                        <p class="owner-description">
+                            @member.Role.ToString().Replace("_", " ")
+
+                            @if (member.Responsibility.HasValue)
+                            {
+                                <span>
+                                    · @member.Responsibility.Value.ToString().Replace("_", " ")
+                                </span>
+                            }
+                        </p>
+                    </div>
+
+                </div>
+            }
+
+        </div>
+    }
+
+    <!-- Add Member Form -->
+    <div class="field-row">
+
+        <div class="field">
+            <label for="approvedEmployee">Approved employee</label>
+
+            <select id="approvedEmployee"
+                    class="input"
+                    @bind="SelectedEmployeeId">
+
+                <option value="">Select an employee</option>
+
+                @foreach (var employee in AvailableEmployees)
+                {
+                    <option value="@employee.EmployeeId">
+                        @employee.Name
+                    </option>
+                }
+
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="projectRole">Project role</label>
+
+            <select id="projectRole"
+                    class="input"
+                    @bind="SelectedRole">
+
+                @foreach (var role in ProjectRoles)
+                {
+                    <option value="@role">
+                        @role.ToString().Replace("_", " ")
+                    </option>
+                }
+
+            </select>
+        </div>
+
+    </div>
+
+    <!-- Member Responsibility -->
+    @if (ShowResponsibilityField)
+    {
+        <div class="field">
+
+            <label for="memberResponsibility">
+                Member responsibility
+            </label>
+
+            <select id="memberResponsibility"
+                    class="input"
+                    @bind="SelectedResponsibility">
+
+                <option value="">Choose later</option>
+
+                @foreach (var responsibility in ResponsibilityOptions)
+                {
+                    <option value="@responsibility">
+                        @responsibility.ToString().Replace("_", " ")
+                    </option>
+                }
+
+            </select>
+
+            <span class="field-hint">
+                Choose this only for a Member; Managers and Viewers do not require one.
+            </span>
+
+        </div>
+    }
+
+    <!-- Add Member Button -->
+    <button type="button"
+            class="add-member-btn"
+            disabled="@(!CanAddMember)"
+            @onclick="AddToProjectAsync">
+
+        <span class="plus">+</span>
+        @(IsAddingMember ? "Adding..." : "Add to project")
+
+    </button>
+
+    <!-- API Error -->
+    @if (!string.IsNullOrWhiteSpace(_errorMessage))
+    {
+        <p class="error-message">@_errorMessage</p>
+    }
+
+    <!-- Team Hint -->
+    <p class="hint-text">
+        You can skip this step.
+
+        @(AddedMembers.Count == 0
+            ? "No additional members selected."
+            : $"{AddedMembers.Count} additional member(s) selected.")
+    </p>
+
+</div>

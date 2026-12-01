@@ -32,7 +32,7 @@ public class AuthMessageHandler : DelegatingHandler
         {
             return await base.SendAsync(request, cancellationToken);
         }
-
+        
         await _authState.InitializeAsync();
 
         if (_sessionService.IsLoggingOut)
@@ -41,6 +41,11 @@ public class AuthMessageHandler : DelegatingHandler
             {
                 RequestMessage = request
             };
+        }
+
+        if (IsOnPublicAuthRoute())
+        {
+            return await base.SendAsync(request, cancellationToken);
         }
 
         // Proactively refresh if access token is expired/expiring and we have a refresh token
@@ -130,6 +135,15 @@ public class AuthMessageHandler : DelegatingHandler
                    _apiBaseUri.AbsolutePath,
                    StringComparison.OrdinalIgnoreCase);
     }
+    private bool IsOnPublicAuthRoute()
+{
+    var relativePath = _navigation.ToBaseRelativePath(_navigation.Uri)
+        .Split('?', '#')[0]
+        .Trim('/')
+        .ToLowerInvariant();
+
+    return relativePath is "" or "login" or "register" or "forgot-password" or "reset-password";
+}
 
     private void RedirectToExpiredLogin()
     {

@@ -1,0 +1,159 @@
+
+@page "/projects/new"
+@* @attribute [Authorize(Policy = "CanCreateProject")] *@
+
+@using Worksync.Frontend.Components.Projects
+@using Worksync.Frontend.Models.Projects
+
+<PageTitle>New Project · Worksync</PageTitle>
+
+<WizardLayout 
+    CurrentStep="@CurrentStep"
+    TotalSteps="@TotalSteps"
+    ContinueText="@(CurrentStep == TotalSteps ? "Create project" : "Continue")"
+    OnCancel="HandleCancel"
+    OnSaveDraft="HandleSaveDraft"
+    OnBack="HandleBack"
+    OnContinue="HandleContinue">
+    @if (!string.IsNullOrWhiteSpace(ApiErrorMessage))
+{
+    <p class="error-message">@ApiErrorMessage</p>
+}
+
+    @if (CurrentStep == 1)
+    {
+        <div class="form-card">
+
+            <p class="eyebrow">STEP 1 OF @TotalSteps</p>
+
+            <h2 class="form-title">Give your project a home</h2>
+
+            <p class="form-subtitle">
+                Start with the essentials. You can update details and invite more people later.
+            </p>
+
+            <div class="field">
+                <label for="projectName">
+                    Project name <span class="required">*</span>
+                </label>
+
+                <input id="projectName"
+                       type="text"
+                       maxlength="100"
+                       placeholder="e.g. HR Management System"
+                       class="@(NameError is not null ? "input invalid" : "input")"
+                       @bind="ProjectName"
+                       @bind:event="oninput" />
+
+                @if (NameError is not null)
+                {
+                    <span class="field-error">@NameError</span>
+                }
+            </div>
+
+            <div class="field">
+                <label for="projectGoal">
+                    What are you trying to achieve?
+                    <span class="required">*</span>
+                </label>
+
+                <textarea id="projectGoal"
+                          rows="3"
+                          maxlength="1000"
+                          placeholder="Briefly describe the goal of this project"
+                          class="@(GoalError is not null ? "input invalid" : "input")"
+                          @bind="ProjectGoal"
+                          @bind:event="oninput"></textarea>
+
+                @if (GoalError is not null)
+                {
+                    <span class="field-error">@GoalError</span>
+                }
+            </div>
+
+            <div class="field-row">
+                <div class="field">
+                    <label for="startDate">Start date (optional)</label>
+
+                    <input id="startDate"
+                            type="date"
+                            class="input"
+                            @bind="StartDate"
+                            @bind:after="HandleStartDateChanged" />
+                            
+                </div>
+
+                <div class="field">
+                    <label for="targetDate">Target date (optional)</label>
+
+                    <input id="targetDate"
+                           type="date"
+                           class="input"
+                           min="@StartDate?.ToString("yyyy-MM-dd")"
+                           @bind="TargetDate" />
+
+                    @if (DateError is not null)
+                    {
+                        <span class="field-error">@DateError</span>
+                    }
+                </div>
+            </div>
+
+            <div class="info-banner">
+                Private by default. You are automatically the first Project Manager.
+            </div>
+
+        </div>
+    }
+    else if (CurrentStep == 2)
+    {
+        <ProjectWizardStep2
+            CurrentStep="@CurrentStep"
+            TotalSteps="@TotalSteps"
+            SelectedApproachId="@SelectedApproachId"
+            SelectedApproachIdChanged="HandleApproachChanged" />
+    }
+    else if (CurrentStep == 3)
+    {
+        <ProjectWizardStep3
+            CurrentStep="@CurrentStep"
+            TotalSteps="@TotalSteps"
+            SelectedPlanningToolIds="@SelectedPlanningToolIds"
+            OnPlanningToolsChanged="HandlePlanningToolsChanged" />
+    }
+    else if (CurrentStep == 4)
+    {
+        <ProjectWizardStep4
+                ProjectId="@(CreatedProjectId ?? string.Empty)"
+                CurrentStep="@CurrentStep"
+                TotalSteps="@TotalSteps"
+                OwnerName="You"
+                ApprovedEmployees="@ApprovedEmployees"
+                AddedMembers="@TeamMembers"
+                OnTeamMembersChanged="HandleTeamMembersChanged" />
+    }
+    else if (CurrentStep == 5)
+    {
+        <ProjectWizardStep5
+            CurrentStep="@CurrentStep"
+            TotalSteps="@TotalSteps"
+            EnabledModuleIds="@EnabledModuleIds"
+            DefaultProjectPage="@DefaultProjectPage"
+            OnModulesChanged="HandleModulesChanged"
+            OnDefaultPageChanged="HandleDefaultPageChanged" />
+    }
+    else if (CurrentStep == 6)
+    {
+        <ProjectWizardStep6
+            CurrentStep="@CurrentStep"
+            TotalSteps="@TotalSteps"
+            ProjectName="@ProjectName"
+            WorkApproach="@SelectedApproachDisplay"
+            Visibility="Private"
+            TeamMemberCount="@(TeamMembers.Count + 1)"
+            PlanningTools="@SelectedPlanningToolNames"
+            WorkspaceTools="@SelectedWorkspaceToolNames"
+            DefaultPage="@DefaultProjectPage" />
+    }
+
+</WizardLayout>

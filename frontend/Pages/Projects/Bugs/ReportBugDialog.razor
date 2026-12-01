@@ -1,0 +1,160 @@
+@using Worksync.Frontend.Models.WorkItems.Api
+@using Worksync.Frontend.Pages.Projects.WorkItems
+@using Worksync.Frontend.Services.Projects
+
+@inject BugApiService BugApi
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+            <DataAnnotationsValidator />
+
+            @if (!string.IsNullOrWhiteSpace(_error))
+            {
+                <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+            }
+
+            <MudStack Spacing="3">
+                <MudTextField T="string"
+                              Label="Bug Title"
+                              @bind-Value="_model.Title"
+                              For="@(() => _model.Title)"
+                              Required="true"
+                              MaxLength="255"
+                              Variant="Variant.Outlined" />
+
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" sm="6">
+                        <MudTextField T="string"
+                                      Label="Affected Area"
+                                      @bind-Value="_model.AffectedArea"
+                                      For="@(() => _model.AffectedArea)"
+                                      Required="true"
+                                      MaxLength="255"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <MudSelect T="BugSeverity"
+                                   Label="Severity"
+                                   @bind-Value="_model.Severity"
+                                   Required="true"
+                                   Variant="Variant.Outlined">
+                            @foreach (var s in Enum.GetValues<BugSeverity>())
+                            {
+                                <MudSelectItem T="BugSeverity" Value="s">@s</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <MudSelect T="WorkItemPriority?"
+                                   Label="Priority (Optional)"
+                                   @bind-Value="_model.Priority"
+                                   Clearable="true"
+                                   Variant="Variant.Outlined">
+                            @foreach (var p in Enum.GetValues<WorkItemPriority>())
+                            {
+                                <MudSelectItem T="WorkItemPriority?" Value="@((WorkItemPriority?)p)">@p</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                </MudGrid>
+
+                <MudTextField T="string"
+                              Label="Reproduction Steps"
+                              @bind-Value="_model.ReproductionSteps"
+                              For="@(() => _model.ReproductionSteps)"
+                              Required="true"
+                              Lines="3"
+                              Variant="Variant.Outlined" />
+
+                <MudTextField T="string"
+                              Label="Expected Result"
+                              @bind-Value="_model.ExpectedResult"
+                              For="@(() => _model.ExpectedResult)"
+                              Required="true"
+                              Lines="2"
+                              Variant="Variant.Outlined" />
+
+                <MudTextField T="string"
+                              Label="Actual Result"
+                              @bind-Value="_model.ActualResult"
+                              For="@(() => _model.ActualResult)"
+                              Required="true"
+                              Lines="2"
+                              Variant="Variant.Outlined" />
+
+                <MudSelect T="Guid?"
+                           Label="Related Work Item (Optional)"
+                           @bind-Value="_model.RelatedWorkItemId"
+                           Clearable="true"
+                           Variant="Variant.Outlined">
+                    @foreach (var item in RelatedWorkItems.Where(w => w.Type != WorkItemType.BUG))
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)item.Id)">
+                            [@item.Type] @item.Title
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+
+                <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-2">
+                    <MudButton Variant="Variant.Outlined" OnClick="Cancel" Disabled="@_isSubmitting">
+                        Cancel
+                    </MudButton>
+                    <MudButton ButtonType="ButtonType.Submit"
+                               Variant="Variant.Filled"
+                               Color="Color.Error"
+                               Disabled="@_isSubmitting">
+                        @(_isSubmitting ? "Submitting..." : "Report Bug")
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string ProjectId { get; set; } = string.Empty;
+    [Parameter] public List<WorkItemResponse> RelatedWorkItems { get; set; } = new();
+
+    private readonly ReportBugRequest _model = new()
+    {
+        Severity = BugSeverity.MEDIUM
+    };
+
+    private bool _isSubmitting;
+    private string? _error;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SubmitAsync()
+    {
+        _error = null;
+        _isSubmitting = true;
+
+        try
+        {
+            _model.Title = _model.Title.Trim();
+            _model.AffectedArea = _model.AffectedArea.Trim();
+            _model.ReproductionSteps = _model.ReproductionSteps.Trim();
+            _model.ExpectedResult = _model.ExpectedResult.Trim();
+            _model.ActualResult = _model.ActualResult.Trim();
+
+            var result = await BugApi.ReportBugAsync(ProjectId, _model);
+            if (!result.IsSuccess || result.Data is null)
+            {
+                _error = result.ErrorMessage ?? "Failed to report bug.";
+                return;
+            }
+
+            Snackbar.Add("Bug reported.", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(result.Data));
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+}

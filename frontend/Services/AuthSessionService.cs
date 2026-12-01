@@ -67,14 +67,18 @@ public class AuthSessionService
             }
 
             var rotatedRefreshToken = string.IsNullOrWhiteSpace(result.Data.RefreshToken)
-                ? _authState.RefreshToken
+                ? null
                 : result.Data.RefreshToken;
+
+            var user = string.IsNullOrWhiteSpace(result.Data.User?.Id)
+                ? (_authState.User ?? result.Data.User!)
+                : result.Data.User;
 
             await _authState.SetSessionAsync(
                 result.Data.AccessToken,
                 rotatedRefreshToken,
                 result.Data.ExpiresIn,
-                result.Data.User);
+                user);
 
             return true;
         }
@@ -92,19 +96,23 @@ public class AuthSessionService
         await _authState.InitializeAsync();
         IsLoggingOut = true;
 
-        ApiResult result;
         try
         {
-            result = string.IsNullOrWhiteSpace(_authState.AccessToken)
-                ? ApiResult.Ok()
-                : await _authApi.LogoutAsync();
+            var accessToken = _authState.AccessToken;
+
+            // Clear local state & browser storage immediately before calling the server
+            await _authState.ClearAsync();
+
+            if (string.IsNullOrWhiteSpace(accessToken))
+            {
+                return ApiResult.Ok();
+            }
+
+            return await _authApi.LogoutAsync(accessToken);
         }
         finally
         {
-            await _authState.ClearAsync();
             IsLoggingOut = false;
         }
-
-        return result;
     }
 }

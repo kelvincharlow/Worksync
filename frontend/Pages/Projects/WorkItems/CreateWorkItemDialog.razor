@@ -1,0 +1,188 @@
+@using Worksync.Frontend.Models.Projects.Api
+@using Worksync.Frontend.Models.WorkItems.Api
+@using Worksync.Frontend.Services.Projects
+
+@inject WorkItemApiService WorkItemApi
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+            <DataAnnotationsValidator />
+
+            @if (!string.IsNullOrWhiteSpace(_error))
+            {
+                <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+            }
+
+            <MudStack Spacing="3">
+                @if (IsDeveloperOnly)
+                {
+                    <MudTextField T="string"
+                                  Label="Type"
+                                  Value="@("TASK")"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined" />
+                }
+                else
+                {
+                    <MudSelect T="WorkItemType"
+                               Label="Work Item Type"
+                               @bind-Value="_model.Type"
+                               Variant="Variant.Outlined"
+                               Required="true">
+                        @if (EpicsEnabled)
+                        {
+                            <MudSelectItem T="WorkItemType" Value="WorkItemType.EPIC">EPIC</MudSelectItem>
+                        }
+                        @if (StoriesEnabled)
+                        {
+                            <MudSelectItem T="WorkItemType" Value="WorkItemType.STORY">STORY</MudSelectItem>
+                        }
+                        <MudSelectItem T="WorkItemType" Value="WorkItemType.TASK">TASK</MudSelectItem>
+                    </MudSelect>
+                }
+
+                <MudTextField T="string"
+                              Label="Title"
+                              @bind-Value="_model.Title"
+                              For="@(() => _model.Title)"
+                              Required="true"
+                              MaxLength="255"
+                              Variant="Variant.Outlined" />
+
+                <MudTextField T="string"
+                              Label="Description"
+                              @bind-Value="_model.Description"
+                              Lines="3"
+                              Variant="Variant.Outlined" />
+
+                <MudSelect T="WorkItemPriority?"
+                           Label="Priority"
+                           @bind-Value="_model.Priority"
+                           Variant="Variant.Outlined"
+                           Clearable="true">
+                    @foreach (var p in Enum.GetValues<WorkItemPriority>())
+                    {
+                        <MudSelectItem T="WorkItemPriority?" Value="@((WorkItemPriority?)p)">@p</MudSelectItem>
+                    }
+                </MudSelect>
+
+                @if (!IsDeveloperOnly)
+                {
+                    <MudSelect T="Guid?"
+                               Label="Parent Work Item (Optional)"
+                               @bind-Value="_model.ParentId"
+                               Variant="Variant.Outlined"
+                               Clearable="true">
+                        @foreach (var parent in ParentCandidates.Where(p => p.Type != WorkItemType.BUG))
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)parent.Id)">
+                                [@parent.Type] @parent.Title
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+
+                    <MudSelect T="Guid?"
+                               Label="Assignee (Non-Viewer Members)"
+                               @bind-Value="_model.AssigneeId"
+                               Variant="Variant.Outlined"
+                               Clearable="true">
+                        @foreach (var member in EligibleAssignees)
+                        {
+                            if (Guid.TryParse(member.UserId, out var memberGuid))
+                            {
+                                <MudSelectItem T="Guid?" Value="@((Guid?)memberGuid)">
+                                    @member.DisplayName (@member.Role)
+                                </MudSelectItem>
+                            }
+                        }
+                    </MudSelect>
+                }
+                else
+                {
+                    <MudTextField T="string"
+                                  Label="Assignee"
+                                  Value="@("Assigned to you")"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined" />
+                }
+
+                <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-2">
+                    <MudButton Variant="Variant.Outlined" OnClick="Cancel" Disabled="@_isSubmitting">
+                        Cancel
+                    </MudButton>
+                    <MudButton ButtonType="ButtonType.Submit"
+                               Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               Disabled="@_isSubmitting">
+                        @(_isSubmitting ? "Creating..." : "Create Work Item")
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string ProjectId { get; set; } = string.Empty;
+    [Parameter] public bool IsDeveloperOnly { get; set; }
+    [Parameter] public Guid? CurrentUserId { get; set; }
+    [Parameter] public bool EpicsEnabled { get; set; } = true;
+    [Parameter] public bool StoriesEnabled { get; set; } = true;
+    [Parameter] public List<ProjectMemberApiResponse> EligibleAssignees { get; set; } = new();
+    [Parameter] public List<WorkItemResponse> ParentCandidates { get; set; } = new();
+
+    private readonly CreateWorkItemRequest _model = new()
+    {
+        Type = WorkItemType.TASK,
+        Priority = WorkItemPriority.MEDIUM
+    };
+
+    private bool _isSubmitting;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        if (IsDeveloperOnly)
+        {
+            _model.Type = WorkItemType.TASK;
+            _model.AssigneeId = CurrentUserId;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SubmitAsync()
+    {
+        _error = null;
+        _isSubmitting = true;
+
+        try
+        {
+            if (IsDeveloperOnly)
+            {
+                _model.Type = WorkItemType.TASK;
+                _model.AssigneeId = CurrentUserId;
+            }
+
+            _model.Title = _model.Title.Trim();
+            var result = await WorkItemApi.CreateWorkItemAsync(ProjectId, _model);
+
+            if (!result.IsSuccess || result.Data is null)
+            {
+                _error = result.ErrorMessage ?? "Failed to create work item.";
+                return;
+            }
+
+            Snackbar.Add("Work item created.", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(result.Data));
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+}

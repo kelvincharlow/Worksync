@@ -1,0 +1,724 @@
+@page "/projects/{ProjectId}/bugs/{BugId:guid}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "ActiveUser")]
+
+@using Worksync.Frontend.Models.Projects.Api
+@using Worksync.Frontend.Models.WorkItems.Api
+@using Worksync.Frontend.Pages.Projects.WorkItems
+@using Worksync.Frontend.Services.Projects
+
+@inject ProjectWorkspaceContextLoader WorkspaceLoader
+@inject BugApiService BugApi
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<PageTitle>Bug Detail · WorkSync</PageTitle>
+
+@if (_isLoading)
+{
+    <MudPaper Class="pa-6" Elevation="0" Outlined="true">
+        <MudProgressCircular Indeterminate="true" Size="Size.Medium" Class="mr-3" />
+        <MudText Inline="true">Loading bug details...</MudText>
+    </MudPaper>
+}
+else if (_isViewerBlocked)
+{
+    <MudAlert Severity="Severity.Warning">Viewers do not have access to internal bugs.</MudAlert>
+}
+else if (!string.IsNullOrWhiteSpace(_errorMessage))
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+    <MudButton Variant="Variant.Outlined" OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/bugs"))">
+        Back to Bugs Queue
+    </MudButton>
+}
+else if (_bug is not null)
+{
+    @if (WorkspaceLoader.IsArchived)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-4">
+            This project is archived. All bug actions are disabled (read-only mode).
+        </MudAlert>
+    }
+
+    <MudButton Variant="Variant.Text"
+               StartIcon="@Icons.Material.Outlined.ArrowBack"
+               Class="mb-3"
+               OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/bugs"))">
+        Back to Bugs Queue
+    </MudButton>
+
+    <MudGrid Spacing="3">
+        <!-- Left Column: Bug Specs, Role/State Action Bar, Verifications, Audit History -->
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true">
+                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3" Wrap="Wrap.Wrap">
+                    <MudStack Row="true" Spacing="1">
+                        <MudChip T="string" Color="@WorkItemUiHelpers.SeverityColor(_bug.Severity)" Variant="Variant.Outlined">
+                            Severity: @_bug.Severity
+                        </MudChip>
+                        @if (_bug.Priority.HasValue)
+                        {
+                            <MudChip T="string" Color="@WorkItemUiHelpers.PriorityColor(_bug.Priority)" Variant="Variant.Outlined">
+                                Priority: @_bug.Priority
+                            </MudChip>
+                        }
+                    </MudStack>
+                    <MudChip T="string" Color="@WorkItemUiHelpers.StatusColor(_bug.Status)">
+                        @_bug.Status
+                    </MudChip>
+                </MudStack>
+
+                <MudText Typo="Typo.h5" Class="mb-2">@_bug.Title</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-4">
+                    Affected Area: @_bug.AffectedArea
+                </MudText>
+
+                <MudDivider Class="my-3" />
+
+                <MudStack Spacing="3">
+                    <div>
+                        <MudText Typo="Typo.subtitle2">Reproduction Steps</MudText>
+                        <MudText Typo="Typo.body2" Style="white-space: pre-wrap;">@_bug.ReproductionSteps</MudText>
+                    </div>
+                    <div>
+                        <MudText Typo="Typo.subtitle2">Expected Result</MudText>
+                        <MudText Typo="Typo.body2" Style="white-space: pre-wrap;">@_bug.ExpectedResult</MudText>
+                    </div>
+                    <div>
+                        <MudText Typo="Typo.subtitle2">Actual Result</MudText>
+                        <MudText Typo="Typo.body2" Style="white-space: pre-wrap;">@_bug.ActualResult</MudText>
+                    </div>
+
+                    @if (_bug.TriageOutcome.HasValue || !string.IsNullOrWhiteSpace(_bug.TriageReason))
+                    {
+                        <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="background-color: #fafbfd;">
+                            <MudText Typo="Typo.subtitle2">Triage Decision</MudText>
+                            <MudText Typo="Typo.body2">
+                                Outcome: <strong>@(_bug.TriageOutcome?.ToString() ?? "—")</strong>
+                            </MudText>
+                            @if (!string.IsNullOrWhiteSpace(_bug.TriageReason))
+                            {
+                                <MudText Typo="Typo.body2">Reason: @_bug.TriageReason</MudText>
+                            }
+                        </MudPaper>
+                    }
+                </MudStack>
+            </MudPaper>
+
+            <!-- Role & State-Aware Action Bar -->
+            @if (!WorkspaceLoader.IsArchived && HasAnyAvailableAction)
+            {
+                <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true">
+                    <MudText Typo="Typo.h6" Class="mb-3">Lifecycle Actions</MudText>
+
+                    @if (!string.IsNullOrWhiteSpace(_actionError))
+                    {
+                        <MudAlert Severity="Severity.Error" Class="mb-3">@_actionError</MudAlert>
+                    }
+
+                    <MudStack Spacing="4">
+                        <!-- 1. Triage (Manager / Tech Lead when REPORTED, TRIAGE, or REOPENED) -->
+                        @if (CanTriage)
+                        {
+                            <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+                                <MudText Typo="Typo.subtitle1" Class="mb-2">1. Triage Bug</MudText>
+                                <MudStack Spacing="2">
+                                    <MudRadioGroup T="TriageOutcome" @bind-Value="_triageModel.Outcome">
+                                        <MudRadio T="TriageOutcome" Value="TriageOutcome.ACCEPTED" Color="Color.Success">Accepted</MudRadio>
+                                        <MudRadio T="TriageOutcome" Value="TriageOutcome.INVALID" Color="Color.Warning">Invalid</MudRadio>
+                                        <MudRadio T="TriageOutcome" Value="TriageOutcome.DUPLICATE" Color="Color.Default">Duplicate</MudRadio>
+                                    </MudRadioGroup>
+
+                                    <MudSelect T="WorkItemPriority?"
+                                               Label="Priority (Optional)"
+                                               @bind-Value="_triageModel.Priority"
+                                               Clearable="true"
+                                               Dense="true"
+                                               Variant="Variant.Outlined">
+                                        @foreach (var p in Enum.GetValues<WorkItemPriority>())
+                                        {
+                                            <MudSelectItem T="WorkItemPriority?" Value="@((WorkItemPriority?)p)">@p</MudSelectItem>
+                                        }
+                                    </MudSelect>
+
+                                    @if (_triageModel.Outcome is TriageOutcome.INVALID or TriageOutcome.DUPLICATE)
+                                    {
+                                        <MudTextField T="string"
+                                                      Label="Reason (Required for Invalid / Duplicate)"
+                                                      @bind-Value="_triageModel.Reason"
+                                                      Required="true"
+                                                      Lines="2"
+                                                      Variant="Variant.Outlined" />
+                                    }
+                                    else
+                                    {
+                                        <MudTextField T="string"
+                                                      Label="Triage Note (Optional)"
+                                                      @bind-Value="_triageModel.Reason"
+                                                      Lines="2"
+                                                      Variant="Variant.Outlined" />
+                                    }
+
+                                    @if (_triageModel.Outcome == TriageOutcome.DUPLICATE)
+                                    {
+                                        <MudSelect T="Guid?"
+                                                   Label="Duplicate Of Bug (Required)"
+                                                   @bind-Value="_triageModel.DuplicateBugId"
+                                                   Required="true"
+                                                   Dense="true"
+                                                   Variant="Variant.Outlined">
+                                            @foreach (var otherBug in _otherProjectBugs.Where(b => b.Id != _bug.Id))
+                                            {
+                                                <MudSelectItem T="Guid?" Value="@((Guid?)otherBug.Id)">
+                                                    @otherBug.Title (@otherBug.Status)
+                                                </MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                    }
+
+                                    <MudButton Variant="Variant.Filled"
+                                               Color="Color.Primary"
+                                               Disabled="@_isActionBusy"
+                                               OnClick="SubmitTriageAsync">
+                                        Submit Triage
+                                    </MudButton>
+                                </MudStack>
+                            </MudPaper>
+                        }
+
+                        <!-- 2. Assign Fixer & 3. Designate Verifier -->
+                        @if (CanAssignFixer || CanDesignateVerifier)
+                        {
+                            <MudGrid Spacing="2">
+                                @if (CanAssignFixer)
+                                {
+                                    <MudItem xs="12" sm="6">
+                                        <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+                                            <MudText Typo="Typo.subtitle1" Class="mb-2">Assign Fixer</MudText>
+                                            <MudSelect T="Guid?"
+                                                       Label="Eligible Fixer"
+                                                       @bind-Value="_selectedFixerId"
+                                                       Dense="true"
+                                                       Variant="Variant.Outlined"
+                                                       Class="mb-2">
+                                                @foreach (var m in _members)
+                                                {
+                                                    if (Guid.TryParse(m.UserId, out var uid))
+                                                    {
+                                                        <MudSelectItem T="Guid?" Value="@((Guid?)uid)">
+                                                            @m.DisplayName (@m.Role)
+                                                        </MudSelectItem>
+                                                    }
+                                                }
+                                            </MudSelect>
+                                            <MudButton Variant="Variant.Filled"
+                                                       Color="Color.Primary"
+                                                       FullWidth="true"
+                                                       Disabled="@(_isActionBusy || !_selectedFixerId.HasValue)"
+                                                       OnClick="AssignFixerAsync">
+                                                Assign Fixer
+                                            </MudButton>
+                                        </MudPaper>
+                                    </MudItem>
+                                }
+
+                                @if (CanDesignateVerifier)
+                                {
+                                    <MudItem xs="12" sm="6">
+                                        <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+                                            <MudText Typo="Typo.subtitle1" Class="mb-2">Designate Independent Verifier</MudText>
+                                            <MudSelect T="Guid?"
+                                                       Label="Verifier (Excludes Fixer)"
+                                                       @bind-Value="_selectedVerifierId"
+                                                       Dense="true"
+                                                       Variant="Variant.Outlined"
+                                                       Class="mb-2">
+                                                @foreach (var m in EligibleVerifiers)
+                                                {
+                                                    if (Guid.TryParse(m.UserId, out var uid))
+                                                    {
+                                                        <MudSelectItem T="Guid?" Value="@((Guid?)uid)">
+                                                            @m.DisplayName (@m.Role)
+                                                        </MudSelectItem>
+                                                    }
+                                                }
+                                            </MudSelect>
+                                            @if (!EligibleVerifiers.Any())
+                                            {
+                                                <MudText Typo="Typo.caption" Color="Color.Warning" Class="d-block mb-2">
+                                                    No other non-viewer members are available to act as an independent verifier.
+                                                </MudText>
+                                            }
+                                            <MudButton Variant="Variant.Filled"
+                                                       Color="Color.Secondary"
+                                                       FullWidth="true"
+                                                       Disabled="@(_isActionBusy || !_selectedVerifierId.HasValue)"
+                                                       OnClick="DesignateVerifierAsync">
+                                                Designate Verifier
+                                            </MudButton>
+                                        </MudPaper>
+                                    </MudItem>
+                                }
+                            </MudGrid>
+                        }
+
+                        <!-- 4. Start Fix (Fixer when ASSIGNED or REOPENED) -->
+                        @if (CanStartFix)
+                        {
+                            <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+                                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                                    <div>
+                                        <MudText Typo="Typo.subtitle1">Start Bug Fix</MudText>
+                                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                            Move this bug to IN_PROGRESS to begin fixing.
+                                        </MudText>
+                                    </div>
+                                    <MudButton Variant="Variant.Filled"
+                                               Color="Color.Primary"
+                                               Disabled="@_isActionBusy"
+                                               OnClick="StartFixAsync">
+                                        Start Work
+                                    </MudButton>
+                                </MudStack>
+                            </MudPaper>
+                        }
+
+                        <!-- 5. Submit Fix (Fixer when IN_PROGRESS) -->
+                        @if (CanSubmitFix)
+                        {
+                            <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+                                <MudText Typo="Typo.subtitle1" Class="mb-2">Submit Fix for Verification</MudText>
+
+                                @if (!_bug.VerifierId.HasValue)
+                                {
+                                    <MudAlert Severity="Severity.Warning" Class="mb-3">
+                                        An independent verifier must be designated before submitting a fix.
+                                    </MudAlert>
+                                }
+
+                                <MudStack Spacing="2">
+                                    <MudTextField T="string"
+                                                  Label="Fix Summary"
+                                                  @bind-Value="_submitFixModel.FixSummary"
+                                                  Required="true"
+                                                  Lines="3"
+                                                  Variant="Variant.Outlined" />
+                                    <MudTextField T="string"
+                                                  Label="Reference (Optional, max 500 chars — e.g. PR or commit)"
+                                                  @bind-Value="_submitFixModel.Reference"
+                                                  MaxLength="500"
+                                                  Variant="Variant.Outlined" />
+                                    <MudButton Variant="Variant.Filled"
+                                               Color="Color.Success"
+                                               Disabled="@(_isActionBusy || !_bug.VerifierId.HasValue || string.IsNullOrWhiteSpace(_submitFixModel.FixSummary))"
+                                               OnClick="SubmitFixAsync">
+                                        Submit Fix
+                                    </MudButton>
+                                </MudStack>
+                            </MudPaper>
+                        }
+
+                        <!-- 6. Verify Fix (Designated independent Verifier when READY_FOR_VERIFICATION) -->
+                        @if (CanVerifyFix)
+                        {
+                            <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+                                <MudText Typo="Typo.subtitle1" Class="mb-2">Verify Bug Fix</MudText>
+                                <MudStack Spacing="2">
+                                    <MudRadioGroup T="VerificationResult" @bind-Value="_verifyModel.Result">
+                                        <MudRadio T="VerificationResult" Value="VerificationResult.PASS" Color="Color.Success">
+                                            PASS (Close Bug)
+                                        </MudRadio>
+                                        <MudRadio T="VerificationResult" Value="VerificationResult.FAIL" Color="Color.Error">
+                                            FAIL (Reopen Bug)
+                                        </MudRadio>
+                                    </MudRadioGroup>
+
+                                    <MudTextField T="string"
+                                                  Label="Verification Notes"
+                                                  @bind-Value="_verifyModel.Notes"
+                                                  Required="true"
+                                                  Lines="3"
+                                                  Variant="Variant.Outlined" />
+
+                                    <MudButton Variant="Variant.Filled"
+                                               Color="@(_verifyModel.Result == VerificationResult.PASS ? Color.Success : Color.Error)"
+                                               Disabled="@(_isActionBusy || string.IsNullOrWhiteSpace(_verifyModel.Notes))"
+                                               OnClick="VerifyFixAsync">
+                                        Submit Verification
+                                    </MudButton>
+                                </MudStack>
+                            </MudPaper>
+                        }
+                    </MudStack>
+                </MudPaper>
+            }
+
+            <!-- Verification Attempts -->
+            <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true">
+                <MudText Typo="Typo.h6" Class="mb-3">Verification Attempts (@_verifications.Count)</MudText>
+                @if (_verifications.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">No verification attempts recorded yet.</MudText>
+                }
+                else
+                {
+                    <MudStack Spacing="2">
+                        @foreach (var v in _verifications.OrderByDescending(x => x.VerifiedAt))
+                        {
+                            <MudPaper Class="pa-3" Elevation="0" Outlined="true">
+                                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-1">
+                                    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+                                        <MudChip T="string"
+                                                 Size="Size.Small"
+                                                 Color="@(v.Result == VerificationResult.PASS ? Color.Success : Color.Error)">
+                                            @v.Result
+                                        </MudChip>
+                                        <MudText Typo="Typo.subtitle2">
+                                            @WorkItemUiHelpers.ResolveUserName(v.VerifierId, _members)
+                                        </MudText>
+                                    </MudStack>
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                        @v.VerifiedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")
+                                    </MudText>
+                                </MudStack>
+                                <MudText Typo="Typo.body2">@v.Notes</MudText>
+                            </MudPaper>
+                        }
+                    </MudStack>
+                }
+            </MudPaper>
+
+            <!-- Audit History Timeline -->
+            <MudPaper Class="pa-5" Elevation="0" Outlined="true">
+                <MudText Typo="Typo.h6" Class="mb-3">Audit History (@_history.Count)</MudText>
+                @if (_history.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">No history events recorded.</MudText>
+                }
+                else
+                {
+                    <MudStack Spacing="2">
+                        @foreach (var h in _history.OrderByDescending(x => x.CreatedAt))
+                        {
+                            <MudPaper Class="pa-3" Elevation="0" Outlined="true">
+                                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                                    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@h.Action</MudChip>
+                                        <MudText Typo="Typo.body2" Class="font-weight-medium">
+                                            @WorkItemUiHelpers.ResolveUserName(h.ActorId, _members)
+                                        </MudText>
+                                    </MudStack>
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                        @h.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")
+                                    </MudText>
+                                </MudStack>
+
+                                @if (!string.IsNullOrWhiteSpace(h.OldValue) || !string.IsNullOrWhiteSpace(h.NewValue))
+                                {
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-1 d-block">
+                                        @(h.OldValue ?? "—") → @(h.NewValue ?? "—")
+                                    </MudText>
+                                }
+
+                                @if (!string.IsNullOrWhiteSpace(h.Details))
+                                {
+                                    <MudText Typo="Typo.body2" Class="mt-1">@h.Details</MudText>
+                                }
+                            </MudPaper>
+                        }
+                    </MudStack>
+                }
+            </MudPaper>
+        </MudItem>
+
+        <!-- Right Column: People & Metadata -->
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-5" Elevation="0" Outlined="true">
+                <MudText Typo="Typo.h6" Class="mb-3">People &amp; Metadata</MudText>
+                <MudStack Spacing="3">
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Reporter</MudText>
+                        <MudText Typo="Typo.body2">@WorkItemUiHelpers.ResolveUserName(_bug.ReporterId, _members)</MudText>
+                    </div>
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Assigned Fixer</MudText>
+                        <MudText Typo="Typo.body2">@WorkItemUiHelpers.ResolveUserName(_bug.FixerId, _members)</MudText>
+                    </div>
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Independent Verifier</MudText>
+                        <MudText Typo="Typo.body2">@WorkItemUiHelpers.ResolveUserName(_bug.VerifierId, _members)</MudText>
+                    </div>
+
+                    @if (_bug.RelatedWorkItemId.HasValue)
+                    {
+                        <div>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Related Work Item</MudText>
+                            <MudLink Href="@($"/projects/{ProjectId}/work-items/{_bug.RelatedWorkItemId.Value}")">
+                                View Related Work Item
+                            </MudLink>
+                        </div>
+                    }
+
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Reported At</MudText>
+                        <MudText Typo="Typo.body2">@_bug.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</MudText>
+                    </div>
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Last Updated</MudText>
+                        <MudText Typo="Typo.body2">@_bug.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</MudText>
+                    </div>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public string ProjectId { get; set; } = string.Empty;
+    [Parameter] public Guid BugId { get; set; }
+
+    private BugResponse? _bug;
+    private List<BugVerificationResponse> _verifications = new();
+    private List<BugHistoryResponse> _history = new();
+    private List<ProjectMemberApiResponse> _members = new();
+    private List<BugResponse> _otherProjectBugs = new();
+
+    private TriageBugRequest _triageModel = new();
+    private SubmitBugFixRequest _submitFixModel = new();
+    private VerifyBugRequest _verifyModel = new();
+    private Guid? _selectedFixerId;
+    private Guid? _selectedVerifierId;
+
+    private bool _isLoading = true;
+    private bool _isViewerBlocked;
+    private bool _isActionBusy;
+    private string? _errorMessage;
+    private string? _actionError;
+
+    private Guid? CurrentUserId => WorkspaceLoader.CurrentUserId;
+
+    private bool CanTriage =>
+        _bug is not null
+        && WorkspaceLoader.IsManagerOrLead
+        && _bug.Status is WorkItemStatus.REPORTED or WorkItemStatus.TRIAGE or WorkItemStatus.REOPENED;
+
+    private bool CanAssignFixer =>
+        _bug is not null
+        && WorkspaceLoader.IsManagerOrLead
+        && _bug.Status is WorkItemStatus.TRIAGE or WorkItemStatus.ASSIGNED or WorkItemStatus.IN_PROGRESS or WorkItemStatus.REOPENED;
+
+    private bool CanDesignateVerifier =>
+        _bug is not null
+        && WorkspaceLoader.IsManagerOrLead
+        && _bug.Status is WorkItemStatus.ASSIGNED or WorkItemStatus.IN_PROGRESS or WorkItemStatus.REOPENED;
+
+    private bool CanStartFix =>
+        _bug is not null
+        && CurrentUserId.HasValue
+        && _bug.FixerId == CurrentUserId
+        && _bug.Status is WorkItemStatus.ASSIGNED or WorkItemStatus.REOPENED;
+
+    private bool CanSubmitFix =>
+        _bug is not null
+        && CurrentUserId.HasValue
+        && _bug.FixerId == CurrentUserId
+        && _bug.Status == WorkItemStatus.IN_PROGRESS;
+
+    private bool CanVerifyFix =>
+        _bug is not null
+        && CurrentUserId.HasValue
+        && _bug.VerifierId == CurrentUserId
+        && _bug.FixerId != CurrentUserId
+        && _bug.Status == WorkItemStatus.READY_FOR_VERIFICATION;
+
+    private bool HasAnyAvailableAction =>
+        CanTriage || CanAssignFixer || CanDesignateVerifier || CanStartFix || CanSubmitFix || CanVerifyFix;
+
+    private IEnumerable<ProjectMemberApiResponse> EligibleVerifiers =>
+        _members.Where(m =>
+            !Guid.TryParse(m.UserId, out var uid)
+            || !_bug?.FixerId.HasValue == true
+            || uid != _bug!.FixerId!.Value);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _actionError = null;
+        _isViewerBlocked = false;
+
+        var loadResult = await WorkspaceLoader.LoadAsync(ProjectId);
+        if (!loadResult.IsSuccess)
+        {
+            _errorMessage = loadResult.ErrorMessage ?? "Unable to load project.";
+            _isLoading = false;
+            return;
+        }
+
+        if (WorkspaceLoader.IsViewer)
+        {
+            _isViewerBlocked = true;
+            _isLoading = false;
+            return;
+        }
+
+        _members = await WorkspaceLoader.LoadEligibleAssigneesAsync(ProjectId);
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            var bugTask = BugApi.GetBugAsync(ProjectId, BugId);
+            var verifTask = BugApi.GetBugVerificationsAsync(ProjectId, BugId);
+            var histTask = BugApi.GetBugHistoryAsync(ProjectId, BugId);
+            var allBugsTask = BugApi.GetBugsAsync(ProjectId, size: 100);
+
+            await Task.WhenAll(bugTask, verifTask, histTask, allBugsTask);
+
+            if (!bugTask.Result.IsSuccess || bugTask.Result.Data is null)
+            {
+                _errorMessage = bugTask.Result.ErrorMessage ?? "Bug not found.";
+                return;
+            }
+
+            _bug = bugTask.Result.Data;
+            _selectedFixerId = _bug.FixerId;
+            _selectedVerifierId = _bug.VerifierId;
+            _triageModel = new TriageBugRequest
+            {
+                Outcome = TriageOutcome.ACCEPTED,
+                Priority = _bug.Priority
+            };
+
+            _verifications = verifTask.Result.IsSuccess && verifTask.Result.Data is not null
+                ? verifTask.Result.Data
+                : new List<BugVerificationResponse>();
+
+            _history = histTask.Result.IsSuccess && histTask.Result.Data is not null
+                ? histTask.Result.Data
+                : new List<BugHistoryResponse>();
+
+            _otherProjectBugs = allBugsTask.Result.IsSuccess && allBugsTask.Result.Data is not null
+                ? allBugsTask.Result.Data.Content
+                : new List<BugResponse>();
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task SubmitTriageAsync()
+    {
+        if (_bug is null) return;
+        _actionError = null;
+
+        if (_triageModel.Outcome is TriageOutcome.INVALID or TriageOutcome.DUPLICATE
+            && string.IsNullOrWhiteSpace(_triageModel.Reason))
+        {
+            _actionError = "Reason is required when marking a bug INVALID or DUPLICATE.";
+            return;
+        }
+
+        if (_triageModel.Outcome == TriageOutcome.DUPLICATE && !_triageModel.DuplicateBugId.HasValue)
+        {
+            _actionError = "Please select the duplicate bug.";
+            return;
+        }
+
+        await ExecuteActionAsync(
+            () => BugApi.TriageBugAsync(ProjectId, _bug.Id, _triageModel),
+            "Bug triaged.");
+    }
+
+    private Task AssignFixerAsync()
+    {
+        if (_bug is null || !_selectedFixerId.HasValue) return Task.CompletedTask;
+        return ExecuteActionAsync(
+            () => BugApi.AssignFixerAsync(ProjectId, _bug.Id, new AssignWorkItemRequest
+            {
+                AssigneeId = _selectedFixerId.Value
+            }),
+            "Fixer assigned.");
+    }
+
+    private Task DesignateVerifierAsync()
+    {
+        if (_bug is null || !_selectedVerifierId.HasValue) return Task.CompletedTask;
+        return ExecuteActionAsync(
+            () => BugApi.DesignateVerifierAsync(ProjectId, _bug.Id, new AssignBugVerifierRequest
+            {
+                VerifierId = _selectedVerifierId.Value
+            }),
+            "Independent verifier designated.");
+    }
+
+    private Task StartFixAsync()
+    {
+        if (_bug is null) return Task.CompletedTask;
+        return ExecuteActionAsync(
+            () => BugApi.StartBugWorkAsync(ProjectId, _bug.Id),
+            "Bug fix started.");
+    }
+
+    private async Task SubmitFixAsync()
+    {
+        if (_bug is null) return;
+        _submitFixModel.FixSummary = _submitFixModel.FixSummary.Trim();
+        _submitFixModel.Reference = string.IsNullOrWhiteSpace(_submitFixModel.Reference)
+            ? null
+            : _submitFixModel.Reference.Trim();
+
+        var ok = await ExecuteActionAsync(
+            () => BugApi.SubmitBugFixAsync(ProjectId, _bug.Id, _submitFixModel),
+            "Fix submitted for verification.");
+
+        if (ok) _submitFixModel = new SubmitBugFixRequest();
+    }
+
+    private async Task VerifyFixAsync()
+    {
+        if (_bug is null) return;
+        _verifyModel.Notes = _verifyModel.Notes.Trim();
+
+        var ok = await ExecuteActionAsync(
+            () => BugApi.VerifyBugAsync(ProjectId, _bug.Id, _verifyModel),
+            "Verification recorded.");
+
+        if (ok) _verifyModel = new VerifyBugRequest();
+    }
+
+    private async Task<bool> ExecuteActionAsync(
+        Func<Task<ApiResult<BugResponse>>> action,
+        string successMessage)
+    {
+        _actionError = null;
+        _isActionBusy = true;
+
+        try
+        {
+            var result = await action();
+            if (!result.IsSuccess || result.Data is null)
+            {
+                _actionError = result.ErrorMessage ?? "Action failed.";
+                Snackbar.Add(_actionError, result.StatusCode == 409 ? Severity.Warning : Severity.Error);
+
+                if (result.StatusCode == 409)
+                    await RefreshAsync();
+
+                return false;
+            }
+
+            Snackbar.Add(successMessage, Severity.Success);
+            await RefreshAsync();
+            return true;
+        }
+        finally
+        {
+            _isActionBusy = false;
+        }
+    }
+}

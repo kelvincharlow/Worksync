@@ -1,0 +1,550 @@
+@page "/projects/{ProjectId}/work-items/{WorkItemId:guid}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "ActiveUser")]
+
+@using Worksync.Frontend.Models.Projects.Api
+@using Worksync.Frontend.Models.WorkItems.Api
+@using Worksync.Frontend.Services.Projects
+
+@inject ProjectWorkspaceContextLoader WorkspaceLoader
+@inject WorkItemApiService WorkItemApi
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<PageTitle>Work Item Detail · WorkSync</PageTitle>
+
+@if (_isLoading)
+{
+    <MudPaper Class="pa-6" Elevation="0" Outlined="true">
+        <MudProgressCircular Indeterminate="true" Size="Size.Medium" Class="mr-3" />
+        <MudText Inline="true">Loading work item...</MudText>
+    </MudPaper>
+}
+else if (_isViewerBlocked)
+{
+    <MudAlert Severity="Severity.Warning">Viewers do not have access to internal work items.</MudAlert>
+}
+else if (!string.IsNullOrWhiteSpace(_errorMessage))
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+    <MudButton Variant="Variant.Outlined" OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/list"))">
+        Back to Work Items
+    </MudButton>
+}
+else if (_item is not null)
+{
+    @if (WorkspaceLoader.IsArchived)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-4">
+            This project is archived. Editing, assigning, and linking are disabled.
+        </MudAlert>
+    }
+
+    <MudButton Variant="Variant.Text"
+               StartIcon="@Icons.Material.Outlined.ArrowBack"
+               Class="mb-3"
+               OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/list"))">
+        Back to Work Items
+    </MudButton>
+
+    <MudGrid Spacing="3">
+        <!-- Main Edit Form -->
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true">
+                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3">
+                    <MudChip T="string" Color="@WorkItemUiHelpers.TypeColor(_item.Type)" Variant="Variant.Outlined">
+                        @_item.Type
+                    </MudChip>
+                    <MudChip T="string" Color="@WorkItemUiHelpers.StatusColor(_item.Status)">
+                        @_item.Status
+                    </MudChip>
+                </MudStack>
+
+                <MudStack Spacing="3">
+                    <MudTextField T="string"
+                                  Label="Title"
+                                  @bind-Value="_editModel.Title"
+                                  ReadOnly="@(!CanEditFields)"
+                                  MaxLength="255"
+                                  Variant="Variant.Outlined" />
+
+                    <MudTextField T="string"
+                                  Label="Description"
+                                  @bind-Value="_editModel.Description"
+                                  ReadOnly="@(!CanEditFields)"
+                                  Lines="4"
+                                  Variant="Variant.Outlined" />
+
+                    <MudGrid Spacing="2">
+                        <MudItem xs="12" sm="6">
+                            <MudSelect T="WorkItemStatus?"
+                                       Label="Status"
+                                       @bind-Value="_editModel.Status"
+                                       Disabled="@(!CanEditFields)"
+                                       Variant="Variant.Outlined">
+                                @foreach (var s in WorkItemStatusGroups.OrdinaryStatuses)
+                                {
+                                    <MudSelectItem T="WorkItemStatus?" Value="@((WorkItemStatus?)s)">@s</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <MudSelect T="WorkItemPriority?"
+                                       Label="Priority"
+                                       @bind-Value="_editModel.Priority"
+                                       Disabled="@(!CanEditFields)"
+                                       Variant="Variant.Outlined"
+                                       Clearable="true">
+                                @foreach (var p in Enum.GetValues<WorkItemPriority>())
+                                {
+                                    <MudSelectItem T="WorkItemPriority?" Value="@((WorkItemPriority?)p)">@p</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                    </MudGrid>
+
+                    @if (CanEditFields)
+                    {
+                        <MudStack Row="true" Justify="Justify.FlexEnd">
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Primary"
+                                       Disabled="@_isSaving"
+                                       OnClick="SaveWorkItemAsync">
+                                @(_isSaving ? "Saving..." : "Save Changes")
+                            </MudButton>
+                        </MudStack>
+                    }
+                </MudStack>
+            </MudPaper>
+
+            <!-- Subtasks Section (STORY or top-level TASK) -->
+            @if (_item.Type == WorkItemType.STORY || (_item.Type == WorkItemType.TASK && !_item.ParentId.HasValue))
+            {
+                <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true">
+                    <MudText Typo="Typo.h6" Class="mb-3">Subtasks</MudText>
+
+                    @if (_subtasks.Count > 0)
+                    {
+                        <MudStack Spacing="2" Class="mb-4">
+                            @foreach (var sub in _subtasks)
+                            {
+                                <MudPaper Class="pa-3 cursor-pointer"
+                                          Elevation="0"
+                                          Outlined="true"
+                                          OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/work-items/{sub.Id}"))">
+                                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                                        <MudText Typo="Typo.body2">@sub.Title</MudText>
+                                        <MudChip T="string" Size="Size.Small" Color="@WorkItemUiHelpers.StatusColor(sub.Status)">
+                                            @sub.Status
+                                        </MudChip>
+                                    </MudStack>
+                                </MudPaper>
+                            }
+                        </MudStack>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">No subtasks yet.</MudText>
+                    }
+
+                    @if (WorkspaceLoader.CanCreateWorkItem)
+                    {
+                        <MudDivider Class="my-3" />
+                        <MudText Typo="Typo.subtitle2" Class="mb-2">Add Child Task</MudText>
+                        <MudGrid Spacing="2" AlignItems="AlignItems.Center">
+                            <MudItem xs="12" sm="6">
+                                <MudTextField T="string"
+                                              Label="Subtask Title"
+                                              @bind-Value="_subtaskModel.Title"
+                                              MaxLength="255"
+                                              Variant="Variant.Outlined"
+                                              Dense="true" />
+                            </MudItem>
+                            @if (WorkspaceLoader.IsManagerOrLead)
+                            {
+                                <MudItem xs="12" sm="4">
+                                    <MudSelect T="Guid?"
+                                               Label="Assignee"
+                                               @bind-Value="_subtaskModel.AssigneeId"
+                                               Variant="Variant.Outlined"
+                                               Dense="true"
+                                               Clearable="true">
+                                        @foreach (var m in _members)
+                                        {
+                                            if (Guid.TryParse(m.UserId, out var uid))
+                                            {
+                                                <MudSelectItem T="Guid?" Value="@((Guid?)uid)">@m.DisplayName</MudSelectItem>
+                                            }
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                            }
+                            <MudItem xs="12" sm="2">
+                                <MudButton Variant="Variant.Filled"
+                                           Color="Color.Primary"
+                                           FullWidth="true"
+                                           Disabled="@(_isAddingSubtask || string.IsNullOrWhiteSpace(_subtaskModel.Title))"
+                                           OnClick="CreateSubtaskAsync">
+                                    Add
+                                </MudButton>
+                            </MudItem>
+                        </MudGrid>
+                    }
+                </MudPaper>
+            }
+
+            <!-- Links Section -->
+            <MudPaper Class="pa-5" Elevation="0" Outlined="true">
+                <MudText Typo="Typo.h6" Class="mb-3">Work Item Links</MudText>
+
+                @if (_links.Count > 0)
+                {
+                    <MudStack Spacing="2" Class="mb-4">
+                        @foreach (var link in _links)
+                        {
+                            var otherId = link.SourceId == _item.Id ? link.TargetId : link.SourceId;
+                            var targetItem = _projectItems.FirstOrDefault(p => p.Id == otherId);
+
+                            <MudPaper Class="pa-3" Elevation="0" Outlined="true">
+                                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                                    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@link.LinkType</MudChip>
+                                        <MudLink Href="@($"/projects/{ProjectId}/work-items/{otherId}")">
+                                            @(targetItem?.Title ?? otherId.ToString())
+                                        </MudLink>
+                                    </MudStack>
+
+                                    @if (WorkspaceLoader.IsManagerOrLead && !WorkspaceLoader.IsArchived)
+                                    {
+                                        <MudIconButton Icon="@Icons.Material.Outlined.Delete"
+                                                       Color="Color.Error"
+                                                       Size="Size.Small"
+                                                       OnClick="@(() => DeleteLinkAsync(link.Id))" />
+                                    }
+                                </MudStack>
+                            </MudPaper>
+                        }
+                    </MudStack>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">No linked items.</MudText>
+                }
+
+                @if (WorkspaceLoader.IsManagerOrLead && !WorkspaceLoader.IsArchived)
+                {
+                    <MudDivider Class="my-3" />
+                    <MudGrid Spacing="2" AlignItems="AlignItems.Center">
+                        <MudItem xs="12" sm="4">
+                            <MudSelect T="WorkItemLinkType"
+                                       Label="Relationship"
+                                       @bind-Value="_newLinkType"
+                                       Variant="Variant.Outlined"
+                                       Dense="true">
+                                @foreach (var lt in Enum.GetValues<WorkItemLinkType>())
+                                {
+                                    <MudSelectItem T="WorkItemLinkType" Value="lt">@lt</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <MudSelect T="Guid?"
+                                       Label="Target Work Item"
+                                       @bind-Value="_newLinkTargetId"
+                                       Variant="Variant.Outlined"
+                                       Dense="true">
+                                @foreach (var candidate in _projectItems.Where(p => p.Id != _item.Id))
+                                {
+                                    <MudSelectItem T="Guid?" Value="@((Guid?)candidate.Id)">
+                                        [@candidate.Type] @candidate.Title
+                                    </MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" sm="2">
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Primary"
+                                       FullWidth="true"
+                                       Disabled="@(!_newLinkTargetId.HasValue || _isLinking)"
+                                       OnClick="AddLinkAsync">
+                                Link
+                            </MudButton>
+                        </MudItem>
+                    </MudGrid>
+                }
+            </MudPaper>
+        </MudItem>
+
+        <!-- Sidebar Metadata & Assignment -->
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-5" Elevation="0" Outlined="true">
+                <MudText Typo="Typo.h6" Class="mb-3">Details</MudText>
+
+                <MudStack Spacing="3">
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Assignee</MudText>
+                        @if (WorkspaceLoader.IsManagerOrLead && !WorkspaceLoader.IsArchived)
+                        {
+                            <MudSelect T="Guid?"
+                                       Value="_item.AssigneeId"
+                                       ValueChanged="AssignWorkItemAsync"
+                                       Variant="Variant.Outlined"
+                                       Dense="true"
+                                       Class="mt-1">
+                                @foreach (var member in _members)
+                                {
+                                    if (Guid.TryParse(member.UserId, out var uid))
+                                    {
+                                        <MudSelectItem T="Guid?" Value="@((Guid?)uid)">
+                                            @member.DisplayName (@member.Role)
+                                        </MudSelectItem>
+                                    }
+                                }
+                            </MudSelect>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body2">
+                                @WorkItemUiHelpers.ResolveUserName(_item.AssigneeId, _members)
+                            </MudText>
+                        }
+                    </div>
+
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Creator</MudText>
+                        <MudText Typo="Typo.body2">@WorkItemUiHelpers.ResolveUserName(_item.CreatorId, _members)</MudText>
+                    </div>
+
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Created</MudText>
+                        <MudText Typo="Typo.body2">@_item.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</MudText>
+                    </div>
+
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Last Updated</MudText>
+                        <MudText Typo="Typo.body2">@_item.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</MudText>
+                    </div>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public string ProjectId { get; set; } = string.Empty;
+    [Parameter] public Guid WorkItemId { get; set; }
+
+    private WorkItemResponse? _item;
+    private UpdateWorkItemRequest _editModel = new();
+    private CreateSubtaskRequest _subtaskModel = new() { Priority = WorkItemPriority.MEDIUM };
+    private List<WorkItemResponse> _projectItems = new();
+    private List<WorkItemResponse> _subtasks = new();
+    private List<WorkItemLinkResponse> _links = new();
+    private List<ProjectMemberApiResponse> _members = new();
+
+    private WorkItemLinkType _newLinkType = WorkItemLinkType.RELATES_TO;
+    private Guid? _newLinkTargetId;
+
+    private bool _isLoading = true;
+    private bool _isViewerBlocked;
+    private bool _isSaving;
+    private bool _isAddingSubtask;
+    private bool _isLinking;
+    private string? _errorMessage;
+
+    private bool CanEditFields =>
+        _item is not null
+        && _item.Type != WorkItemType.BUG
+        && !WorkspaceLoader.IsArchived
+        && (WorkspaceLoader.IsManagerOrLead
+            || (WorkspaceLoader.IsDeveloper && _item.AssigneeId == WorkspaceLoader.CurrentUserId));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isViewerBlocked = false;
+
+        var loadResult = await WorkspaceLoader.LoadAsync(ProjectId);
+        if (!loadResult.IsSuccess)
+        {
+            _errorMessage = loadResult.ErrorMessage ?? "Unable to load project.";
+            _isLoading = false;
+            return;
+        }
+
+        if (WorkspaceLoader.IsViewer)
+        {
+            _isViewerBlocked = true;
+            _isLoading = false;
+            return;
+        }
+
+        _members = await WorkspaceLoader.LoadEligibleAssigneesAsync(ProjectId);
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            var itemTask = WorkItemApi.GetWorkItemAsync(ProjectId, WorkItemId);
+            var linksTask = WorkItemApi.GetLinksAsync(ProjectId, WorkItemId);
+            var allTask = WorkItemApi.GetWorkItemsAsync(ProjectId, size: 100);
+
+            await Task.WhenAll(itemTask, linksTask, allTask);
+
+            if (!itemTask.Result.IsSuccess || itemTask.Result.Data is null)
+            {
+                _errorMessage = itemTask.Result.ErrorMessage ?? "Work item not found.";
+                return;
+            }
+
+            _item = itemTask.Result.Data;
+            if (_item.Type == WorkItemType.BUG)
+            {
+                Navigation.NavigateTo($"/projects/{ProjectId}/bugs/{_item.Id}", replace: true);
+                return;
+            }
+
+            _editModel = new UpdateWorkItemRequest
+            {
+                Title = _item.Title,
+                Description = _item.Description,
+                Status = _item.Status,
+                Priority = _item.Priority
+            };
+
+            _links = linksTask.Result.IsSuccess && linksTask.Result.Data is not null
+                ? linksTask.Result.Data
+                : new List<WorkItemLinkResponse>();
+
+            _projectItems = allTask.Result.IsSuccess && allTask.Result.Data is not null
+                ? allTask.Result.Data.Content
+                : new List<WorkItemResponse>();
+
+            _subtasks = _projectItems.Where(p => p.ParentId == _item.Id).ToList();
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task SaveWorkItemAsync()
+    {
+        if (_item is null) return;
+        _isSaving = true;
+
+        try
+        {
+            var result = await WorkItemApi.UpdateWorkItemAsync(ProjectId, _item.Id, _editModel);
+            if (!result.IsSuccess || result.Data is null)
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Could not update work item.", Severity.Error);
+                if (result.StatusCode == 409) await RefreshAsync();
+                return;
+            }
+
+            _item = result.Data;
+            Snackbar.Add("Work item updated.", Severity.Success);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task AssignWorkItemAsync(Guid? assigneeId)
+    {
+        if (_item is null || !assigneeId.HasValue) return;
+
+        var result = await WorkItemApi.AssignWorkItemAsync(ProjectId, _item.Id, new AssignWorkItemRequest
+        {
+            AssigneeId = assigneeId.Value
+        });
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Could not assign work item.", Severity.Error);
+            return;
+        }
+
+        _item = result.Data;
+        Snackbar.Add("Assignee updated.", Severity.Success);
+    }
+
+    private async Task CreateSubtaskAsync()
+    {
+        if (_item is null || string.IsNullOrWhiteSpace(_subtaskModel.Title)) return;
+        _isAddingSubtask = true;
+
+        try
+        {
+            if (WorkspaceLoader.IsDeveloper)
+                _subtaskModel.AssigneeId = WorkspaceLoader.CurrentUserId;
+
+            _subtaskModel.Title = _subtaskModel.Title.Trim();
+            var result = await WorkItemApi.CreateSubtaskAsync(ProjectId, _item.Id, _subtaskModel);
+            if (!result.IsSuccess || result.Data is null)
+            {
+                var msg = result.StatusCode == 404
+                    ? "The subtasks endpoint is not yet implemented on the backend."
+                    : result.ErrorMessage ?? "Could not create subtask.";
+                Snackbar.Add(msg, Severity.Warning);
+                return;
+            }
+
+            _subtasks.Add(result.Data);
+            _subtaskModel = new CreateSubtaskRequest { Priority = WorkItemPriority.MEDIUM };
+            Snackbar.Add("Subtask created.", Severity.Success);
+        }
+        finally
+        {
+            _isAddingSubtask = false;
+        }
+    }
+
+    private async Task AddLinkAsync()
+    {
+        if (_item is null || !_newLinkTargetId.HasValue) return;
+        _isLinking = true;
+
+        try
+        {
+            var result = await WorkItemApi.CreateLinkAsync(ProjectId, _item.Id, new CreateWorkItemLinkRequest
+            {
+                TargetId = _newLinkTargetId.Value,
+                LinkType = _newLinkType
+            });
+
+            if (!result.IsSuccess || result.Data is null)
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Could not create link.", Severity.Error);
+                return;
+            }
+
+            _links.Add(result.Data);
+            _newLinkTargetId = null;
+            Snackbar.Add("Link added.", Severity.Success);
+        }
+        finally
+        {
+            _isLinking = false;
+        }
+    }
+
+    private async Task DeleteLinkAsync(Guid linkId)
+    {
+        if (_item is null) return;
+        var result = await WorkItemApi.DeleteLinkAsync(ProjectId, _item.Id, linkId);
+        if (!result.IsSuccess)
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Could not delete link.", Severity.Error);
+            return;
+        }
+
+        _links.RemoveAll(l => l.Id == linkId);
+        Snackbar.Add("Link removed.", Severity.Info);
+    }
+}

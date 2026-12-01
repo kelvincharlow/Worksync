@@ -1,0 +1,79 @@
+
+@namespace Worksync.Frontend.Components.Projects
+
+<div class="wizard-page">
+
+    <!-- TOP WHITE CARD: Heading and progress -->
+    <div class="wizard-header-card">
+
+        <div class="wizard-header">
+            <div>
+                <h1>@Title</h1>
+                <p>@Subtitle</p>
+            </div>
+
+            <button type="button"
+                    class="wizard-cancel-button"
+                    @onclick="OnCancel">
+                Cancel
+            </button>
+        </div>
+
+        <WizardStepper CurrentStep="@CurrentStep" />
+
+    </div>
+
+    <!-- BOTTOM WHITE CARD: Step content and navigation -->
+    <div class="wizard-bottom-card">
+
+        <div class="wizard-content">
+            @ChildContent
+        </div>
+
+        <div class="wizard-footer">
+
+            <button type="button"
+                    class="wizard-secondary-button"
+                    @onclick="OnSaveDraft">
+                Save as draft
+            </button>
+
+            <div class="wizard-navigation">
+
+                @if (CurrentStep > 1)
+                {
+                    <button type="button"
+                            class="wizard-secondary-button"
+                            @onclick="OnBack">
+                        Back
+                    </button>
+                }
+
+                <button type="button"
+                        class="wizard-primary-button"
+                        @onclick="OnContinue">
+                    @ContinueText
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+@code {
+    [Parameter] public int TotalSteps { get; set; } = 6;
+    [Parameter] public string Title { get; set; } = "Create a project";
+    [Parameter] public string Subtitle { get; set; } = "Set up your project in a few simple steps.";
+    [Parameter] public int CurrentStep { get; set; } = 1;
+    [Parameter] public string ContinueText { get; set; } = "Continue";
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback OnSaveDraft { get; set; }
+    [Parameter] public EventCallback OnBack { get; set; }
+    [Parameter] public EventCallback OnContinue { get; set; }
+}
