@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Components;
 using Worksync.Frontend.Models.Projects;
 
+
 namespace Worksync.Frontend.Pages.Projects;
 
 public partial class NewProject : ComponentBase
@@ -61,8 +62,8 @@ public partial class NewProject : ComponentBase
 
     // Step 4: Team
     // This stays empty until the backend team provides
-    // the dedicated approved-employees endpoint.
-    protected List<ApprovedEmployeeOption> ApprovedEmployees { get; set; } = new();
+    // the dedicated approved-Users endpoint.
+    protected List<ApprovedUserOption> ApprovedUsers { get; set; } = new();
 
     protected List<ProjectWizardTeamMember> TeamMembers { get; set; } = new();
 

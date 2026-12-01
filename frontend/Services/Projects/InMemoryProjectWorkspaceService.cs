@@ -695,7 +695,7 @@ public class InMemoryProjectWorkspaceService : IProjectService, IWorkItemService
         var createRes = await CreateProjectAsync(new CreateProjectRequest
         {
             Name = "HR Management System",
-            Description = "A secure platform for employee records, leave requests and payroll coordination.",
+            Description = "A secure platform for Users records, leave requests and payroll coordination.",
             Approach = WorkApproach.Kanban,
             EpicsEnabled = true,
             StoriesEnabled = true,

@@ -1,7 +1,6 @@
-
 using Microsoft.AspNetCore.Components;
 using Worksync.Frontend.Models.Projects;
-
+using Worksync.Frontend.Pages.Projects;
 namespace Worksync.Frontend.Components.Projects;
 
 public partial class ProjectWizardStep4 : ComponentBase
@@ -15,15 +14,15 @@ public partial class ProjectWizardStep4 : ComponentBase
     [Parameter]
     public string OwnerName { get; set; } = "You";
 
-    // The parent wizard supplies the approved employees.
+    // The parent wizard supplies the approved Users.
     [Parameter]
-    public List<ApprovedEmployeeOption> ApprovedEmployees { get; set; } = new();
+    public List<ApprovedUserOption> ApprovedUsers { get; set; } = new();
 
     // The parent wizard owns this list so members survive navigation.
     [Parameter]
     public List<ProjectWizardTeamMember> AddedMembers { get; set; } = new();
 
-    protected string SelectedEmployeeId { get; set; } = string.Empty;
+    protected string SelectedUserId { get; set; } = string.Empty;
 
     protected ProjectRole SelectedRole { get; set; } = ProjectRole.MEMBER;
 
@@ -49,25 +48,25 @@ public partial class ProjectWizardStep4 : ComponentBase
     [Parameter]
     public EventCallback<List<ProjectWizardTeamMember>> OnTeamMembersChanged { get; set; }
 
-    protected IEnumerable<ApprovedEmployeeOption> AvailableEmployees =>
-        ApprovedEmployees.Where(employee =>
+    protected IEnumerable<ApprovedUserOption> AvailableUsers =>
+        ApprovedUsers.Where(user =>
             !AddedMembers.Any(member =>
-                member.EmployeeId == employee.EmployeeId));
+                member.UserId == user.UserId));
 
     protected bool ShowResponsibilityField =>
         SelectedRole == ProjectRole.MEMBER;
 
     protected bool CanAddMember =>
-        !string.IsNullOrWhiteSpace(SelectedEmployeeId)
-        && AvailableEmployees.Any(employee =>
-            employee.EmployeeId == SelectedEmployeeId);
+        !string.IsNullOrWhiteSpace(SelectedUserId)
+        && AvailableUsers.Any(user =>
+            user.UserId == SelectedUserId);
 
     protected override void OnParametersSet()
     {
         if (!CanAddMember)
         {
-            SelectedEmployeeId =
-                AvailableEmployees.FirstOrDefault()?.EmployeeId
+            SelectedUserId =
+                AvailableUsers.FirstOrDefault()?.UserId
                 ?? string.Empty;
         }
     }
@@ -78,30 +77,30 @@ public partial class ProjectWizardStep4 : ComponentBase
 
         if (!CanAddMember)
         {
-            _errorMessage = "Please select an available employee.";
+            _errorMessage = "Please select an available user.";
             return;
         }
 
-        var employee = ApprovedEmployees.FirstOrDefault(
-            item => item.EmployeeId == SelectedEmployeeId);
+        var user = ApprovedUsers.FirstOrDefault(
+            item => item.UserId == SelectedUserId);
 
-        if (employee is null)
+        if (user is null)
         {
-            _errorMessage = "The selected employee could not be found.";
+            _errorMessage = "The selected user could not be found.";
             return;
         }
 
         if (AddedMembers.Any(member =>
-            member.EmployeeId == employee.EmployeeId))
+            member.UserId == user.UserId))
         {
-            _errorMessage = "This employee has already been added.";
+            _errorMessage = "This user has already been added.";
             return;
         }
 
         AddedMembers.Add(new ProjectWizardTeamMember
         {
-            EmployeeId = employee.EmployeeId,
-            Name = employee.Name,
+            UserId = user.UserId,
+            Name = user.Name,
             Role = SelectedRole,
             Responsibility = ShowResponsibilityField
                 ? SelectedResponsibility
@@ -111,8 +110,8 @@ public partial class ProjectWizardStep4 : ComponentBase
         SelectedRole = ProjectRole.MEMBER;
         SelectedResponsibility = null;
 
-        SelectedEmployeeId =
-            AvailableEmployees.FirstOrDefault()?.EmployeeId
+        SelectedUserId =
+            AvailableUsers.FirstOrDefault()?.UserId
             ?? string.Empty;
 
         await NotifyTeamMembersChangedAsync();

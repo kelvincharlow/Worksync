@@ -8,7 +8,7 @@
     <h2 class="form-title">Bring your team together</h2>
 
     <p class="form-subtitle">
-        Add approved WorkSync employees now, or invite them later from Team.
+        Add approved WorkSync Users now, or invite them later from Team.
     </p>
 
     <!-- Project Owner -->
@@ -33,7 +33,7 @@
 
             @foreach (var member in AddedMembers)
             {
-                <div class="added-row" @key="member.EmployeeId">
+                <div class="added-row" @key="member.UserId">
 
                     <div class="owner-text">
                         <h3 class="owner-title">@member.Name</h3>
@@ -66,18 +66,18 @@
     <div class="field-row">
 
         <div class="field">
-            <label for="approvedEmployee">Approved employee</label>
+            <label for="approvedUsers">Approved Users</label>
 
-            <select id="approvedEmployee"
+            <select id="approvedUsers"
                     class="input"
-                    @bind="SelectedEmployeeId">
+                    @bind="SelectedUserId">
 
-                <option value="">Select an employee</option>
+                <option value="">Select a user</option>
 
-                @foreach (var employee in AvailableEmployees)
+                @foreach (var user in AvailableUsers)
                 {
-                    <option value="@employee.EmployeeId">
-                        @employee.Name
+                    <option value="@user.UserId">
+                        @user.Name
                     </option>
                 }
 
