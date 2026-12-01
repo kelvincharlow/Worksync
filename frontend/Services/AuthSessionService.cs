@@ -9,6 +9,8 @@ public class AuthSessionService
     private readonly ILogger<AuthSessionService> _logger;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
 
+    public bool IsLoggingOut { get; private set; }
+
     public AuthSessionService(
         AuthApiService authApi,
         AuthState authState,
@@ -88,6 +90,7 @@ public class AuthSessionService
     public async Task<ApiResult> LogoutAsync()
     {
         await _authState.InitializeAsync();
+        IsLoggingOut = true;
 
         ApiResult result;
         try
@@ -99,6 +102,7 @@ public class AuthSessionService
         finally
         {
             await _authState.ClearAsync();
+            IsLoggingOut = false;
         }
 
         return result;
