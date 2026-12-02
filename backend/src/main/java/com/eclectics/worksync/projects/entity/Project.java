@@ -43,10 +43,8 @@ public class Project {
 
     public Set<ProjectOptionalView> getEnabledViews() { return Set.copyOf(enabledViews); }
     public Set<ProjectWorkType> getEnabledWorkTypes() { return Set.copyOf(enabledWorkTypes); }
-    /** Optional capabilities are unavailable until frontend/Work Items enforcement is agreed. */
+    /** Project-wide creation and presentation settings; never role grants. */
     public void updateConfiguration(Set<ProjectOptionalView> views, Set<ProjectWorkType> types) {
-        if ((views != null && !views.isEmpty()) || (types != null && !types.isEmpty()))
-            throw new IllegalArgumentException("Unavailable project feature");
         if (views != null) { enabledViews.clear(); enabledViews.addAll(views); }
         if (types != null) { enabledWorkTypes.clear(); enabledWorkTypes.addAll(types); }
     }
@@ -55,6 +53,7 @@ public class Project {
     /** Only the authorized creation transaction may pair this with its initial MANAGER membership. */
     public Project(UUID creatorUserId, String name, String description, String requirements,
             String scope, String deliverables, String successCriteria, LocalDate startDate, LocalDate dueDate) {
+        enabledWorkTypes.addAll(Set.of(ProjectWorkType.TASK, ProjectWorkType.BUG));
         this.creatorUserId = Objects.requireNonNull(creatorUserId);
         this.ownerUserId = creatorUserId;
         this.name = name;

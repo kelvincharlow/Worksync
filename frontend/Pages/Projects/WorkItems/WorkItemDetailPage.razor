@@ -5,6 +5,7 @@
 @using Worksync.Frontend.Models.WorkItems.Api
 @using Worksync.Frontend.Services.Projects
 
+@inject ProjectContextState ProjectContext
 @inject ProjectWorkspaceContextLoader WorkspaceLoader
 @inject WorkItemApiService WorkItemApi
 @inject NavigationManager Navigation
@@ -26,7 +27,7 @@ else if (_isViewerBlocked)
 else if (!string.IsNullOrWhiteSpace(_errorMessage))
 {
     <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
-    <MudButton Variant="Variant.Outlined" OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/list"))">
+    <MudButton Variant="Variant.Outlined" OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/planning"))">
         Back to Work Items
     </MudButton>
 }
@@ -42,7 +43,7 @@ else if (_item is not null)
     <MudButton Variant="Variant.Text"
                StartIcon="@Icons.Material.Outlined.ArrowBack"
                Class="mb-3"
-               OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/list"))">
+               OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/planning"))">
         Back to Work Items
     </MudButton>
 
@@ -81,7 +82,7 @@ else if (_item is not null)
                                        @bind-Value="_editModel.Status"
                                        Disabled="@(!CanEditFields)"
                                        Variant="Variant.Outlined">
-                                @foreach (var s in WorkItemStatusGroups.OrdinaryStatuses)
+                                @foreach (var s in new[]{_item.Status}.Concat(WorkItemUiHelpers.NextStatuses(_item.Status)))
                                 {
                                     <MudSelectItem T="WorkItemStatus?" Value="@((WorkItemStatus?)s)">@s</MudSelectItem>
                                 }
@@ -130,7 +131,7 @@ else if (_item is not null)
                                 <MudPaper Class="pa-3 cursor-pointer"
                                           Elevation="0"
                                           Outlined="true"
-                                          OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/work-items/{sub.Id}"))">
+                                          @onclick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/work-items/{sub.Id}"))">
                                     <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
                                         <MudText Typo="Typo.body2">@sub.Title</MudText>
                                         <MudChip T="string" Size="Size.Small" Color="@WorkItemUiHelpers.StatusColor(sub.Status)">
@@ -146,14 +147,14 @@ else if (_item is not null)
                         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">No subtasks yet.</MudText>
                     }
 
-                    @if (WorkspaceLoader.CanCreateWorkItem)
+                    @if (CanAddSubtask)
                     {
                         <MudDivider Class="my-3" />
                         <MudText Typo="Typo.subtitle2" Class="mb-2">Add Child Task</MudText>
                         <MudGrid Spacing="2" AlignItems="AlignItems.Center">
                             <MudItem xs="12" sm="6">
                                 <MudTextField T="string"
-                                              Label="Subtask Title"
+                                              Label="Subtask Title" Immediate="true"
                                               @bind-Value="_subtaskModel.Title"
                                               MaxLength="255"
                                               Variant="Variant.Outlined"
@@ -338,6 +339,9 @@ else if (_item is not null)
     private CreateSubtaskRequest _subtaskModel = new() { Priority = WorkItemPriority.MEDIUM };
     private List<WorkItemResponse> _projectItems = new();
     private List<WorkItemResponse> _subtasks = new();
+    private WorkItemResponse? _parentItem;
+    private bool CanAddSubtask => ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_TASK) && _item?.Type == WorkItemType.TASK
+        && (!_item.ParentId.HasValue || _parentItem?.Type == WorkItemType.STORY);
     private List<WorkItemLinkResponse> _links = new();
     private List<ProjectMemberApiResponse> _members = new();
 
@@ -356,7 +360,7 @@ else if (_item is not null)
         && _item.Type != WorkItemType.BUG
         && !WorkspaceLoader.IsArchived
         && (WorkspaceLoader.IsManagerOrLead
-            || (WorkspaceLoader.IsDeveloper && _item.AssigneeId == WorkspaceLoader.CurrentUserId));
+            || (WorkspaceLoader.IsDeveloper && (_item.AssigneeId == WorkspaceLoader.CurrentUserId || _item.CreatorId == WorkspaceLoader.CurrentUserId)));
 
     protected override async Task OnParametersSetAsync()
     {
@@ -423,6 +427,12 @@ else if (_item is not null)
                 ? allTask.Result.Data.Content
                 : new List<WorkItemResponse>();
 
+            _parentItem = _projectItems.FirstOrDefault(p=>p.Id==_item.ParentId);
+            if (_item.ParentId.HasValue && _parentItem is null)
+            {
+                var parent = await WorkItemApi.GetWorkItemAsync(ProjectId,_item.ParentId.Value);
+                _parentItem = parent.IsSuccess ? parent.Data : null;
+            }
             _subtasks = _projectItems.Where(p => p.ParentId == _item.Id).ToList();
         }
         finally
@@ -488,9 +498,7 @@ else if (_item is not null)
             var result = await WorkItemApi.CreateSubtaskAsync(ProjectId, _item.Id, _subtaskModel);
             if (!result.IsSuccess || result.Data is null)
             {
-                var msg = result.StatusCode == 404
-                    ? "The subtasks endpoint is not yet implemented on the backend."
-                    : result.ErrorMessage ?? "Could not create subtask.";
+                var msg = result.ErrorMessage ?? "Could not create subtask.";
                 Snackbar.Add(msg, Severity.Warning);
                 return;
             }

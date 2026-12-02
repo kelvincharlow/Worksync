@@ -4,8 +4,11 @@ import java.util.UUID;
 
 public record ClientWorkProgressSummary(
     UUID projectId,
-    long totalDeliverables,
-    long completedDeliverables,
-    long inProgressDeliverables,
-    double progressPercentage
-) {}
+    Long totalDeliverables,
+    Long completedDeliverables,
+    Long inProgressDeliverables,
+    Double progressPercentage,
+    String publicationStatus
+) {
+    public ClientWorkProgressSummary(UUID id,long total,long done,long progress,double percent){this(id,total,done,progress,percent,"INTERNAL");}
+}

@@ -78,7 +78,7 @@ class ProjectPreferenceIntegrationTests {
           .andExpect(jsonPath("$.userId").value(member.id().toString()))
           .andExpect(jsonPath("$.preferences.preferredView").value("PLANNING"))
           .andExpect(jsonPath("$.preferences.filters").isEmpty())
-          .andExpect(jsonPath("$.effectiveLandingPage").value("PLANNING"));
+          .andExpect(jsonPath("$.effectiveLandingPage").value(switch(responsibility){case TECHNICAL_LEAD->"TECHNICAL_OVERVIEW";case DEVELOPER->"DEVELOPMENT_OVERVIEW";case QA_TESTER->"TESTING_OVERVIEW";}));
         assertThat(count()).isZero();
     }
     @Test void savesChoicesRetainsOmittedAndReplacesFilters() throws Exception {
@@ -175,7 +175,7 @@ class ProjectPreferenceIntegrationTests {
     void savedViewNeverEnablesFeatures(String view) throws Exception {
       update(member,"{\"preferredView\":\""+view+"\"}").andExpect(status().isOk()).andExpect(jsonPath("$.effectiveView").value("PLANNING"));
       jdbc.update("INSERT INTO project_enabled_views(project_id,view) VALUES (?,'BOARD')",project);
-      assertThat(preferences.get(project,member.id()).effectiveView()).isEqualTo(PreferenceView.PLANNING);
+      assertThat(preferences.get(project,member.id()).effectiveView()).isEqualTo(view.equals("BOARD")?PreferenceView.BOARD:PreferenceView.PLANNING);
       assertThat(preferences.get(project,member.id()).preferences().preferredView().name()).isEqualTo(view);
     }
     @Test void safeShapeAndValidBugFilterPersistAcrossFreshContexts() throws Exception {

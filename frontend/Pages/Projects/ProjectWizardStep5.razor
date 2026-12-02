@@ -9,7 +9,7 @@
 
     <p class="form-subtitle">
         Your core workspace is ready automatically. Choose only the optional
-        tools this project needs - all can be enabled later.
+        views to enable for this project.
     </p>
 
     <p class="section-label">Optional workspace modules</p>
@@ -20,7 +20,7 @@
         {
             <div class="module-row"
                  @key="module.Id"
-                 @onclick="() => ToggleModuleAsync(module)">
+                 >
 
                 <div class="module-icon">
 
@@ -71,7 +71,7 @@
                 </div>
 
                 <input type="checkbox"
-                       class="module-checkbox"
+                       class="module-checkbox" aria-label="@($"Enable {module.Title}")"
                        checked="@module.Enabled"
                        @onchange="args => SetModuleEnabledAsync(module, args)"
                        @onclick:stopPropagation="true" />
@@ -82,12 +82,11 @@
     </div>
 
     <div class="info-banner">
-        Overview, Planning, Team &amp; Access and Workflow Configuration
-        are already included. You do not need to select them here.
+        Overview and Planning remain available. Optional List, Board, Reports and Activity are not enabled by this wizard.
     </div>
 
     <div class="field">
-        <label for="defaultPage">Default project page</label>
+        <label for="defaultPage">Open after setup</label>
 
         <select id="defaultPage"
                 class="input"

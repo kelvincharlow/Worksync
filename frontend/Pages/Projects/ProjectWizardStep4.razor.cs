@@ -11,6 +11,10 @@ public partial class ProjectWizardStep4 : ComponentBase
     [Inject]
     protected ProjectApiService ProjectApi { get; set; } = default!;
 
+    [Parameter] public bool ShowWizardHeader {get;set;}=true;
+    [Parameter] public bool CanAppointManagers {get;set;}=true;
+    [Parameter] public bool Disabled {get;set;}
+
     [Parameter]
     public string ProjectId { get; set; } = string.Empty;
 
@@ -42,12 +46,9 @@ public partial class ProjectWizardStep4 : ComponentBase
 
     protected bool IsAddingMember { get; set; }
 
-    protected List<ProjectRole> ProjectRoles { get; } = new()
-    {
-        ProjectRole.MEMBER,
-        ProjectRole.MANAGER,
-        ProjectRole.VIEWER
-    };
+    protected IEnumerable<ProjectRole> ProjectRoles => CanAppointManagers
+        ? new[]{ProjectRole.MEMBER,ProjectRole.MANAGER,ProjectRole.VIEWER}
+        : new[]{ProjectRole.MEMBER,ProjectRole.VIEWER};
 
     protected List<ProjectResponsibility> ResponsibilityOptions { get; } = new()
     {
@@ -65,7 +66,8 @@ public partial class ProjectWizardStep4 : ComponentBase
         SelectedRole == ProjectRole.MEMBER;
 
     protected bool CanAddMember =>
-        !IsAddingMember &&
+        !Disabled && !IsAddingMember &&
+        (SelectedRole != ProjectRole.MANAGER || CanAppointManagers) &&
         !string.IsNullOrWhiteSpace(ProjectId) &&
         !string.IsNullOrWhiteSpace(SelectedEmployeeId) &&
         AvailableEmployees.Any(employee =>
@@ -75,6 +77,7 @@ public partial class ProjectWizardStep4 : ComponentBase
 
     protected override void OnParametersSet()
     {
+        if (!ProjectRoles.Contains(SelectedRole)) { SelectedRole=ProjectRole.MEMBER; SelectedResponsibility=null; }
         if (!CanAddMember &&
             !IsAddingMember &&
             !AvailableEmployees.Any(employee =>

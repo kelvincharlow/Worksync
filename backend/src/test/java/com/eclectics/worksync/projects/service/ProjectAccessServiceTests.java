@@ -25,11 +25,13 @@ class ProjectAccessServiceTests {
     @Mock ProjectRepository projects;
     @Mock ProjectMemberRepository members;
     @Mock UserService users;
+    @org.mockito.Mock com.eclectics.worksync.users.service.UserDirectoryService directory;
     DefaultProjectAccessService service;
     UUID projectId = UUID.randomUUID(), actor = UUID.randomUUID(), owner = UUID.randomUUID();
     Project project;
     @BeforeEach void setup() {
         service = new DefaultProjectAccessService(projects, members, users);
+        org.springframework.test.util.ReflectionTestUtils.setField(service,"directory",directory);
         project = new Project(owner, "Project", null, null, null, null, null, null, null);
     }
     private UserResponse user(AccountStatus status) {
@@ -38,13 +40,13 @@ class ProjectAccessServiceTests {
     }
     private void setupMember(ProjectRole role, ProjectResponsibility responsibility) {
         when(projects.findById(projectId)).thenReturn(Optional.of(project));
-        when(users.getUserById(actor)).thenReturn(user(AccountStatus.ACTIVE));
+        when(directory.findActive(actor)).thenReturn(Optional.of(new com.eclectics.worksync.users.dto.UserSelection(actor,"Test","User","test@example.invalid")));
         when(members.findByProjectIdAndUserId(projectId, actor)).thenReturn(Optional.of(new ProjectMember(projectId, actor, role, responsibility)));
     }
     @ParameterizedTest @EnumSource(ProjectAction.class)
     void enforcesCapabilityMatrixForEveryRole(ProjectAction action) {
         when(projects.findById(projectId)).thenReturn(Optional.of(project));
-        when(users.getUserById(actor)).thenReturn(user(AccountStatus.ACTIVE));
+        when(directory.findActive(actor)).thenReturn(Optional.of(new com.eclectics.worksync.users.dto.UserSelection(actor,"Test","User","test@example.invalid")));
         for (ProjectRole role : ProjectRole.values()) {
             var responsibilities = role == ProjectRole.MEMBER ? Arrays.asList(ProjectResponsibility.values()) : Collections.<ProjectResponsibility>singletonList(null);
             for (var responsibility : responsibilities) {
@@ -64,6 +66,7 @@ class ProjectAccessServiceTests {
                     expected = Set.of(ProjectAction.VIEW_DELIVERY, ProjectAction.VIEW_INTERNAL_WORK, ProjectAction.REPORT_BUG);
                 }
                 expected=EnumSet.copyOf(expected);
+                if(role!=ProjectRole.VIEWER)expected.add(ProjectAction.VERIFY_DESIGNATED_BUG);
                 expected.add(ProjectAction.VIEW_PROJECT);
                 if(role==ProjectRole.MEMBER){expected.add(ProjectAction.VIEW_PROJECT_PREFERENCES);expected.add(ProjectAction.UPDATE_PROJECT_PREFERENCES);}
                 if(role!=ProjectRole.VIEWER) expected.addAll(Set.of(ProjectAction.VIEW_PROJECT_TEAM,ProjectAction.VIEW_PROJECT_CONFIGURATION,ProjectAction.VIEW_PROJECT_MILESTONES));
@@ -78,19 +81,19 @@ class ProjectAccessServiceTests {
     @ParameterizedTest @EnumSource(value = AccountStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
     void rejectsInactiveAccounts(AccountStatus status) {
         when(projects.findById(projectId)).thenReturn(Optional.of(project));
-        when(users.getUserById(actor)).thenReturn(user(status));
+        when(directory.findActive(actor)).thenReturn(status==AccountStatus.ACTIVE?Optional.of(new com.eclectics.worksync.users.dto.UserSelection(actor,"Test","User","test@example.invalid")):Optional.empty());
         assertThatThrownBy(() -> service.getMemberAccess(projectId, actor)).isInstanceOf(ProjectAccessDeniedException.class);
         verifyNoInteractions(members);
     }
     @Test void systemAdminDoesNotBypassMissingProjectMembership() {
         when(projects.findById(projectId)).thenReturn(Optional.of(project));
-        when(users.getUserById(actor)).thenReturn(user(AccountStatus.ACTIVE));
+        when(directory.findActive(actor)).thenReturn(Optional.of(new com.eclectics.worksync.users.dto.UserSelection(actor,"Test","User","test@example.invalid")));
         assertThatThrownBy(() -> service.getMemberAccess(projectId, actor)).isInstanceOf(ProjectAccessDeniedException.class);
     }
     @Test void missingProjectAndDeletedAccountFailClosed() {
         assertThatThrownBy(() -> service.getMemberAccess(projectId, actor)).isInstanceOf(ProjectNotFoundException.class);
         when(projects.findById(projectId)).thenReturn(Optional.of(project));
-        when(users.getUserById(actor)).thenThrow(new UserNotFoundException());
+        when(directory.findActive(actor)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.getMemberAccess(projectId, actor)).isInstanceOf(ProjectAccessDeniedException.class);
     }
     @ParameterizedTest @EnumSource(ProjectAction.class)

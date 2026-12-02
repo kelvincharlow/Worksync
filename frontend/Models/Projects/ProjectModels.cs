@@ -21,6 +21,7 @@ public class ProjectDetail
     public string Name { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string? Requirements { get; set; }
+    public string? Scope { get; set; }
     public string? Deliverables { get; set; }
     public string? Expectations { get; set; }
     public string OwnerUserId { get; set; } = string.Empty;

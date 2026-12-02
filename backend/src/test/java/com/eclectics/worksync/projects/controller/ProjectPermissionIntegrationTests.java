@@ -79,6 +79,14 @@ class ProjectPermissionIntegrationTests {
             expected.addAll(Set.of("UPDATE_PROJECT_DETAILS","SELECT_ELIGIBLE_USERS","ADD_PROJECT_MEMBER","UPDATE_PROJECT_CONFIGURATION","CREATE_PROJECT_MILESTONE","UPDATE_PROJECT_MILESTONE"));
             if(isOwner)expected.addAll(Set.of("ADD_PROJECT_MANAGER","TRANSFER_PROJECT_OWNERSHIP","ARCHIVE_PROJECT"));
         }
+        if(role!=ProjectRole.VIEWER){
+            expected.add("VIEW_INTERNAL_WORK");
+            if(status==ProjectStatus.ACTIVE){expected.addAll(Set.of("REPORT_BUG","VERIFY_DESIGNATED_BUG"));
+                if(role==ProjectRole.MANAGER||responsibility==ProjectResponsibility.TECHNICAL_LEAD)
+                    expected.addAll(Set.of("CREATE_TASK","UPDATE_ASSIGNED_WORK","ASSIGN_WORK","TRIAGE_BUG","DESIGNATE_BUG_VERIFIER"));
+                else if(responsibility==ProjectResponsibility.DEVELOPER)expected.addAll(Set.of("CREATE_TASK","UPDATE_ASSIGNED_WORK"));
+            }
+        }
         assertThat((List<String>)result.get("actions")).containsExactlyInAnyOrderElementsOf(expected).doesNotHaveDuplicates();
         if(role==ProjectRole.VIEWER) {
             assertThat(result.keySet()).containsExactlyInAnyOrder("role","responsibility","isOwner","actions","availableDeliveryFeatures");
@@ -87,7 +95,7 @@ class ProjectPermissionIntegrationTests {
         } else {
             assertThat(result.keySet()).containsExactlyInAnyOrder("role","responsibility","isOwner","actions","configuration");
             assertThat((Map<String,Object>)result.get("configuration")).containsOnlyKeys("enabledViews","enabledWorkTypes")
-                    .containsEntry("enabledViews",List.of()).containsEntry("enabledWorkTypes",List.of());
+                    .containsEntry("enabledViews",List.of()).containsEntry("enabledWorkTypes",List.of("BUG","TASK"));
         }
         // Existing detail responses use the same calculation; no inconsistent stale action list.
         if(role!=ProjectRole.VIEWER) {

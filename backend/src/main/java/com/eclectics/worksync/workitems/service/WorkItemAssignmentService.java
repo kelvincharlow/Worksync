@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 @Service
-@Transactional
+@Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
 public class WorkItemAssignmentService {
 
     private final WorkItemRepository workItemRepository;
@@ -36,6 +36,7 @@ public class WorkItemAssignmentService {
             AssignWorkItemRequest request) {
 
         // 1. Guard: Project must not be archived
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK, null);
         projectAccessService.requireWritable(projectId);
 
         // 2. Access Guard: Only Manager and Tech Lead have ASSIGN_WORK permission
@@ -50,6 +51,8 @@ public class WorkItemAssignmentService {
         WorkItem item = workItemRepository.findByIdAndProjectId(workItemId, projectId)
                 .orElseThrow(() -> new WorkItemNotFoundException(workItemId));
 
+        if(item.getType()==com.eclectics.worksync.workitems.entity.WorkItemType.BUG)
+            throw new IllegalArgumentException("Use specialized Bug assignment");
         // 5. Update assignment and audit timestamps
         item.assignTo(request.assigneeId());
 

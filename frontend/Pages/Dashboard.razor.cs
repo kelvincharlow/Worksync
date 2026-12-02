@@ -19,6 +19,10 @@ public partial class Dashboard
 
     private UserRecord? CurrentUser => _profile ?? Auth.User;
 
+    // Navigation hint only. Every creation request still checks fresh V7 authority.
+    private bool CanCreateProjects => CurrentUser is { Status: "ACTIVE", Permissions: var grants }
+        && grants?.Contains("PROJECT_CREATE", StringComparer.Ordinal) == true;
+
     private string DisplayFirstName =>
         string.IsNullOrWhiteSpace(CurrentUser?.FirstName)
             ? "back"
@@ -27,6 +31,11 @@ public partial class Dashboard
     protected override async Task OnInitializedAsync()
     {
         _profile = Auth.User;
+        if (!Auth.IsActiveAdmin && Auth.IsActiveUser)
+        {
+            Navigation.NavigateTo("/projects", replace: true);
+            return;
+        }
         await LoadOverviewAsync();
     }
 

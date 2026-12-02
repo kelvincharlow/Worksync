@@ -1,7 +1,7 @@
 @page "/projects/{ProjectId}"
 @page "/projects/{ProjectId}/overview"
+@page "/projects/{ProjectId}/delivery"
 @page "/projects/{ProjectId}/progress"
-@page "/projects/{ProjectId}/deliverables"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "ActiveUser")]
 
 @using Worksync.Frontend.Models.Projects
@@ -47,43 +47,15 @@
             <span class="overview-status">@_project.Status</span>
         </div>
 
-        @if (!WorkspaceLoader.IsViewer)
-        {
-            <MudStack Row="true" Spacing="2" Class="mb-5" Wrap="Wrap.Wrap">
-                @if (WorkspaceLoader.ListViewEnabled)
-                {
-                    <MudButton Variant="Variant.Filled"
-                               Color="Color.Primary"
-                               StartIcon="@Icons.Material.Outlined.List"
-                               OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/list"))">
-                        Work Items List
-                    </MudButton>
-                }
-                @if (WorkspaceLoader.BoardViewEnabled)
-                {
-                    <MudButton Variant="Variant.Outlined"
-                               Color="Color.Primary"
-                               StartIcon="@Icons.Material.Outlined.ViewColumn"
-                               OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/board"))">
-                        Board View
-                    </MudButton>
-                }
-                <MudButton Variant="Variant.Outlined"
-                           Color="Color.Error"
-                           StartIcon="@Icons.Material.Outlined.BugReport"
-                           OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/bugs"))">
-                    Bugs Queue
-                </MudButton>
-            </MudStack>
-        }
-
         <MudGrid Spacing="3">
             <!-- Client Delivery Progress Widget (Visible to all roles including VIEWER) -->
-            <MudItem xs="12" md="@(WorkspaceLoader.IsViewer ? 12 : 6)">
+            @if(WorkspaceLoader.IsViewer || _deliveryProgress?.PublicationStatus == "PUBLISHED")
+            {
+            <MudItem xs="12" md="12">
                 <MudPaper Class="pa-5" Elevation="0" Outlined="true">
                     <MudText Typo="Typo.h6" Class="mb-3">Delivery Progress</MudText>
 
-                    @if (_deliveryProgress is not null)
+                    @if (_deliveryProgress is { PublicationStatus: "PUBLISHED", ProgressPercentage: not null })
                     {
                         <MudStack Spacing="2">
                             <div class="d-flex justify-space-between">
@@ -93,7 +65,7 @@
                             <MudProgressLinear Color="Color.Success"
                                                Rounded="true"
                                                Size="Size.Large"
-                                               Value="@_deliveryProgress.ProgressPercentage" />
+                                               Value="@_deliveryProgress.ProgressPercentage.Value" />
                             <MudGrid Class="mt-2">
                                 <MudItem xs="4">
                                     <MudText Typo="Typo.caption" Color="Color.Secondary">Total</MudText>
@@ -113,18 +85,20 @@
                     else
                     {
                         <MudText Typo="Typo.body2" Color="Color.Secondary">
-                            @(_deliveryNotice ?? "Delivery progress is currently unavailable.")
+                            @(_deliveryNotice ?? "Delivery information has not been published.")
                         </MudText>
                     }
                 </MudPaper>
             </MudItem>
 
-            <!-- Internal Work Summary Widget (Hidden & never called for VIEWER) -->
+            }
+
+            <!-- Work summary Widget (Hidden & never called for VIEWER) -->
             @if (!WorkspaceLoader.IsViewer)
             {
-                <MudItem xs="12" md="6">
+                <MudItem xs="12" md="12">
                     <MudPaper Class="pa-5" Elevation="0" Outlined="true">
-                        <MudText Typo="Typo.h6" Class="mb-3">Internal Work Summary</MudText>
+                        <MudText Typo="Typo.h6" Class="mb-3">Work summary</MudText>
 
                         @if (_workSummary is not null)
                         {
@@ -180,8 +154,8 @@
             }
         </MudGrid>
 
-        <div class="overview-card mt-5">
-            <h2>Project details</h2>
+        <details class="overview-card ws-details mt-5">
+            <summary>Project details</summary>
             <div class="overview-detail">
                 <span>Project name</span>
                 <strong>@_project.Name</strong>
@@ -194,11 +168,15 @@
                 <span>Target date</span>
                 <strong>@(_project.DueDate?.ToString("dd MMM yyyy") ?? "Not set")</strong>
             </div>
-            <div class="overview-detail">
-                <span>Project owner</span>
-                <strong>@_project.OwnerUserId</strong>
-            </div>
-        </div>
+            @if (!WorkspaceLoader.IsViewer)
+            {
+            @foreach(var field in new[] { ("Requirements",_project.Requirements), ("Project Scope",_project.Scope), ("Expected Deliverables",_project.Deliverables), ("Success Criteria",_project.Expectations) })
+            {
+                @if(!string.IsNullOrWhiteSpace(field.Item2))
+                { <div class="overview-detail"><span>@field.Item1</span><strong style="white-space:pre-wrap">@field.Item2</strong></div> }
+            }
+            }
+        </details>
     }
 </div>
 
@@ -245,10 +223,13 @@
                 await deliveryTask;
 
             if (deliveryTask.Result.IsSuccess && deliveryTask.Result.Data is not null)
+            {
                 _deliveryProgress = deliveryTask.Result.Data;
+                if(_deliveryProgress.PublicationStatus!="PUBLISHED")_deliveryNotice="Delivery information has not been published.";
+            }
             else
                 _deliveryNotice = deliveryTask.Result.StatusCode == 404
-                    ? "Delivery progress endpoint is not active on the backend yet."
+                    ? "Delivery progress is unavailable on this backend."
                     : deliveryTask.Result.ErrorMessage;
 
             if (summaryTask is not null)
@@ -257,7 +238,7 @@
                     _workSummary = summaryTask.Result.Data;
                 else
                     _summaryNotice = summaryTask.Result.StatusCode == 404
-                        ? "Work summary endpoint is planned on the backend and not active yet."
+                        ? "Work summary is unavailable on this backend."
                         : summaryTask.Result.ErrorMessage;
             }
         }

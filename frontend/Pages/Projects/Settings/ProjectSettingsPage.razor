@@ -1,0 +1,45 @@
+@page "/projects/{ProjectId}/settings"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy="ActiveUser")]
+@inherits ProjectPageBase
+@using Worksync.Frontend.Models.Projects
+@using Worksync.Frontend.Components.Projects
+<PageTitle>Project Settings · WorkSync</PageTitle>
+<h1>Project Settings</h1>
+@if(Loading){<p role="status">Loading project settings…</p>}
+else if(Project is not null && !Loader.IsViewer && Context.ActivePermissions?.Role==ProjectRole.MANAGER)
+{
+    @if(Error is not null){<MudAlert Severity="Severity.Error">@Error</MudAlert>}
+    @if(Notice is not null){<MudAlert Severity="Severity.Success">@Notice</MudAlert>}
+    <section class="ws-panel pa-5">
+        <p>Owner: <strong data-testid="project-owner">@OwnerName</strong> · @Project.Status</p>
+        @if(Loader.IsArchived){<MudAlert Severity="Severity.Info">This project is archived. Details, ownership and membership are read-only. Restore and deletion are not available.</MudAlert>}
+        <EditForm Model="@Edit" OnValidSubmit="SaveAsync">
+            <DataAnnotationsValidator /><ValidationSummary />
+            <ProjectDetailsEditor Model="@Edit" Disabled="@(!CanWrite(ProjectAction.UPDATE_PROJECT_DETAILS)||Saving)" />
+            @if(CanWrite(ProjectAction.UPDATE_PROJECT_DETAILS)){<button type="submit" class="ws-home-primary-button" disabled="@Saving">Save project details</button>}
+        </EditForm>
+    </section>
+    @if(CanWrite(ProjectAction.TRANSFER_PROJECT_OWNERSHIP))
+    {
+        <details class="ws-panel ws-details pa-5 mt-4">
+            <summary>Transfer ownership</summary>
+            <p>Choose a different existing Manager. The new Owner must be active. Both accounts remain Managers.</p>
+            @if(ManagerError is not null){<MudAlert Severity="Severity.Error">@ManagerError</MudAlert><MudButton OnClick="LoadManagersAsync">Retry Managers</MudButton>}
+            <label for="newOwner">New Owner</label>
+            <select id="newOwner" class="input" disabled="@Saving" @bind="TargetOwner"><option value="">Choose an existing Manager</option>
+                @foreach(var manager in Managers){<option value="@manager.UserId">@manager.DisplayName</option>}
+            </select>
+            <label><input id="confirmTransfer" type="checkbox" @bind="ConfirmTransfer" disabled="@Saving" /> I understand I will remain a Manager and lose Owner-only actions.</label>
+            <MudButton Disabled="@(Saving||!ConfirmTransfer||!Guid.TryParse(TargetOwner,out _))" OnClick="TransferAsync">Confirm ownership transfer</MudButton>
+        </details>
+    }
+    @if(CanWrite(ProjectAction.ARCHIVE_PROJECT))
+    {
+        <details class="ws-panel ws-details pa-5 mt-4">
+            <summary>Archive project</summary><p>Keep project history and make the project read-only. This application has no restore action.</p>
+            <label><input id="confirmArchive" type="checkbox" @bind="ConfirmArchive" disabled="@Saving" /> I confirm that this project should be archived.</label>
+            <MudButton Color="Color.Error" Disabled="@(Saving||!ConfirmArchive)" OnClick="ArchiveAsync">Confirm archive</MudButton>
+        </details>
+    }
+}
+else if(Error is not null){<MudAlert Severity="Severity.Error">@Error</MudAlert><MudButton OnClick="ReloadAsync">Retry</MudButton>}

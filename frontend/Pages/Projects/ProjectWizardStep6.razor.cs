@@ -34,6 +34,14 @@ public partial class ProjectWizardStep6 : ComponentBase
     [Parameter]
     public string DefaultPage { get; set; } = "Overview";
 
+    [Parameter] public string? Description {get;set;}
+    [Parameter] public string? Requirements {get;set;}
+    [Parameter] public string? Scope {get;set;}
+    [Parameter] public string? Deliverables {get;set;}
+    [Parameter] public string? SuccessCriteria {get;set;}
+    [Parameter] public DateOnly? StartDate {get;set;}
+    [Parameter] public DateOnly? DueDate {get;set;}
+
     // Build the review cards from the supplied project details.
 
     protected List<ReviewItem> ReviewItems => new()
@@ -42,8 +50,15 @@ public partial class ProjectWizardStep6 : ComponentBase
             "Project",
             DisplayValue(ProjectName, "Not provided")),
 
+        new("Description / Goal", DisplayValue(Description,"Not provided")),
+        new("Requirements", DisplayValue(Requirements,"Not provided")),
+        new("Project Scope", DisplayValue(Scope,"Not provided")),
+        new("Expected Deliverables", DisplayValue(Deliverables,"Not provided")),
+        new("Success Criteria", DisplayValue(SuccessCriteria,"Not provided")),
+        new("Start Date", StartDate?.ToString("yyyy-MM-dd") ?? "Not set"),
+        new("Target Completion Date", DueDate?.ToString("yyyy-MM-dd") ?? "Not set"),
         new ReviewItem(
-            "Work approach",
+            "Work approach (presentation only)",
             DisplayValue(WorkApproach, "Not selected")),
 
         new ReviewItem(
@@ -55,15 +70,15 @@ public partial class ProjectWizardStep6 : ComponentBase
             FormatMemberCount(TeamMemberCount)),
 
         new ReviewItem(
-            "Planning tools",
+            "Planning (core)",
             FormatToolList(PlanningTools)),
 
         new ReviewItem(
-            "Workspace tools",
+            "Optional workspace features",
             FormatToolList(WorkspaceTools)),
 
         new ReviewItem(
-            "Default page",
+            "Open after setup",
             DisplayValue(DefaultPage, "Overview")),
     };
 

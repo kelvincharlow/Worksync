@@ -65,8 +65,8 @@ class ProjectConfigurationIntegrationTests {
     String body(UUID target){return "{\"newOwnerUserId\":\""+target+"\"}";}
     UUID currentOwner(){return jdbc.queryForObject("SELECT owner_user_id FROM projects WHERE id=?",UUID.class,project);}
 
-    @Test void defaultsAreEmptyForNewProjectsAndPersistAcrossTransactions() throws Exception {
-        assertThat(configuration.get(project,owner.id())).isEqualTo(new ProjectConfigurationResponse(List.of(),List.of()));
+    @Test void defaultsAreTaskAndBugThenExplicitlyClearAcrossTransactions() throws Exception {
+        assertThat(configuration.get(project,owner.id())).isEqualTo(new ProjectConfigurationResponse(List.of(),List.of("BUG","TASK")));
         mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json").content("{\"enabledViews\":[],\"enabledWorkTypes\":[]}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.enabledViews").isEmpty()).andExpect(jsonPath("$.enabledWorkTypes").isEmpty());
         assertThat(configuration.get(project,owner.id()).enabledViews()).isEmpty();
@@ -83,17 +83,32 @@ class ProjectConfigurationIntegrationTests {
         "{\"enabledViews\":[null]}","{\"enabledViews\":[\"LIST\",\"LIST\"]}","{\"enabledViews\":[1]}",
         "{\"enabledViews\":[true]}","{\"enabledViews\":\"LIST\"}","{\"enabledViews\":{}}",
         "{\"enabledViews\":false}","{\"enabledWorkTypes\":[\"UNKNOWN\"]}","{\"enabledViews\":[\"PLANNING\"]}",
-        "{\"enabledViews\":[\"LIST\"]}","{\"enabledViews\":[\"BOARD\"]}","{\"enabledWorkTypes\":[\"EPIC\"]}",
-        "{\"enabledWorkTypes\":[\"STORY\"]}","{\"enabledWorkTypes\":[\"TASK\"]}","{\"enabledWorkTypes\":[\"BUG\"]}",
         "{\"ownerUserId\":null}","{\"enabledWorkTypes\":[\"TASK\",\"TASK\"]}"})
-    void invalidOrUnavailableRequestsNeverPersist(String body) throws Exception {
+    void invalidRequestsNeverPersist(String body) throws Exception {
         var before=jdbc.queryForMap("SELECT * FROM projects WHERE id=?",project);
         mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json").content(body))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PROJECT_REQUEST"))
                 .andExpect(jsonPath("$.message").value("Invalid project request"));
         assertThat(jdbc.queryForMap("SELECT * FROM projects WHERE id=?",project)).isEqualTo(before);
         assertThat(configuration.get(project,owner.id()).enabledViews()).isEmpty();
-        assertThat(configuration.get(project,owner.id()).enabledWorkTypes()).isEmpty();
+        assertThat(configuration.get(project,owner.id()).enabledWorkTypes()).containsExactly("BUG","TASK");
+    }
+    @ParameterizedTest @ValueSource(strings={"LIST","BOARD"})
+    void supportedViewsPersistThroughHttp(String view) throws Exception {
+        mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json")
+          .content("{\"enabledViews\":[\""+view+"\"]}"))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.enabledViews[0]").value(view));
+        assertThat(configuration.get(project,owner.id()).enabledWorkTypes()).containsExactly("BUG","TASK");
+    }
+    @ParameterizedTest @EnumSource(ProjectWorkType.class)
+    void eachWorkTypeCanBeEnabledAndDisabledWithoutDeletingWork(ProjectWorkType type) throws Exception {
+        mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json")
+          .content("{\"enabledWorkTypes\":[\""+type.name()+"\"]}"))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.enabledWorkTypes[0]").value(type.name()));
+        assertThat(configuration.get(project,owner.id()).enabledWorkTypes()).containsExactly(type.name());
+        mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json").content("{\"enabledWorkTypes\":[]}"))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.enabledWorkTypes").isEmpty());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM projects WHERE id=?",Long.class,project)).isEqualTo(1);
     }
     @ParameterizedTest @EnumSource(SystemRole.class)
     void outsidersCannotUseRoleOrCreateGrant(SystemRole role) throws Exception {
@@ -119,6 +134,7 @@ class ProjectConfigurationIntegrationTests {
     @Test void persistedSettingsAreReadAndOmittedCollectionsSurviveClearingOtherCollection() throws Exception {
         // SQL fixture only: public APIs must never activate these unavailable features.
         jdbc.update("INSERT INTO project_enabled_views VALUES (?, 'LIST')",project);
+        jdbc.update("DELETE FROM project_enabled_work_types WHERE project_id=?",project);
         jdbc.update("INSERT INTO project_enabled_work_types VALUES (?, 'TASK')",project);
         mvc.perform(get(path()).header("Authorization",token(owner))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.enabledViews[0]").value("LIST")).andExpect(jsonPath("$.enabledWorkTypes[0]").value("TASK"));
@@ -142,6 +158,7 @@ class ProjectConfigurationIntegrationTests {
     }
     @Test void concurrentPartialClearsDoNotLoseOtherChanges() throws Exception {
         jdbc.update("INSERT INTO project_enabled_views VALUES (?, 'LIST')",project);
+        jdbc.update("DELETE FROM project_enabled_work_types WHERE project_id=?",project);
         jdbc.update("INSERT INTO project_enabled_work_types VALUES (?, 'TASK')",project);
         var start=new CountDownLatch(1);
         try(var pool=Executors.newFixedThreadPool(2)) {
@@ -253,4 +270,28 @@ class ProjectConfigurationIntegrationTests {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM "+schema+".project_enabled_work_types",Integer.class)).isZero();
         } finally {jdbc.execute("DROP SCHEMA IF EXISTS "+schema+" CASCADE");}
     }
+    @Test void v11ToV12PreservesPopulatedDomainRecordsAndBackfillsFourTypes() throws Exception {
+        String schema="activation_"+UUID.randomUUID().toString().replace("-","");
+        try {
+            var before=org.flywaydb.core.Flyway.configure().dataSource(dbUrl,dbUser,dbPassword).schemas(schema).defaultSchema(schema).target("11").load();before.migrate();
+            try(var connection=java.sql.DriverManager.getConnection(dbUrl,dbUser,dbPassword);var sql=connection.createStatement()){
+                connection.setSchema(schema);connection.setAutoCommit(false);
+                UUID user=UUID.randomUUID(),p=UUID.randomUUID(),item=UUID.randomUUID();
+                sql.execute("INSERT INTO users(id,first_name,last_name,email,phone_number,password_hash,status) VALUES ('"+user+"','Migration','Fixture','migration@example.invalid','+254712345678','synthetic-hash','ACTIVE')");
+                sql.execute("INSERT INTO projects(id,creator_user_id,owner_user_id,name) VALUES ('"+p+"','"+user+"','"+user+"','Preserved')");
+                sql.execute("INSERT INTO project_members(project_id,user_id,role) VALUES ('"+p+"','"+user+"','MANAGER')");
+                sql.execute("INSERT INTO project_enabled_views VALUES ('"+p+"','LIST')");
+                sql.execute("INSERT INTO project_milestones(project_id,title,due_date) VALUES ('"+p+"','Preserved milestone','2026-12-01')");
+                sql.execute("INSERT INTO work_items(id,project_id,type,title,status,creator_id) VALUES ('"+item+"','"+p+"','TASK','Preserved task','TODO','"+user+"')");
+                sql.execute("INSERT INTO work_item_history(project_id,work_item_id,actor_id,action) VALUES ('"+p+"','"+item+"','"+user+"','CREATED')");connection.commit();
+            }
+            java.util.Map<String,java.util.List<java.util.Map<String,Object>>> snapshots=new java.util.HashMap<>();
+            for(String table:List.of("users","projects","project_members","project_enabled_views","project_milestones","work_items","work_item_history"))snapshots.put(table,jdbc.queryForList("SELECT * FROM "+schema+"."+table));
+            var after=org.flywaydb.core.Flyway.configure().dataSource(dbUrl,dbUser,dbPassword).schemas(schema).defaultSchema(schema).load();
+            assertThat(after.migrate().migrationsExecuted).isEqualTo(1);after.validate();
+            snapshots.forEach((table,rows)->assertThat(jdbc.queryForList("SELECT * FROM "+schema+"."+table)).isEqualTo(rows));
+            assertThat(jdbc.queryForList("SELECT work_type FROM "+schema+".project_enabled_work_types ORDER BY work_type",String.class)).containsExactly("BUG","EPIC","STORY","TASK");
+        } finally {jdbc.execute("DROP SCHEMA IF EXISTS "+schema+" CASCADE");}
+    }
+
 }

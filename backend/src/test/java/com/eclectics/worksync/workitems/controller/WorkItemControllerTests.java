@@ -53,6 +53,7 @@ class WorkItemControllerTests {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    @Mock private com.eclectics.worksync.workitems.service.PersonalWorkQueueService queues;
     @Mock
     private WorkItemService workItemService;
 
@@ -259,7 +260,7 @@ class WorkItemControllerTests {
                 List.of(mockItem), 0, 20, 1, 1, true
         );
 
-        when(workItemService.getWorkItems(eq(projectId), eq(actorId), any(), any(), any()))
+        when(queues.work(eq(projectId), eq(actorId), any(), any(), eq(false), eq(false), any()))
                 .thenReturn(mockPage);
 
         mockMvc.perform(get("/api/v1/projects/{projectId}/work-items", projectId)

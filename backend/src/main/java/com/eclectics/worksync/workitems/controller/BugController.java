@@ -28,11 +28,13 @@ import java.util.UUID;
 @RequestMapping("/api/v1/projects/{projectId}/bugs")
 @SecurityRequirement(name = "bearerAuth")
 public class BugController {
+    private final com.eclectics.worksync.workitems.service.PersonalWorkQueueService queues;
 
     private final BugService bugService;
     private final BugTriageService bugTriageService;
 
-    public BugController(BugService bugService, BugTriageService bugTriageService) {
+    public BugController(BugService bugService, BugTriageService bugTriageService, com.eclectics.worksync.workitems.service.PersonalWorkQueueService queues) {
+        this.queues=queues;
         this.bugService = bugService;
         this.bugTriageService = bugTriageService;
     }
@@ -53,11 +55,15 @@ public class BugController {
             @PathVariable UUID projectId,
             @AuthenticationPrincipal WorkSyncPrincipal principal,
             @RequestParam(required = false) WorkItemStatus status,
+            @RequestParam(defaultValue="false") boolean assignedToMe,
+            @RequestParam(defaultValue="false") boolean reportedByMe,
+            @RequestParam(defaultValue="false") boolean verificationAssignedToMe,
+            @RequestParam(defaultValue="false") boolean triageQueue,
             @PageableDefault(size = 20, sort = "createdAt",
                              direction = Sort.Direction.DESC) Pageable pageable) {
 
         UUID actorId = requireAuthenticatedUserId(principal);
-        Page<BugResponse> response = bugService.getBugs(projectId, actorId, status, pageable);
+        Page<BugResponse> response = queues.bugs(projectId,actorId,status,assignedToMe,reportedByMe,verificationAssignedToMe,triageQueue,pageable);
         return ResponseEntity.ok(response);
     }
 

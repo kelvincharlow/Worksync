@@ -5,10 +5,12 @@ namespace Worksync.Frontend.Services.Projects;
 public class ProjectContextState : IDisposable
 {
     private readonly AuthState _authState;
+    private string? _accountId;
 
     public ProjectContextState(AuthState authState)
     {
         _authState = authState;
+        _accountId = authState.User?.Id;
         _authState.OnChange += HandleAuthChanged;
     }
 
@@ -20,6 +22,15 @@ public class ProjectContextState : IDisposable
     public ProjectConfigurationModel? ActiveConfiguration { get; private set; }
     public ProjectPreferenceModel? ActivePreference { get; private set; }
 
+    public string? SetupProjectId { get; private set; }
+    public void SetSetupProject(string? projectId)
+    {
+        if (SetupProjectId == projectId) return;
+        SetupProjectId = projectId;
+        OnChange?.Invoke();
+    }
+    public bool IsSetupProject(string projectId) => string.Equals(SetupProjectId, projectId, StringComparison.OrdinalIgnoreCase);
+
     public event Action? OnChange;
 
     public bool HasActiveProject => ActiveProject is not null;
@@ -27,7 +38,6 @@ public class ProjectContextState : IDisposable
 
     public bool CanCreateProjects =>
     _authState.IsActiveUser
-    && !_authState.IsActiveAdmin
     && (_authState.User?.Permissions.Contains(
         "PROJECT_CREATE",
         StringComparer.OrdinalIgnoreCase) == true);
@@ -121,8 +131,9 @@ public class ProjectContextState : IDisposable
 
    private void HandleAuthChanged()
 {
-    if (!_authState.IsAuthenticated)
+    if (!_authState.IsAuthenticated || _accountId != _authState.User?.Id)
     {
+        SetupProjectId = null;
         AccessibleProjects = Array.Empty<ProjectSummary>();
         ActiveProject = null;
         ActivePermissions = null;
@@ -130,6 +141,7 @@ public class ProjectContextState : IDisposable
         ActivePreference = null;
     }
 
+    _accountId = _authState.User?.Id;
     // Notify subscribers whenever authentication or user details change.
     OnChange?.Invoke();
 }

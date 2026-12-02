@@ -6,7 +6,7 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 
-<MudLayout>
+<MudLayout Class="ws-app">
     <AuthorizeView>
         <Authorized>
             <MudDrawer @bind-Open="_drawerOpen"
@@ -31,12 +31,12 @@
 
                                 <NavLink href="/dashboard" Match="NavLinkMatch.All" class="ws-nav-link">
                                     <MudIcon Icon="@Icons.Material.Outlined.Dashboard" Size="Size.Small" />
-                                    <span>Overview</span>
+                                    <span>Administration Overview</span>
                                 </NavLink>
 
                                 <NavLink href="/admin/approvals" Match="NavLinkMatch.Prefix" class="ws-nav-link">
                                     <MudIcon Icon="@Icons.Material.Outlined.HowToReg" Size="Size.Small" />
-                                    <span>Approvals</span>
+                                    <span>Account Approvals</span>
                                 </NavLink>
 
                                 <NavLink href="/admin/users" Match="NavLinkMatch.Prefix" class="ws-nav-link">
@@ -45,285 +45,49 @@
                                 </NavLink>
                             }
                         }
-                        else
+                        else if (Auth.IsActiveUser)
                         {
-                            <div class="ws-nav-label">Workspace</div>
-
-                            <NavLink href="/pending-approval" Match="NavLinkMatch.All" class="ws-nav-link">
-                                <MudIcon Icon="@Icons.Material.Outlined.HourglassEmpty" Size="Size.Small" />
-                                <span>Approval Status</span>
-                            </NavLink>
-
-                            @if (ProjectContext.CanCreateProjects)
+                            @if(!IsInProjectWorkspace)
                             {
-                                <NavLink href="/home" Match="NavLinkMatch.All" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Home" Size="Size.Small" />
-                                    <span>Home</span>
-                                </NavLink>
-
-                                <NavLink href="/projects" Match="NavLinkMatch.All" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Folder" Size="Size.Small" />
-                                    <span>My Projects</span>
-                                </NavLink>
-
-                                <NavLink href="/projects/new" class="ws-create-btn">
-                                    <MudIcon Icon="@Icons.Material.Rounded.Add" Size="Size.Small" />
-                                    <span>New project</span>
-                                </NavLink>
+                            <div class="ws-nav-label">Workspace</div>
+                            <NavLink href="/projects" Match="NavLinkMatch.All" class="ws-nav-link">
+                                <MudIcon Icon="@Icons.Material.Outlined.FolderOpen" Size="Size.Small" /><span>My Projects</span>
+                            </NavLink>
                             }
                         }
+                        else
+                        {
+                            <NavLink href="/pending-approval" class="ws-nav-link">Approval Status</NavLink>
+                        }
 
-                        @if (ProjectContext.HasActiveProject && ProjectContext.ActiveProject is not null)
+                        @if (Auth.IsActiveUser && !Auth.IsActiveAdmin && IsInProjectWorkspace && ProjectContext.ActiveProject is not null
+                            && !ProjectContext.IsSetupProject(ProjectContext.ActiveProject.Id))
                         {
                             var project = ProjectContext.ActiveProject;
                             var projectId = project.Id;
                             var config = ProjectContext.ActiveConfiguration;
-                            var role = ProjectContext.WorkspaceRole;
-                            var hasViews = config is not null && (config.ListViewEnabled || config.BoardViewEnabled);
 
-                            <div class="ws-project-box">
-                                <span class="ws-project-box-label">Open Project</span>
-                                <div class="ws-project-switch-row">
-                                    <span class="ws-project-icon">@ProjectMonogram(project.Name)</span>
-                                    <select class="ws-project-select"
-                                            aria-label="Switch accessible project"
-                                            value="@projectId"
-                                            @onchange="OnProjectChangedAsync">
-                                        @foreach (var item in ProjectContext.AccessibleProjects)
-                                        {
-                                            <option value="@item.Id">@item.Name</option>
-                                        }
-                                    </select>
-                                </div>
-                                <span class="ws-project-role-note">
-                                    @WorkspaceRoleLabel · @ProjectContext.AccessibleProjects.Count accessible project@(ProjectContext.AccessibleProjects.Count == 1 ? "" : "s")
-                                </span>
+                            <div class="ws-current-project" data-active-project-id="@projectId">
+                                <div class="ws-current-project-heading"><MudIcon Icon="@Icons.Material.Outlined.FolderOpen" Size="Size.Small" /><strong title="@project.Name">@project.Name</strong></div>
+                                <span class="ws-current-role">@WorkspaceRoleLabel</span>
+                                <a href="/projects" class="ws-switch-project">Switch project <MudIcon Icon="@Icons.Material.Outlined.SwapHoriz" Size="Size.Small" /></a>
                             </div>
 
-                            @if (role is EffectiveWorkspaceRole.Owner or EffectiveWorkspaceRole.Manager)
+                            @foreach (var group in ProjectNavigation.Groups(ProjectContext))
                             {
-                                <div class="ws-nav-label">Project Workspace</div>
-                                <NavLink href="@($"/projects/{projectId}/overview")" Match="NavLinkMatch.All" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Dashboard" Size="Size.Small" />
-                                    <span>Overview</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/planning")" Match="NavLinkMatch.Prefix" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Layers" Size="Size.Small" />
-                                    <span>Planning</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/bugs")" Match="NavLinkMatch.Prefix" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.BugReport" Size="Size.Small" />
-                                    <span>Bugs</span>
-                                </NavLink>
-
-                                @if (hasViews)
-                                {
-                                    <div class="ws-nav-label">Work Views</div>
-                                    <button type="button" class="ws-nav-link" @onclick="() => _viewsExpanded = !_viewsExpanded">
-                                        <MudIcon Icon="@Icons.Material.Outlined.ViewColumn" Size="Size.Small" />
-                                        <span>Views</span>
-                                        <MudIcon Icon="@(_viewsExpanded ? Icons.Material.Rounded.ExpandMore : Icons.Material.Rounded.ChevronRight)"
-                                                 Size="Size.Small"
-                                                 Class="ws-nav-toggle-chevron" />
-                                    </button>
-                                    @if (_viewsExpanded)
+                                <section class="ws-nav-group" aria-label="@group.Title">
+                                    <div class="ws-nav-label">@group.Title</div>
+                                    @foreach (var item in group.Items)
                                     {
-                                        @if (config!.ListViewEnabled)
+                                        @if (item.Route is not null)
                                         {
-                                            <NavLink href="@($"/projects/{projectId}/list")" class="ws-nav-link ws-nav-child">
-                                                <span>List view</span>
-                                            </NavLink>
+                                            <NavLink href="@item.Route" class="@($"ws-nav-link ws-nav-child {(item.Route.EndsWith("/planning") && (CurrentRoute.EndsWith("/list") || CurrentRoute.EndsWith("/board")) ? "ws-is-active" : "")}")"><MudIcon Icon="@ProjectNavIcon(item.Label)" Size="Size.Small" /><span>@item.Label</span></NavLink>
                                         }
-                                        @if (config.BoardViewEnabled)
-                                        {
-                                            <NavLink href="@($"/projects/{projectId}/board")" class="ws-nav-link ws-nav-child">
-                                                <span>Board view</span>
-                                            </NavLink>
-                                        }
+
                                     }
-                                }
-
-                                <div class="ws-nav-label">Delivery &amp; People</div>
-                                <NavLink href="@($"/projects/{projectId}/team")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Group" Size="Size.Small" />
-                                    <span>Team &amp; Access</span>
-                                </NavLink>
-                                @if (config?.ReportsEnabled == true)
-                                {
-                                    <NavLink href="@($"/projects/{projectId}/reports")" class="ws-nav-link">
-                                        <MudIcon Icon="@Icons.Material.Outlined.BarChart" Size="Size.Small" />
-                                        <span>Reports</span>
-                                    </NavLink>
-                                }
-
-                                <div class="ws-nav-label">Project Management</div>
-                                <NavLink href="@($"/projects/{projectId}/configuration")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Tune" Size="Size.Small" />
-                                    <span>Workflow Configuration</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/settings")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Settings" Size="Size.Small" />
-                                    <span>Project Settings</span>
-                                </NavLink>
-
-                                <div class="ws-nav-label">Advanced Capabilities</div>
-                                <NavLink href="@($"/projects/{projectId}/capabilities/workflow")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Layers" Size="Size.Small" />
-                                    <span>Advanced Workflows · future</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/capabilities/customize")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Tune" Size="Size.Small" />
-                                    <span>Customization · future</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/capabilities/integrations")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Description" Size="Size.Small" />
-                                    <span>Integrations · future</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/capabilities/automation")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Schedule" Size="Size.Small" />
-                                    <span>Automation · future</span>
-                                </NavLink>
-                            }
-                            else if (role == EffectiveWorkspaceRole.TechnicalLead)
-                            {
-                                <div class="ws-nav-label">Technical Lead</div>
-                                <NavLink href="@($"/projects/{projectId}/overview")" Match="NavLinkMatch.All" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Dashboard" Size="Size.Small" />
-                                    <span>Technical Overview</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/workload")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Group" Size="Size.Small" />
-                                    <span>Team Workload</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/triage")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Flag" Size="Size.Small" />
-                                    <span>Bug Triage</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/bugs")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.BugReport" Size="Size.Small" />
-                                    <span>All Bugs</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/my-work")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Assignment" Size="Size.Small" />
-                                    <span>My Assignments</span>
-                                </NavLink>
-
-                                <div class="ws-nav-label">Project Planning</div>
-                                <NavLink href="@($"/projects/{projectId}/planning")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Layers" Size="Size.Small" />
-                                    <span>Plan &amp; Create Work</span>
-                                </NavLink>
-                            }
-                            else if (role == EffectiveWorkspaceRole.Developer)
-                            {
-                                <div class="ws-nav-label">My Development</div>
-                                <NavLink href="@($"/projects/{projectId}/overview")" Match="NavLinkMatch.All" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Dashboard" Size="Size.Small" />
-                                    <span>Development Overview</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/my-work")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Assignment" Size="Size.Small" />
-                                    <span>My Assigned Work</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/my-bugs")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Flag" Size="Size.Small" />
-                                    <span>Bugs to Fix</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/bugs")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.BugReport" Size="Size.Small" />
-                                    <span>All Bugs</span>
-                                </NavLink>
-
-                                <div class="ws-nav-label">Project Work</div>
-                                <NavLink href="@($"/projects/{projectId}/planning")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Layers" Size="Size.Small" />
-                                    <span>Project Backlog</span>
-                                </NavLink>
-                            }
-                            else if (role == EffectiveWorkspaceRole.QaTester)
-                            {
-                                <div class="ws-nav-label">Quality Assurance</div>
-                                <NavLink href="@($"/projects/{projectId}/overview")" Match="NavLinkMatch.All" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Dashboard" Size="Size.Small" />
-                                    <span>Testing Overview</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/verify")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Flag" Size="Size.Small" />
-                                    <span>Fixes to Verify</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/reported-bugs")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.BugReport" Size="Size.Small" />
-                                    <span>Bugs I Reported</span>
-                                </NavLink>
-                                <NavLink href="@($"/projects/{projectId}/bugs")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.ListAlt" Size="Size.Small" />
-                                    <span>All Bugs</span>
-                                </NavLink>
-
-                                <div class="ws-nav-label">Project Work</div>
-                                <NavLink href="@($"/projects/{projectId}/planning")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Layers" Size="Size.Small" />
-                                    <span>Testing Backlog</span>
-                                </NavLink>
-                            }
-                            else if (role == EffectiveWorkspaceRole.Viewer)
-                            {
-                                <div class="ws-nav-label">Client View</div>
-                                <NavLink href="@($"/projects/{projectId}/overview")" Match="NavLinkMatch.All" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Dashboard" Size="Size.Small" />
-                                    <span>Delivery Summary</span>
-                                </NavLink>
-                                @if (config?.MilestonesEnabled == true)
-                                {
-                                    <NavLink href="@($"/projects/{projectId}/deliverables")" class="ws-nav-link">
-                                        <MudIcon Icon="@Icons.Material.Outlined.Assignment" Size="Size.Small" />
-                                        <span>Milestones &amp; Delivery</span>
-                                    </NavLink>
-                                }
-                                @if (config?.ReportsEnabled == true)
-                                {
-                                    <NavLink href="@($"/projects/{projectId}/progress")" class="ws-nav-link">
-                                        <MudIcon Icon="@Icons.Material.Outlined.BarChart" Size="Size.Small" />
-                                        <span>Progress Report</span>
-                                    </NavLink>
-                                }
+                                </section>
                             }
 
-                            @if (role is EffectiveWorkspaceRole.TechnicalLead or EffectiveWorkspaceRole.Developer or EffectiveWorkspaceRole.QaTester)
-                            {
-                                @if (hasViews)
-                                {
-                                    <div class="ws-nav-label">Work Views</div>
-                                    <button type="button" class="ws-nav-link" @onclick="() => _viewsExpanded = !_viewsExpanded">
-                                        <MudIcon Icon="@Icons.Material.Outlined.ViewColumn" Size="Size.Small" />
-                                        <span>Views</span>
-                                        <MudIcon Icon="@(_viewsExpanded ? Icons.Material.Rounded.ExpandMore : Icons.Material.Rounded.ChevronRight)"
-                                                 Size="Size.Small"
-                                                 Class="ws-nav-toggle-chevron" />
-                                    </button>
-                                    @if (_viewsExpanded)
-                                    {
-                                        @if (config!.ListViewEnabled)
-                                        {
-                                            <NavLink href="@($"/projects/{projectId}/list")" class="ws-nav-link ws-nav-child">
-                                                <span>List view</span>
-                                            </NavLink>
-                                        }
-                                        @if (config.BoardViewEnabled)
-                                        {
-                                            <NavLink href="@($"/projects/{projectId}/board")" class="ws-nav-link ws-nav-child">
-                                                <span>Board view</span>
-                                            </NavLink>
-                                        }
-                                    }
-                                }
-
-                                <div class="ws-nav-label">My Display</div>
-                                <NavLink href="@($"/projects/{projectId}/preferences")" class="ws-nav-link">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Tune" Size="Size.Small" />
-                                    <span>My Preferences</span>
-                                </NavLink>
-                            }
                         }
                     </div>
 
@@ -362,16 +126,21 @@
                                    OnClick="ToggleDrawer"
                                    Class="d-md-none mr-2" />
 
-                    <MudText Typo="Typo.h6" Class="ws-greeting">
-                        Jambo 👋 @GreetingName
+                    <MudText Typo="Typo.body2" Class="ws-greeting">
+                        @SectionName
                     </MudText>
+                    <span class="ws-topbar-account">@GreetingName</span>
                 </div>
             </Authorized>
         </AuthorizeView>
     </MudAppBar>
 
     <MudMainContent Style="background-color: #F6F8FC; min-height: 100vh; padding-top: 72px;">
-        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-7 px-4 px-sm-8">
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="ws-content py-7 px-4 px-sm-8">
+            @if (!string.IsNullOrWhiteSpace(_workspaceError))
+            {
+                <MudAlert Severity="Severity.Error">@_workspaceError</MudAlert>
+            }
             @Body
         </MudContainer>
     </MudMainContent>

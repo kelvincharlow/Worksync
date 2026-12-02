@@ -62,7 +62,8 @@ public class WorkItemSummaryServiceImpl implements WorkItemSummaryService {
     public ClientWorkProgressSummary getClientSafeSummary(UUID projectId, UUID actorId) {
         projectAccessService.requireAction(
                 projectId, actorId, ProjectAction.VIEW_DELIVERY);
-        return getClientSafeSummary(projectId);
+        // No publication mechanism exists. Do not disclose internal aggregates to clients.
+        return new ClientWorkProgressSummary(projectId,null,null,null,null,"UNPUBLISHED");
     }
 
     @Override

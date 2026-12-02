@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 @Service
-@Transactional
+@Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
 public class WorkItemServiceImpl implements WorkItemService {
 
     private final WorkItemRepository workItemRepository;
@@ -47,8 +47,11 @@ public class WorkItemServiceImpl implements WorkItemService {
             UUID actorId, 
             CreateWorkItemRequest request) {
 
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK, null);
         projectAccessService.requireWritable(projectId);
+        if(request.type()==WorkItemType.BUG)throw new IllegalArgumentException("Use the specialized Bugs API");
         authorizeCreationAction(projectId, actorId, request.type());
+        projectAccessService.lockForMutation(projectId,actorId,creationAction(request.type()),request.type().name());
 
         UUID effectiveAssigneeId = resolveAndValidateAssignee(
                 projectId, actorId, request.type(), request.assigneeId());
@@ -81,10 +84,12 @@ public class WorkItemServiceImpl implements WorkItemService {
             UUID parentId, 
             CreateSubtaskRequest request) {
 
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK, null);
         projectAccessService.requireWritable(projectId);
         projectAccessService.requireAction(
                 projectId, actorId, ProjectAction.CREATE_TASK);
 
+        projectAccessService.lockForMutation(projectId,actorId,ProjectAction.CREATE_TASK,"TASK");
         UUID effectiveAssigneeId = resolveAndValidateAssignee(
                 projectId, actorId, WorkItemType.TASK, request.assigneeId());
 
@@ -157,6 +162,7 @@ public class WorkItemServiceImpl implements WorkItemService {
             UUID actorId, 
             UpdateWorkItemRequest request) {
 
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK, null);
         projectAccessService.requireWritable(projectId);
         projectAccessService.requireAction(
                 projectId, actorId, ProjectAction.UPDATE_ASSIGNED_WORK);
@@ -164,6 +170,7 @@ public class WorkItemServiceImpl implements WorkItemService {
         WorkItem item = workItemRepository.findByIdAndProjectId(workItemId, projectId)
                 .orElseThrow(() -> new WorkItemNotFoundException(workItemId));
 
+        if(item.getType()==WorkItemType.BUG)throw new IllegalArgumentException("Use specialized Bug lifecycle operations");
         validateDeveloperUpdateOwnership(projectId, actorId, item);
 
         if (request.title() != null || request.description() != null 
@@ -191,6 +198,10 @@ public class WorkItemServiceImpl implements WorkItemService {
         }
     }
 
+    private ProjectAction creationAction(WorkItemType type) {
+        return switch(type){case EPIC->ProjectAction.CREATE_EPIC;case STORY->ProjectAction.CREATE_STORY;
+            case TASK->ProjectAction.CREATE_TASK;case BUG->ProjectAction.REPORT_BUG;};
+    }
     private void authorizeCreationAction(UUID projectId, UUID actorId, WorkItemType type) {
         switch (type) {
             case EPIC -> projectAccessService.requireAction(

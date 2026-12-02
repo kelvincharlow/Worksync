@@ -53,22 +53,14 @@ builder.Services.AddAuthorizationCore(options =>
     options.AddPolicy("CanCreateProject", policy =>
     policy.RequireAuthenticatedUser()
           .RequireClaim("status", "ACTIVE")
-          .RequireClaim("permission", "PROJECT_CREATE")
-          .RequireAssertion(context =>
-              !context.User.IsInRole("ADMIN")));
+          .RequireClaim("permission", "PROJECT_CREATE"));
               });
 
 builder.Services.AddSingleton<AuthState>();
 // Project management services
 builder.Services.AddScoped<ProjectContextState>();
+builder.Services.AddScoped<ProjectSetupState>();
 
-builder.Services.AddScoped<InMemoryProjectWorkspaceService>();
-
-builder.Services.AddScoped<IProjectService>(sp =>
-    sp.GetRequiredService<InMemoryProjectWorkspaceService>());
-
-builder.Services.AddScoped<IWorkItemService>(sp =>
-    sp.GetRequiredService<InMemoryProjectWorkspaceService>());
 builder.Services.AddScoped<AuthenticationStateProvider, WorksyncAuthenticationStateProvider>();
 builder.Services.AddSingleton<AuthSessionService>();
 builder.Services.AddTransient<AuthMessageHandler>();

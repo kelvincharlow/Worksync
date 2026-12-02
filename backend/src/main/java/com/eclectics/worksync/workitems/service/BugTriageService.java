@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 @Service
-@Transactional
+@Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
 public class BugTriageService {
 
     private final WorkItemRepository workItemRepository;
@@ -51,6 +51,7 @@ public class BugTriageService {
             UUID actorId,
             TriageBugRequest request) {
 
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK, null);
         projectAccessService.requireWritable(projectId);
         projectAccessService.requireAction(projectId, actorId, ProjectAction.TRIAGE_BUG);
 
@@ -120,6 +121,7 @@ public class BugTriageService {
             UUID actorId,
             AssignWorkItemRequest request) {
 
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK, null);
         projectAccessService.requireWritable(projectId);
         projectAccessService.requireAction(projectId, actorId, ProjectAction.ASSIGN_WORK);
         projectAccessService.requireAssignableMember(projectId, request.assigneeId());

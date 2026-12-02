@@ -15,41 +15,16 @@ public partial class ProjectWizardStep3 : ComponentBase
     [Parameter]
     public List<string> SelectedPlanningToolIds { get; set; } = new()
     {
-        "tasks-bugs"
+        "TASK", "BUG"
     };
 
     // Tasks and bugs are always included.
     // The other planning tools are optional.
-    protected List<PlanningToolOption> PlanningTools { get; set; } = new()
-    {
-        new PlanningToolOption(
-            "tasks-bugs",
-            "Tasks and bugs",
-            "Track actionable work independently.",
-            locked: true,
-            enabled: true),
-
-        new PlanningToolOption(
-            "epics",
-            "Epics",
-            "Group larger deliverables and themes.",
-            locked: false,
-            enabled: false),
-
-        new PlanningToolOption(
-            "user-stories",
-            "User stories",
-            "Capture a user need; epic links are optional.",
-            locked: false,
-            enabled: false),
-
-        new PlanningToolOption(
-            "milestones",
-            "Milestones",
-            "Mark important outcomes and dates.",
-            locked: false,
-            enabled: false)
-    };
+    protected List<PlanningToolOption> PlanningTools {get;set;}=new(){
+        new("TASK","Tasks","Standalone tasks and one subtask level.",false,true),
+        new("BUG","Bugs","Specialized reporting, fixing and independent verification.",false,true),
+        new("EPIC","Epics","Optional high-level work grouping.",false,false),
+        new("STORY","Stories","Optional user stories; an Epic is not required.",false,false)};
 
     // Synchronise the tools whenever the parent supplies updated selections.
     protected override void OnParametersSet()

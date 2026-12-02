@@ -51,9 +51,7 @@ public enum BugSeverity
 public enum WorkItemLinkType
 {
     BLOCKS,
-    BLOCKED_BY,
-    RELATES_TO,
-    DUPLICATE_OF
+    RELATES_TO
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]

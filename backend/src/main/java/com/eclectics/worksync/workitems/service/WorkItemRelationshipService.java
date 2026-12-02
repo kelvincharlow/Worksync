@@ -23,7 +23,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
-@Transactional
+@Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
 public class WorkItemRelationshipService {
 
     private final WorkItemRepository workItemRepository;
@@ -48,6 +48,7 @@ public class WorkItemRelationshipService {
             UUID sourceId, 
             CreateWorkItemLinkRequest request) {
 
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK, null);
         projectAccessService.requireWritable(projectId);
         projectAccessService.requireAction(
                 projectId, actorId, ProjectAction.UPDATE_ASSIGNED_WORK);
@@ -113,6 +114,7 @@ public class WorkItemRelationshipService {
      * Deletes a specific relationship link within project boundaries.
      */
     public void deleteLink(UUID projectId, UUID actorId, UUID linkId) {
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK, null);
         projectAccessService.requireWritable(projectId);
         projectAccessService.requireAction(
                 projectId, actorId, ProjectAction.UPDATE_ASSIGNED_WORK);

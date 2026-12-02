@@ -138,7 +138,7 @@ not instructions to implement modules or release them in this change.
 OpenAPI version **0.3.0**, specification **3.0.3**, adds Projects (M2, Kelvin) and
 Work Items/Bugs (M3, Phoebe). Project creation, eligible-user lookup and membership GET/POST
 are merged into main. Project GET list/details and PATCH details are merged through PR #19. Effective permissions
-is merged through PR #20; ownership transfer is merged through PR #21. Configuration GET/PATCH is merged through PR #22; milestones are merged through PR #23; archive PATCH is merged through PR #25; preference GET/PATCH is implemented on `feature/projects-workspace-preferences`, not yet main; other Projects operations remain planned. Work Items core mutations, assignments, subtasks and relationship operations are merged through PR #13 and PR #24; their archive/write locking integration remains deferred. Bugs lifecycle and work summaries are merged through PR #26. Existing Module 1 paths, operations, schemas,
+is merged through PR #20; ownership transfer is merged through PR #21. Configuration GET/PATCH is merged through PR #22; milestones are merged through PR #23; archive PATCH is merged through PR #25; preference GET/PATCH and V11 persistence are merged into main; other Projects operations remain planned. Work Items core mutations, assignments, subtasks and relationship operations are merged through PR #13 and PR #24; this integration adds their shared archive/configuration write-lock boundary. Bugs lifecycle and work summaries are merged through PR #26. Existing Module 1 paths, operations, schemas,
 error definitions and public Auth security overrides are preserved. The earlier
 Module 1 sections above describe that baseline. This creation slice does not implement
 other M2/M3 endpoints, feature activation, frontend screens or deployment changes.
@@ -459,12 +459,9 @@ Safe responses use 400 for invalid bodies, 401 for unauthenticated callers, 403 
 missing effective permission (pending accounts receive 403; Auth rejects blocked/rejected tokens with 401), and 409 for persistence conflicts after rollback.
 
 Project creation returns `permissions.role=MANAGER`, `responsibility=null`,
-`isOwner=true` and the thirteen currently implemented Owner capabilities.
-V8 persists project configuration. Existing and newly created projects default to
-`configuration.enabledViews=[]` and `configuration.enabledWorkTypes=[]`.
-GET/PATCH configuration is merged through PR #22. Overview and Planning remain mandatory. Optional feature
-activation remains unavailable pending frontend readiness and Work Items enforcement
-agreement. Only implemented backend capabilities are advertised. Creation-only Owner
+`isOwner=true` and current implemented Owner capabilities.
+V8 persists project configuration. V12 enables all four work types for existing projects; new projects default to TASK/BUG. Optional views start empty.
+GET/PATCH configuration is merged through PR #22. Overview and Planning remain mandatory. Supported feature activation is enforced by the coordinated Work Items boundary. Only implemented backend capabilities are advertised. Creation-only Owner
 metadata is not reused for other actors; internal responses derive their role,
 Owner designation and actions from current membership.
 
@@ -555,7 +552,7 @@ empty content; hidden/missing project IDs return safe 404. Viewers never receive
 creator/Owner identifiers, briefs, team data, internal configuration or permissions.
 The summary contains only id/name/status plus the actor's role/responsibility/isOwner.
 Internal responses compute those permissions from the actor's actual membership;
-optional-feature configuration is now persisted by V8, with empty defaults and activation disabled; actions reflect current implemented capabilities.
+optional-feature configuration is persisted by V8, with V12 compatibility backfill and new-project TASK/BUG defaults; actions reflect implemented capabilities.
 
 PATCH tracks field presence: omitted values retain their current stored values;
 explicit null clears startDate/dueDate only. All six text fields require JSON strings;
@@ -595,10 +592,7 @@ Archived projects retain only viewing actions: VIEW_PROJECT for everyone and
 VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION and VIEW_PROJECT_MILESTONES for Owner/MANAGER/MEMBER, plus VIEW_PROJECT_PREFERENCES for MEMBER only. ADD_PROJECT_MEMBER means adding MEMBER
 or VIEWER, with existing responsibility rules; only Owner may ADD_PROJECT_MANAGER.
 Ownership transfer is now advertised only to the ACTIVE Owner of a non-archived project.
-Demotion and member removal remain unadvertised; ARCHIVE_PROJECT is advertised only to the current Owner on ACTIVE projects. Configuration read/update actions are merged through PR #22; milestone actions are merged through PR #23. Work Items and delivery enum
-values remain in the draft/shared authorization vocabulary, but are excluded from
-these UI hints until backend functionality and enabled-feature policy support them.
-Existing Work Items authorization behavior is not changed by this endpoint.
+Demotion and member removal remain unadvertised; ARCHIVE_PROJECT is advertised only to the current Owner on ACTIVE projects. Configuration read/update actions are merged through PR #22; milestone actions are merged through PR #23. Implemented Work Items actions are included with role/responsibility and enabled-type checks; delivery publication remains unadvertised. Record-specific authorization remains mandatory.
 
 Internal ProjectPermissionsResponse includes role, primary responsibility,
 isOwner, current actions and the persisted enabledViews/enabledWorkTypes. Existing creation
@@ -664,21 +658,18 @@ before the Project row lock, refreshes current state and rechecks membership.
 Concurrent patches serialize; omitted collections are preserved, supplied arrays
 replace only that collection and empty arrays clear it atomically.
 
-All optional features remain unavailable: LIST, BOARD, EPIC, STORY, TASK and BUG.
-Every nonempty selection, including recognized values, returns sanitized 400.
+Supported configuration now includes LIST, BOARD, EPIC, STORY, TASK and BUG on the local integration branches. Empty types means no new creation; settings can be re-enabled.
 Unknown fields/values, duplicates, null collections/elements, scalar coercion and
-empty PATCH objects are also rejected. No API can activate an unavailable feature.
-Feature activation requires later agreement on frontend readiness and Work Items
-configuration enforcement, including existing-item access, hierarchy dependencies
-and writer locking/rechecks. Disabling settings never deletes or changes Work
-Items, assignments, relationships or history. No Work Items code is changed.
+empty PATCH objects are also rejected.
+Feature activation is enforced on creation under the shared lifecycle/Project transaction boundary. Optional hierarchy remains optional. Disabling settings never deletes or changes Work
+Items, assignments, relationships or history. Work Items integration changes are isolated on its module branch.
 
 Internal ProjectResponse and permissions/me return actual persisted settings;
 Viewer projections never contain configuration. VIEW_PROJECT_CONFIGURATION is
 advertised to internal participants, including on archived projects.
 UPDATE_PROJECT_CONFIGURATION is advertised to Owner/MANAGER only on ACTIVE
-projects. Existing Work Items/delivery actions remain unadvertised. These hints
-never replace endpoint authorization. Personal preferences are implemented on feature/projects-workspace-preferences, not yet main.
+projects. Implemented Work Items actions are advertised; delivery publication remains unadvertised. These hints
+never replace endpoint authorization. Personal preferences and V11 persistence are merged into main.
 
 Configuration authorization refreshes the actor's managed membership before checking
 its role/responsibility, including when called from a writable outer transaction.
@@ -729,13 +720,12 @@ VIEW_PROJECT_MILESTONES is advertised to internal participants, including archiv
 projects. CREATE_PROJECT_MILESTONE/UPDATE_PROJECT_MILESTONE are advertised only to
 Owner/MANAGER on ACTIVE projects. VIEWER gets no publication/milestone action;
 its listing endpoint remains an empty privacy-preserving response. Other Work
-Items/delivery capabilities and optional feature activation remain unavailable.
+Items capabilities and supported feature activation are included in the coordinated local integration; delivery publication remains unavailable.
 
 
-## Project archiving — feature/projects-archiving
+## Project archiving
 
-PATCH `/api/v1/projects/{projectId}/archive` is implemented on this feature branch,
-not yet main. Only the current ACTIVE designated Owner may archive. Additional
+PATCH `/api/v1/projects/{projectId}/archive` is merged into main through PR #25. Only the current ACTIVE designated Owner may archive. Additional
 Managers, Members, Viewers, ADMIN and PROJECT_CREATE alone cannot bypass ownership.
 Known non-Owner participants receive safe 403; unknown/nondisclosable projects 404.
 Project ID requires canonical 8-4-4-4-12 hexadecimal UUID text (either case). The
@@ -766,24 +756,20 @@ Viewer-inaccessible. Eligible-user lookup deliberately retains its existing 409
 restriction. Global Users/account operations and creation of unrelated new projects
 remain independent of this Project's archive status.
 
-Work Items enforcement dependency: PR #13 and PR #24 introduced mutation controllers
-and services. These services check archived status but do not yet hold a Project
-write lock through transaction completion. Direct repository writes/dirty checking can
-still persist after archive; Project foreign keys check existence, not ACTIVE state.
-Phoebe's mutation services need a separately agreed Projects-owned lock-aware
-write-access boundary in their outer writable transaction, retaining the Project
-lock until commit and checking archived state after lock acquisition. A standalone
-requireWritable check before an unlocked write cannot prevent races. No Work Items
-locking integration or concurrency guarantee is provided by this slice. That work
-requires a separate PR coordinated with Module 3. This slice
-adds no such shared interface or Work Items changes and makes no broader write-safety
-claim. Viewer publication and delivery capabilities remain deferred.
+Work Items integration in this review adds the Projects-owned `lockForMutation`
+boundary to the mutation services introduced by PR #13, PR #24 and the Bugs module.
+Their existing writable READ_COMMITTED transaction acquires Users lifecycle protection,
+then the Project write lock and refreshed authorization before Work Items reads/locks.
+Archived state is checked under that lock, which is retained until transaction completion.
+The previously documented unlocked-write race is addressed by this coordinated change;
+a standalone `requireWritable` check remains insufficient for new mutation paths.
+Record-specific role, fixer/verifier and transition checks still apply. Viewer publication
+and ownership-impact checks for membership removal remain deferred.
 
 
-## Personal workspace preferences — feature/projects-workspace-preferences
+## Personal workspace preferences — V11
 
-GET/PATCH `/api/v1/projects/{projectId}/preferences/me` are implemented on this
-branch, not yet main. V11 adds normalized project_workspace_preferences, keyed by
+GET/PATCH `/api/v1/projects/{projectId}/preferences/me` and V11 are merged into main. V11 adds normalized project_workspace_preferences, keyed by
 (project_id,user_id) with a composite membership FK and ON DELETE CASCADE. Existing
 migrations and rows are unchanged. Removing membership deletes settings; role or
 responsibility changes retain settings but never retain unauthorized access.
@@ -804,14 +790,46 @@ exclusive and must match supplied type; absent type is allowed. Priorities remai
 LOW/MEDIUM/HIGH; Work Items URGENT is deliberately not exposed by this contract.
 
 Recognized unavailable selections remain saved. Effective values are recalculated
-on each authorized response: PLANNING is the current fallback for LIST/BOARD and all
-responsibility overview pages until frontend usability and configuration policy are
-approved. Configuration rows alone never enable capabilities. Preferences do not
-execute work queries or grant record access. Sort semantics remain id DESC tie-breaker
-and null due dates last when a future workspace consumes these settings.
+on each authorized response: enabled LIST/BOARD resolve to their supported views. Matching responsibility overviews resolve when saved; absent preference rows use the responsibility overview. Disabled views and mismatched overview choices fall back to PLANNING. Configuration rows alone never enable capabilities. Preferences do not
+execute work queries or grant record access. Supported work-list queries use a stable id ASC tie-breaker. Non-default preference sorting, priority filtering and grouping remain stored but unavailable in the current frontend list; no due-date column is invented.
 
 VIEW_PROJECT_PREFERENCES and UPDATE_PROJECT_PREFERENCES are MEMBER-only hints;
 archived projects retain only VIEW_PROJECT_PREFERENCES. Other roles receive neither.
 Concurrent PATCH calls serialize on the Project lock, preserving omitted fields;
 same-field updates follow transaction order and filters remain whole-object replacements.
 Future membership writers must preserve lifecycle -> Project lock ordering.
+
+
+## Cross-module activation and workspaces — integration review
+
+These changes are proposed by `integration/projects-workspaces-stage1` for module-owner review. They do not authorize deployment. See [the integration guide](workspace-integration.md).
+This section supersedes historical empty-default/unavailable-feature statements above.
+
+- Additive V12 backfills all four work types for existing projects, including archived
+  projects; V1–V11 are unchanged. New project transactions initialize TASK and BUG.
+- Owner/Manager can change supported work types and LIST/BOARD. Overview and Planning
+  are mandatory. Empty selections are valid and reversible. No implicit hierarchy.
+- New work checks enabled type; disabled creation returns 409 PROJECT_WORK_TYPE_DISABLED.
+  Generic BUG creation/update is rejected; specialized Bugs evidence/lifecycle is required.
+  Existing authorized work may be read and completed after disabling its type.
+- M3 mutations acquire V7 lifecycle protection then a fresh Project write lock inside
+  their writable READ_COMMITTED transaction, before Work Item reads. The global
+  lifecycle advisory lock also protects assignment-target account status. Existing
+  role, membership, fixer, independent verifier and state checks remain authoritative.
+- Work lists support assignedToMe/unassigned; Bug lists support assignedToMe,
+  reportedByMe, verificationAssignedToMe and triageQueue. Personal selectors derive
+  the user from the principal. PostgreSQL filters and counts before pagination.
+- GET /projects/{projectId}/work-summary/me returns personal counts plus explicitly
+  project-wide triage/unassigned coordination counts. Never label project totals as personal.
+- permissions/me includes implemented M3 capabilities, respecting current responsibility,
+  enabled creation types and archive state. Verification capability is only a hint;
+  designated independent verifier checks still apply to every Bug.
+- MEMBER-only saved preferences retain unavailable choices. No-row GET does not insert;
+  its effective landing is the current responsibility overview. Explicit PLANNING is
+  honored. Enabled LIST/BOARD can resolve; mismatched overviews and disabled views
+  fall back to PLANNING. Owner/Manager have no persisted personal preference contract.
+- Viewer delivery is UNPUBLISHED with null metrics until publication approval exists.
+  Internal records/counts are never used as an unpublished client snapshot.
+- Work Item/Bug query parameters listed in OpenAPI now match actual implemented
+  controller parameters. Unsupported arbitrary assignee/priority/parent/milestone/view
+  filters are not silently presented as implemented.
