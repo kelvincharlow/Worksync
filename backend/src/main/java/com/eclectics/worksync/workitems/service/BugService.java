@@ -29,7 +29,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
-@Transactional
+@Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
 public class BugService {
 
     private final WorkItemRepository workItemRepository;
@@ -52,8 +52,10 @@ public class BugService {
      * Reports a new BUG with initial REPORTED status and required reproduction evidence.
      */
     public BugResponse reportBug(UUID projectId, UUID actorId, ReportBugRequest request) {
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK, null);
         projectAccessService.requireWritable(projectId);
         projectAccessService.requireAction(projectId, actorId, ProjectAction.REPORT_BUG);
+        projectAccessService.lockForMutation(projectId,actorId,ProjectAction.REPORT_BUG,"BUG");
 
         if (request.relatedWorkItemId() != null
                 && !workItemRepository.existsByIdAndProjectId(request.relatedWorkItemId(), projectId)) {
@@ -147,6 +149,7 @@ public class BugService {
      * Transitions an ASSIGNED bug to IN_PROGRESS when the assigned fixer starts work.
      */
     public BugResponse startBugWork(UUID projectId, UUID bugId, UUID actorId) {
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK, null);
         projectAccessService.requireWritable(projectId);
         projectAccessService.requireAction(projectId, actorId, ProjectAction.UPDATE_ASSIGNED_WORK);
 
@@ -185,6 +188,7 @@ public class BugService {
             UUID actorId,
             SubmitBugFixRequest request) {
 
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK, null);
         projectAccessService.requireWritable(projectId);
         projectAccessService.requireAction(projectId, actorId, ProjectAction.UPDATE_ASSIGNED_WORK);
 

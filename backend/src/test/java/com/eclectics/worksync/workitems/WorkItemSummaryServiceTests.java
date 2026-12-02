@@ -164,12 +164,16 @@ class WorkItemSummaryServiceTests {
     void getClientSafeSummary_withActor_checksDeliveryAccess() {
         UUID projectId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
-        when(workItemRepository.findAllByProjectId(projectId)).thenReturn(List.of());
+
 
         ClientWorkProgressSummary summary = summaryService.getClientSafeSummary(projectId, actorId);
 
         verify(projectAccessService).requireAction(projectId, actorId, ProjectAction.VIEW_DELIVERY);
         assertThat(summary.projectId()).isEqualTo(projectId);
+        assertThat(summary.publicationStatus()).isEqualTo("UNPUBLISHED");
+        assertThat(summary.totalDeliverables()).isNull();
+        assertThat(summary.completedDeliverables()).isNull();
+        org.mockito.Mockito.verifyNoInteractions(workItemRepository);
     }
 
     @Test

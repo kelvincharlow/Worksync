@@ -54,6 +54,7 @@ class BugControllerTests {
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    @Mock private com.eclectics.worksync.workitems.service.PersonalWorkQueueService queues;
     @Mock private BugService bugService;
     @Mock private BugTriageService bugTriageService;
     @InjectMocks private BugController bugController;
@@ -110,7 +111,7 @@ class BugControllerTests {
 
     @Test
     void getBugs_returns403ForViewer() throws Exception {
-        when(bugService.getBugs(eq(projectId), eq(actorId), any(), any()))
+        when(queues.bugs(eq(projectId), eq(actorId), any(), eq(false), eq(false), eq(false), eq(false), any()))
                 .thenThrow(new ProjectAccessDeniedException());
 
         mockMvc.perform(get("/api/v1/projects/{projectId}/bugs", projectId))
@@ -121,7 +122,7 @@ class BugControllerTests {
     @Test
     void getBugs_returns200Paged() throws Exception {
         UUID bugId = UUID.randomUUID();
-        when(bugService.getBugs(eq(projectId), eq(actorId), any(), any()))
+        when(queues.bugs(eq(projectId), eq(actorId), any(), eq(false), eq(false), eq(false), eq(false), any()))
                 .thenReturn(new PageImpl<>(List.of(sampleBug(bugId, WorkItemStatus.REPORTED)), PageRequest.of(0, 20), 1));
 
         mockMvc.perform(get("/api/v1/projects/{projectId}/bugs", projectId))

@@ -13,7 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface WorkItemRepository extends JpaRepository<WorkItem, UUID> {
+public interface WorkItemRepository extends JpaRepository<WorkItem, UUID>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<WorkItem> {
 
     // Single item project-scoped access
     Optional<WorkItem> findByIdAndProjectId(UUID id, UUID projectId);

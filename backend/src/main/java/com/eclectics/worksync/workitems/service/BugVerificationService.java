@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
-@Transactional
+@Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
 public class BugVerificationService {
 
     private final WorkItemRepository workItemRepository;
@@ -61,6 +61,7 @@ public class BugVerificationService {
             UUID actorId,
             AssignBugVerifierRequest request) {
 
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK, null);
         projectAccessService.requireWritable(projectId);
         projectAccessService.requireAction(projectId, actorId, ProjectAction.DESIGNATE_BUG_VERIFIER);
 
@@ -111,6 +112,7 @@ public class BugVerificationService {
             UUID actorId,
             VerifyBugRequest request) {
 
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.VIEW_INTERNAL_WORK, null);
         projectAccessService.requireWritable(projectId);
 
         ProjectMemberAccess actorAccess = projectAccessService.getMemberAccess(projectId, actorId);

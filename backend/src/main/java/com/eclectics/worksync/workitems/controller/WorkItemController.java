@@ -27,9 +27,11 @@ import java.util.UUID;
 @SecurityRequirement(name = "bearerAuth")
 public class WorkItemController {
 
+    private final com.eclectics.worksync.workitems.service.PersonalWorkQueueService queues;
     private final WorkItemService workItemService;
 
-    public WorkItemController(WorkItemService workItemService) {
+    public WorkItemController(WorkItemService workItemService, com.eclectics.worksync.workitems.service.PersonalWorkQueueService queues) {
+        this.queues=queues;
         this.workItemService = workItemService;
     }
 
@@ -80,12 +82,13 @@ public class WorkItemController {
             @AuthenticationPrincipal WorkSyncPrincipal principal,
             @RequestParam(required = false) WorkItemStatus status,
             @RequestParam(required = false) WorkItemType type,
+            @RequestParam(defaultValue="false") boolean assignedToMe,
+            @RequestParam(defaultValue="false") boolean unassigned,
             @PageableDefault(size = 20, sort = "createdAt", 
                              direction = Sort.Direction.DESC) Pageable pageable) {
 
         UUID actorId = requireAuthenticatedUserId(principal);
-        WorkItemPageResponse response = workItemService.getWorkItems(
-                projectId, actorId, status, type, pageable);
+        WorkItemPageResponse response = queues.work(projectId,actorId,status,type,assignedToMe,unassigned,pageable);
         return ResponseEntity.ok(response);
     }
 

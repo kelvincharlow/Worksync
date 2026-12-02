@@ -20,6 +20,10 @@ import java.util.UUID;
 @RequestMapping("/api/v1/projects/{projectId}")
 @SecurityRequirement(name = "bearerAuth")
 public class WorkItemSummaryController {
+    @org.springframework.beans.factory.annotation.Autowired private com.eclectics.worksync.workitems.service.PersonalWorkQueueService queues;
+    @GetMapping("/work-summary/me")
+    public com.eclectics.worksync.workitems.service.PersonalWorkQueueService.Summary personal(@PathVariable UUID projectId,@AuthenticationPrincipal WorkSyncPrincipal principal){return queues.summary(projectId,requireAuthenticatedUserId(principal));}
+
 
     private final WorkItemSummaryService workItemSummaryService;
 

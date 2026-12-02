@@ -18,6 +18,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice(basePackages = "com.eclectics.worksync.workitems.controller")
 public class WorkItemExceptionHandler {
+    @ExceptionHandler(com.eclectics.worksync.projects.exception.ProjectFeatureDisabledException.class)
+    public ResponseEntity<WorkItemErrorResponse> disabled(){return ResponseEntity.status(HttpStatus.CONFLICT).body(new WorkItemErrorResponse("PROJECT_WORK_TYPE_DISABLED","New work of this type is disabled"));}
+
 
     @ExceptionHandler(WorkItemNotFoundException.class)
     public ResponseEntity<WorkItemErrorResponse> handleNotFound(
