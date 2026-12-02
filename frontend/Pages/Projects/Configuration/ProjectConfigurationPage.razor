@@ -1,0 +1,20 @@
+@page "/projects/{ProjectId}/configuration"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy="ActiveUser")]
+@inherits ProjectPageBase
+@using Worksync.Frontend.Models.Projects
+<PageTitle>Workflow Configuration · WorkSync</PageTitle>
+<h1>Workflow Configuration</h1>
+@if(Loading){<p role="status">Loading persisted configuration…</p>}
+else if(Error is not null){<MudAlert Severity="Severity.Error">@Error</MudAlert><MudButton OnClick="ReloadAsync">Retry</MudButton>}
+else if(Configuration is not null)
+{
+    <section class="ws-panel pa-5">
+        <h2>@Context.ActiveProject?.Name</h2>
+        @if(Notice is not null){<MudAlert Severity="Severity.Success">@Notice</MudAlert>}
+        <p class="ws-section-intro">Choose the work types and views available to this project. Overview and Planning are always available. Your choices do not change team permissions.</p>
+        <Worksync.Frontend.Components.Projects.ProjectFeatureSelection Types="Types" Views="Views" Disabled="@(!CanWrite(ProjectAction.UPDATE_PROJECT_CONFIGURATION)||Saving)" />
+        @if(Loader.IsArchived){<p>Archived project: configuration is read-only.</p>}
+        @if(CanWrite(ProjectAction.UPDATE_PROJECT_CONFIGURATION)){<MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@Saving" OnClick="ClearAsync">Save configuration</MudButton>}
+
+    </section>
+}

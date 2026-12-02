@@ -1,5 +1,7 @@
 
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using Worksync.Frontend.Models.Projects.Api;
 using Worksync.Frontend.Services;
@@ -31,10 +33,7 @@ public async Task<ApiResult<ProjectResponse>> CreateProjectAsync(
             HttpMethod.Post,
             path)
         {
-            Content = JsonContent.Create(new
-            {
-                name = request.Name
-            })
+            Content = JsonContent.Create(request, options: new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull })
         };
 
         using var response = await _http.SendAsync(httpRequest);
@@ -223,20 +222,86 @@ public async Task<ApiResult<ProjectResponse>> CreateProjectAsync(
         }
     }
 
-    // GET /api/v1/projects/{projectId}/members
+    // Spring returns a page, not a bare array. Read all pages for selectors.
     public async Task<ApiResult<List<ProjectMemberApiResponse>>> GetProjectMembersAsync(string projectId)
     {
-        var path = $"projects/{Uri.EscapeDataString(projectId)}/members";
+        var members = new List<ProjectMemberApiResponse>();
+        for (var page = 0; ; page++)
+        {
+            var result = await GetAsync<ProjectMemberPageApiResponse>(
+                $"projects/{Uri.EscapeDataString(projectId)}/members?page={page}&size=100");
+            if (!result.IsSuccess || result.Data is null)
+                return ApiResult<List<ProjectMemberApiResponse>>.Fail(result.ErrorMessage ?? "Unable to load project members.", result.StatusCode);
+            members.AddRange(result.Data.Content);
+            if (members.Count >= result.Data.TotalElements || result.Data.Content.Count == 0) break;
+        }
+        return ApiResult<List<ProjectMemberApiResponse>>.Ok(members);
+    }
+
+    public async Task<ApiResult<List<ProjectSummaryResponse>>> GetMyProjectsAsync()
+    {
+        var projects = new List<ProjectSummaryResponse>();
+        for (var page = 0; ; page++)
+        {
+            var result = await GetAsync<ProjectPageResponse>($"projects?page={page}&size=100");
+            if (!result.IsSuccess || result.Data is null)
+                return ApiResult<List<ProjectSummaryResponse>>.Fail(result.ErrorMessage ?? "Unable to load projects.", result.StatusCode);
+            projects.AddRange(result.Data.Content);
+            if (projects.Count >= result.Data.TotalElements || result.Data.Content.Count == 0) break;
+        }
+        return ApiResult<List<ProjectSummaryResponse>>.Ok(projects);
+    }
+
+    public Task<ApiResult<ProjectMemberPageApiResponse>> GetMembersPageAsync(string projectId,int page=0,int size=20)
+        => GetAsync<ProjectMemberPageApiResponse>($"projects/{Uri.EscapeDataString(projectId)}/members?page={page}&size={size}");
+    public Task<ApiResult<ProjectConfigurationApiResponse>> GetConfigurationAsync(string projectId)
+        => GetAsync<ProjectConfigurationApiResponse>($"projects/{Uri.EscapeDataString(projectId)}/configuration");
+    public Task<ApiResult<ProjectConfigurationApiResponse>> UpdateConfigurationAsync(string projectId,IEnumerable<string> views,IEnumerable<string> types)
+        => SendAsync<ProjectConfigurationApiResponse>(HttpMethod.Patch,$"projects/{Uri.EscapeDataString(projectId)}/configuration",new {enabledViews=views,enabledWorkTypes=types});
+    public Task<ApiResult<ProjectPreferenceApiResponse>> GetPreferencesAsync(string projectId)
+        => SendAsync<ProjectPreferenceApiResponse>(HttpMethod.Get,$"projects/{Uri.EscapeDataString(projectId)}/preferences/me");
+    public Task<ApiResult<ProjectPreferenceApiResponse>> UpdatePreferencesAsync(string projectId,object patch)
+        => SendAsync<ProjectPreferenceApiResponse>(HttpMethod.Patch,$"projects/{Uri.EscapeDataString(projectId)}/preferences/me",patch);
+    public Task<ApiResult<ProjectConfigurationApiResponse>> ClearConfigurationAsync(string projectId)
+        => SendAsync<ProjectConfigurationApiResponse>(HttpMethod.Patch,$"projects/{Uri.EscapeDataString(projectId)}/configuration",
+            new {enabledViews=Array.Empty<string>(),enabledWorkTypes=Array.Empty<string>()});
+    public Task<ApiResult<ProjectResponse>> UpdateProjectAsync(string projectId,Dictionary<string,object?> changes)
+        => SendAsync<ProjectResponse>(HttpMethod.Patch,$"projects/{Uri.EscapeDataString(projectId)}",changes);
+    public Task<ApiResult<ProjectResponse>> TransferOwnershipAsync(string projectId,Guid targetId)
+        => SendAsync<ProjectResponse>(HttpMethod.Post,$"projects/{Uri.EscapeDataString(projectId)}/ownership-transfer",new{newOwnerUserId=targetId});
+    public Task<ApiResult<ProjectResponse>> ArchiveProjectAsync(string projectId)
+        => SendAsync<ProjectResponse>(HttpMethod.Patch,$"projects/{Uri.EscapeDataString(projectId)}/archive");
+    public Task<ApiResult<MilestonePageApiResponse>> GetMilestonesAsync(string projectId,int page=0,int size=20)
+        => GetAsync<MilestonePageApiResponse>($"projects/{Uri.EscapeDataString(projectId)}/milestones?page={page}&size={size}");
+    public Task<ApiResult<MilestoneApiResponse>> CreateMilestoneAsync(string projectId,MilestoneInput input)
+        => SendAsync<MilestoneApiResponse>(HttpMethod.Post,$"projects/{Uri.EscapeDataString(projectId)}/milestones",new{title=input.Title.Trim(),dueDate=input.DueDate});
+    public Task<ApiResult<MilestoneApiResponse>> UpdateMilestoneAsync(string projectId,string milestoneId,Dictionary<string,object?> changes)
+        => SendAsync<MilestoneApiResponse>(HttpMethod.Patch,$"projects/{Uri.EscapeDataString(projectId)}/milestones/{Uri.EscapeDataString(milestoneId)}",changes);
+
+    private async Task<ApiResult<T>> SendAsync<T>(HttpMethod method,string path,object? payload=null)
+    {
+        try
+        {
+            using var request=new HttpRequestMessage(method,path);
+            // Archive is strictly bodyless. Preserve explicit null dates in PATCH dictionaries.
+            if(payload is not null)request.Content=JsonContent.Create(payload);
+            using var response=await _http.SendAsync(request);
+            return await ApiResponseHelper.ReadResultAsync<T>(response,path,_logger,ApiErrorContext.ProtectedResource);
+        }
+        catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException)
+        {return ApiResult<T>.Fail("Cannot reach the server. Please retry.");}
+    }
+
+    private async Task<ApiResult<T>> GetAsync<T>(string path)
+    {
         try
         {
             using var response = await _http.GetAsync(path);
-            return await ApiResponseHelper.ReadResultAsync<List<ProjectMemberApiResponse>>(
-                response, path, _logger, ApiErrorContext.ProtectedResource);
+            return await ApiResponseHelper.ReadResultAsync<T>(response, path, _logger, ApiErrorContext.ProtectedResource);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            _logger.LogError(ex, "Error loading members for project {ProjectId}", projectId);
-            return ApiResult<List<ProjectMemberApiResponse>>.Fail("Unable to load project members.");
+            return ApiResult<T>.Fail("Cannot reach the server. Please retry.");
         }
     }
 }

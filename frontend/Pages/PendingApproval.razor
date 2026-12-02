@@ -18,7 +18,7 @@
         <MudStack Spacing="4">
             <div>
                 <h1 class="mud-typography mud-typography-h4 font-weight-bold mb-1">
-                    Account status
+                    @(CurrentStatus == "PENDING_APPROVAL" ? "Awaiting approval" : CurrentStatus == "ACTIVE" ? "Account ready" : "Account status")
                 </h1>
 
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
@@ -88,8 +88,10 @@
                 </MudAlert>
             }
 
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@(CurrentStatus == "PENDING_APPROVAL" ? "An administrator needs to approve your account first. Project access is assigned separately after approval." : "Project membership and project creation access are managed separately from your account status.")</MudText>
             <MudStack Row="true" Spacing="2" Class="flex-wrap pt-2">
-                <MudButton Variant="Variant.Filled"
+                @if(CurrentStatus == "ACTIVE"){<MudButton Variant="Variant.Filled" Color="Color.Primary" Href="@(Auth.IsActiveAdmin?"/dashboard":"/projects")">Continue to workspace</MudButton>}
+                <MudButton Variant="Variant.Outlined"
                            Color="Color.Primary"
                            StartIcon="@Icons.Material.Filled.Refresh"
                            Disabled="@_isRefreshing"

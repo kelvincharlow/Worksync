@@ -33,8 +33,10 @@ public class WorkItemApiService
         Guid? assigneeId = null,
         int page = 0,
         int size = 20,
-        string sort = "createdAt,desc")
+        string sort = "createdAt,desc",bool assignedToMe=false,bool unassigned=false)
     {
+        if (priority.HasValue || assigneeId.HasValue)
+            return Task.FromResult(ApiResult<WorkItemPageResponse>.Fail("The backend currently supports only status and type filters.", 400));
         var query = new List<string>
         {
             $"page={Math.Max(0, page)}",
@@ -51,6 +53,7 @@ public class WorkItemApiService
         if (assigneeId.HasValue)
             query.Add($"assigneeId={assigneeId.Value}");
 
+        if(assignedToMe)query.Add("assignedToMe=true");if(unassigned)query.Add("unassigned=true");
         var path = $"projects/{Uri.EscapeDataString(projectId)}/work-items?{string.Join("&", query)}";
         return SendAsync<WorkItemPageResponse>(HttpMethod.Get, path);
     }
@@ -81,7 +84,7 @@ public class WorkItemApiService
             $"projects/{Uri.EscapeDataString(projectId)}/work-items/{workItemId}/assignee",
             request);
 
-    // 6. POST /api/v1/projects/{projectId}/work-items/{workItemId}/subtasks (planned on backend)
+    // 6. POST /api/v1/projects/{projectId}/work-items/{workItemId}/subtasks (implemented)
     public Task<ApiResult<WorkItemResponse>> CreateSubtaskAsync(
         string projectId,
         Guid workItemId,
@@ -113,12 +116,14 @@ public class WorkItemApiService
             HttpMethod.Delete,
             $"projects/{Uri.EscapeDataString(projectId)}/work-items/{workItemId}/links/{linkId}");
 
-    // 10. GET /api/v1/projects/{projectId}/work-summary (planned on backend)
+    // 10. GET /api/v1/projects/{projectId}/work-summary (implemented internal aggregates)
     public Task<ApiResult<WorkItemSummaryResponse>> GetWorkSummaryAsync(string projectId)
         => SendAsync<WorkItemSummaryResponse>(
             HttpMethod.Get,
             $"projects/{Uri.EscapeDataString(projectId)}/work-summary");
 
+    public Task<ApiResult<PersonalWorkSummary>> GetPersonalSummaryAsync(string projectId)
+        => SendAsync<PersonalWorkSummary>(HttpMethod.Get,$"projects/{Uri.EscapeDataString(projectId)}/work-summary/me");
     // 11. GET /api/v1/projects/{projectId}/delivery-progress
     public Task<ApiResult<ClientWorkProgressSummary>> GetDeliveryProgressAsync(string projectId)
         => SendAsync<ClientWorkProgressSummary>(

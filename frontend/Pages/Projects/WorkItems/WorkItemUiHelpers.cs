@@ -6,10 +6,15 @@ namespace Worksync.Frontend.Pages.Projects.WorkItems;
 
 public static class WorkItemUiHelpers
 {
+    public static IReadOnlyList<WorkItemStatus> NextStatuses(WorkItemStatus status)=>status switch {
+        WorkItemStatus.TODO=>new[]{WorkItemStatus.IN_PROGRESS},
+        WorkItemStatus.IN_PROGRESS=>new[]{WorkItemStatus.IN_REVIEW,WorkItemStatus.DONE,WorkItemStatus.TODO},
+        WorkItemStatus.IN_REVIEW=>new[]{WorkItemStatus.DONE,WorkItemStatus.IN_PROGRESS},
+        WorkItemStatus.DONE=>new[]{WorkItemStatus.TODO,WorkItemStatus.IN_PROGRESS},_=>Array.Empty<WorkItemStatus>()};
     public static Color StatusColor(WorkItemStatus status) => status switch
     {
         WorkItemStatus.TODO or WorkItemStatus.REPORTED => Color.Default,
-        WorkItemStatus.TRIAGE or WorkItemStatus.ASSIGNED => Color.Info,
+        WorkItemStatus.TRIAGE or WorkItemStatus.ASSIGNED => Color.Default,
         WorkItemStatus.IN_PROGRESS => Color.Primary,
         WorkItemStatus.IN_REVIEW or WorkItemStatus.READY_FOR_VERIFICATION => Color.Warning,
         WorkItemStatus.DONE or WorkItemStatus.CLOSED => Color.Success,
@@ -21,7 +26,7 @@ public static class WorkItemUiHelpers
     {
         WorkItemPriority.URGENT => Color.Error,
         WorkItemPriority.HIGH => Color.Warning,
-        WorkItemPriority.MEDIUM => Color.Info,
+        WorkItemPriority.MEDIUM => Color.Default,
         WorkItemPriority.LOW => Color.Default,
         _ => Color.Default
     };
@@ -30,19 +35,12 @@ public static class WorkItemUiHelpers
     {
         BugSeverity.CRITICAL => Color.Error,
         BugSeverity.HIGH => Color.Warning,
-        BugSeverity.MEDIUM => Color.Info,
+        BugSeverity.MEDIUM => Color.Default,
         BugSeverity.LOW => Color.Default,
         _ => Color.Default
     };
 
-    public static Color TypeColor(WorkItemType type) => type switch
-    {
-        WorkItemType.EPIC => Color.Secondary,
-        WorkItemType.STORY => Color.Primary,
-        WorkItemType.TASK => Color.Info,
-        WorkItemType.BUG => Color.Error,
-        _ => Color.Default
-    };
+    public static Color TypeColor(WorkItemType type) => Color.Default;
 
     public static string ResolveUserName(Guid? userId, IEnumerable<ProjectMemberApiResponse> members)
     {

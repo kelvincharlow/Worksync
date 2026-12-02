@@ -1,0 +1,47 @@
+@page "/projects/{ProjectId}/team"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy="ActiveUser")]
+@inherits ProjectPageBase
+@using Worksync.Frontend.Components.Projects
+@using Worksync.Frontend.Models.Projects
+<PageTitle>Team &amp; Access · WorkSync</PageTitle>
+<h1>Team &amp; Access</h1>
+@if(Loading){<p role="status">Loading project members…</p>}
+else if(Error is not null){<MudAlert Severity="Severity.Error">@Error</MudAlert><MudButton OnClick="ReloadAsync">Retry</MudButton>}
+else
+{
+    <p>@Context.ActiveProject?.Name</p>
+    @if(Notice is not null){<MudAlert Severity="Severity.Success">@Notice</MudAlert>}
+    @if(Loader.IsArchived){<MudAlert Severity="Severity.Info">Archived project: team membership is read-only.</MudAlert>}
+    <section class="ws-panel pa-4">
+        @if(Members.Count==0){<p>No project members on this page.</p>}
+        else
+        {
+            <table class="ws-table"><thead><tr><th>Member</th><th>Role</th><th>Responsibility</th><th>Owner</th></tr></thead><tbody>
+            @foreach(var member in Members){<tr @key="member.UserId"><td>@member.DisplayName</td><td>@member.Role</td><td>@(member.Responsibility??"—")</td><td>@(member.IsOwner?"Owner":"—")</td></tr>}
+            </tbody></table>
+        }
+        <p>Page @(Page+1) · @Total members</p>
+        <MudButton Disabled="@(Page==0||Saving)" OnClick="PreviousAsync">Previous members</MudButton>
+        <MudButton Disabled="@((long)(Page+1)*Size>=Total||Saving)" OnClick="NextAsync">Next members</MudButton>
+
+    </section>
+    @if(CanWrite(ProjectAction.ADD_PROJECT_MEMBER))
+    {
+        <details class="ws-panel ws-details pa-4 mt-4">
+            <summary>Add a participant</summary>
+            <label for="eligibleSearch">Find eligible users</label>
+            <input id="eligibleSearch" maxlength="100" class="input" @bind="Search" />
+            <MudButton Disabled="@Saving" OnClick="SearchAsync">Search eligible users</MudButton>
+            @if(EligibleError is not null){<MudAlert Severity="Severity.Error">@EligibleError</MudAlert><MudButton OnClick="LoadEligibleAsync">Retry eligible users</MudButton>}
+            else
+            {
+                @if(Eligible.Count==0){<p>No eligible users match this search.</p>}
+                <ProjectWizardStep4 ShowWizardHeader="false" ProjectId="@ProjectId" ApprovedEmployees="@Eligible" AddedMembers="@Recent"
+                    CanAppointManagers="@CanWrite(ProjectAction.ADD_PROJECT_MANAGER)" Disabled="@Saving" OnTeamMembersChanged="AddedAsync" />
+                <p>Eligible page @(EligiblePage+1) · @EligibleTotal users</p>
+                <MudButton Disabled="@(EligiblePage==0)" OnClick="PreviousEligibleAsync">Previous eligible users</MudButton>
+                <MudButton Disabled="@((long)(EligiblePage+1)*Size>=EligibleTotal)" OnClick="NextEligibleAsync">Next eligible users</MudButton>
+            }
+        </details>
+    }
+}

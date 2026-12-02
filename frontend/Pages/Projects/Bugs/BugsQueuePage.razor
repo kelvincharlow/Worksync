@@ -1,8 +1,4 @@
 @page "/projects/{ProjectId}/bugs"
-@page "/projects/{ProjectId}/triage"
-@page "/projects/{ProjectId}/my-bugs"
-@page "/projects/{ProjectId}/verify"
-@page "/projects/{ProjectId}/reported-bugs"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "ActiveUser")]
 
 @using Worksync.Frontend.Models.Projects.Api
@@ -60,7 +56,7 @@ else
         @if (WorkspaceLoader.CanReportBug)
         {
             <MudButton Variant="Variant.Filled"
-                       Color="Color.Error"
+                       Color="Color.Primary"
                        StartIcon="@Icons.Material.Outlined.BugReport"
                        OnClick="OpenReportBugDialogAsync">
                 Report Bug

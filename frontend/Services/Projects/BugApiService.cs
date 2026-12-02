@@ -28,7 +28,7 @@ public class BugApiService
         WorkItemStatus? status = null,
         int page = 0,
         int size = 20,
-        string sort = "createdAt,desc")
+        string sort = "createdAt,desc",bool assignedToMe=false,bool reportedByMe=false,bool verificationAssignedToMe=false,bool triageQueue=false)
     {
         var query = new List<string>
         {
@@ -40,6 +40,8 @@ public class BugApiService
         if (status.HasValue)
             query.Add($"status={Uri.EscapeDataString(status.Value.ToString())}");
 
+        if(assignedToMe)query.Add("assignedToMe=true");if(reportedByMe)query.Add("reportedByMe=true");
+        if(verificationAssignedToMe)query.Add("verificationAssignedToMe=true");if(triageQueue)query.Add("triageQueue=true");
         var path = $"projects/{Uri.EscapeDataString(projectId)}/bugs?{string.Join("&", query)}";
         return SendAsync<BugPageResponse>(HttpMethod.Get, path);
     }

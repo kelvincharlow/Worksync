@@ -1,0 +1,15 @@
+@using Worksync.Frontend.Models.Projects.Api
+<div class="field"><label for="settingsName">Project Name</label><InputText id="settingsName" class="input" maxlength="200" disabled="@Disabled" @bind-Value="Model.Name" /><ValidationMessage For="@(()=>Model.Name)" /></div>
+<div class="field"><label for="settingsDescription">Project Description / Goal</label><InputTextArea id="settingsDescription" class="input" disabled="@Disabled" @bind-Value="Model.Description" /></div>
+<div class="field"><label for="settingsRequirements">Requirements</label><InputTextArea id="settingsRequirements" class="input" disabled="@Disabled" @bind-Value="Model.Requirements" /></div>
+<div class="field"><label for="settingsScope">Project Scope</label><InputTextArea id="settingsScope" class="input" disabled="@Disabled" @bind-Value="Model.Scope" /></div>
+<div class="field"><label for="settingsDeliverables">Expected Deliverables</label><InputTextArea id="settingsDeliverables" class="input" disabled="@Disabled" @bind-Value="Model.Deliverables" /></div>
+<div class="field"><label for="settingsSuccess">Expected Outcomes / Success Criteria</label><InputTextArea id="settingsSuccess" class="input" disabled="@Disabled" @bind-Value="Model.SuccessCriteria" /></div>
+<div class="field-row">
+    <div class="field"><label for="settingsStart">Start Date</label><InputDate id="settingsStart" class="input" disabled="@Disabled" @bind-Value="Model.StartDate" /></div>
+    <div class="field"><label for="settingsDue">Target Completion Date</label><InputDate id="settingsDue" class="input" disabled="@Disabled" @bind-Value="Model.DueDate" /></div>
+</div>
+@code{
+    [Parameter,EditorRequired] public ProjectDetailsInput Model {get;set;}=default!;
+    [Parameter] public bool Disabled {get;set;}
+}

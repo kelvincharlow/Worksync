@@ -39,17 +39,6 @@ public partial class ProjectWizardStep5 : ComponentBase
             "Move tasks visually through workflow columns",
             "icon-board"),
 
-        new WorkspaceModule(
-            "reports",
-            "Reports",
-            "Track progress, workload and trends",
-            "icon-chart"),
-
-        new WorkspaceModule(
-            "activity",
-            "Activity",
-            "Follow important project updates",
-            "icon-clock"),
     };
 
     protected List<string> AlwaysAvailablePages { get; } = new()
@@ -57,12 +46,7 @@ public partial class ProjectWizardStep5 : ComponentBase
         "Overview"
     };
 
-    protected List<string> DefaultPageOptions =>
-        AlwaysAvailablePages
-            .Concat(Modules
-                .Where(module => module.Enabled)
-                .Select(module => module.Title))
-            .ToList();
+    protected List<string> DefaultPageOptions => new(){"Overview"};
 
     protected override void OnParametersSet()
     {

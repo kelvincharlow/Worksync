@@ -4,6 +4,7 @@
 
 @inject AuthState Auth
 @inject UserApiService UserApi
+@inject NavigationManager Navigation
 
 <PageTitle>Overview · Worksync</PageTitle>
 
@@ -121,10 +122,36 @@
                               Variant="Variant.Outlined">
 
                         <strong>Account active.</strong>
-                        Your account is active and currently awaiting a task and
-                        role assignment from your project manager.
+                        Your account is approved. Open My Projects to access projects you belong to.
+                        Your role and responsibility are checked separately for each project.
 
                     </MudAlert>
+
+                    <section aria-label="Project access">
+                        <MudText Typo="Typo.subtitle1">Project creation permission</MudText>
+                        @if (_isLoading)
+                        {
+                            <p role="status">Refreshing account permissions…</p>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(_errorMessage))
+                        {
+                            <p>Current project-creation permissions could not be refreshed. Retry to confirm them.</p>
+                        }
+                        else if (CanCreateProjects)
+                        {
+                            <p>You have PROJECT_CREATE permission and can create a project. This permission does not grant access to other private projects.</p>
+                        }
+                        else
+                        {
+                            <p>Creating a project requires an explicit PROJECT_CREATE grant from an administrator. You can still open projects where you already have membership.</p>
+                        }
+                        <p>Project membership is managed by the Project Owner or an authorized Manager. Use My Projects to open your assigned project workspace.</p>
+                        <MudButton Href="/projects" Variant="Variant.Outlined">My Projects</MudButton>
+                        @if (CanCreateProjects && !_isLoading && string.IsNullOrWhiteSpace(_errorMessage))
+                        {
+                            <MudButton Href="/projects/new" Variant="Variant.Outlined">Create a project</MudButton>
+                        }
+                    </section>
 
                     @if (!string.IsNullOrWhiteSpace(_errorMessage))
                     {

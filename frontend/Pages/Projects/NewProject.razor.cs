@@ -16,7 +16,14 @@ public partial class NewProject : ComponentBase
     protected bool IsBusy { get; set; }
     protected string? ApiErrorMessage { get; set; }
 
+    [Inject] protected ProjectContextState Context { get; set; } = default!;
+    [Inject] protected ProjectSetupState Setup { get; set; } = default!;
+    protected bool RecoveryFailed { get; set; }
+
+    private string? setupAccountId;
     private bool EligibleUsersLoaded { get; set; }
+    private bool CreationOutcomeUnknown;
+    [Inject] protected ProjectWorkspaceContextLoader WorkspaceLoader { get; set; } = default!;
 
     [Inject]
     protected ProjectApiService ProjectApi { get; set; } = default!;
@@ -27,6 +34,10 @@ public partial class NewProject : ComponentBase
     // Step 1: Project basics
     protected string ProjectName { get; set; } = string.Empty;
     protected string ProjectGoal { get; set; } = string.Empty;
+    protected string Requirements { get; set; } = string.Empty;
+    protected string Scope { get; set; } = string.Empty;
+    protected string Deliverables { get; set; } = string.Empty;
+    protected string SuccessCriteria { get; set; } = string.Empty;
     protected DateOnly? StartDate { get; set; }
     protected DateOnly? TargetDate { get; set; }
 
@@ -62,13 +73,13 @@ public partial class NewProject : ComponentBase
     // Step 3: Planning tools
     protected List<string> SelectedPlanningToolIds { get; set; } = new()
     {
-        "tasks-bugs"
+        "TASK", "BUG"
     };
 
     protected List<string> SelectedPlanningToolNames =>
         SelectedPlanningToolIds.Select(id => id switch
         {
-            "tasks-bugs" => "Tasks and bugs",
+            "TASK" => "Tasks", "BUG" => "Bugs",
             "epics" => "Epics",
             "user-stories" => "User stories",
             "milestones" => "Milestones",
@@ -94,20 +105,69 @@ public partial class NewProject : ComponentBase
 
     protected string DefaultProjectPage { get; set; } = "Overview";
 
+    protected override async Task OnInitializedAsync()
+    {
+        IsBusy = true;
+        try
+        {
+            await Setup.InitializeAsync();
+            setupAccountId = Setup.AccountId;
+            if (Setup.Checkpoint is not { } saved)
+            {
+                if (!Context.CanCreateProjects)
+                {
+                    RecoveryFailed = true;
+                    ApiErrorMessage = "PROJECT_CREATE is required to start a new project.";
+                }
+                return;
+            }
+            CreatedProjectId = saved.ProjectId; // Never repeat POST when recovery fails.
+            CurrentStep = saved.Step;
+            var result = await ProjectApi.GetProjectAsync(saved.ProjectId);
+            if (!result.IsSuccess || result.Data is null || !result.Data.Permissions.IsOwner)
+            {
+                RecoveryFailed = true;
+                ApiErrorMessage = result.ErrorMessage ?? "Setup recovery requires current Owner access. The saved project has not been deleted.";
+                return;
+            }
+            TeamMembers = saved.Members ?? new();
+            ApplyPersistedDetails(result.Data);
+            SelectedApproachId = saved.ApproachId ?? "task-tracking";
+            SelectedPlanningToolIds=saved.Types??new(){"TASK","BUG"};
+            EnabledModuleIds=saved.Views??new();
+            if (CurrentStep == 4) await CreateProjectAndLoadEligibleUsersAsync();
+        }
+        finally { IsBusy = false; }
+    }
+
+    protected async Task RetryRecoveryAsync()
+    {
+        RecoveryFailed = false;
+        await OnInitializedAsync();
+    }
+
+    private void ApplyPersistedDetails(ProjectResponse data)
+    {
+        ProjectName=data.Name;ProjectGoal=data.Description??"";Requirements=data.Requirements??"";
+        Scope=data.Scope??"";Deliverables=data.Deliverables??"";SuccessCriteria=data.SuccessCriteria??"";
+        StartDate=data.StartDate;TargetDate=data.DueDate;
+    }
+
+    private static string? Optional(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private Task SaveSetupAsync() => string.IsNullOrWhiteSpace(CreatedProjectId)
+        ? Task.CompletedTask : Setup.SaveAsync(CreatedProjectId, CurrentStep, TeamMembers, setupAccountId ?? Setup.AccountId, SelectedApproachId,SelectedPlanningToolIds,EnabledModuleIds);
+
     // Step 1 validation
     private bool ValidateProjectBasics()
     {
         NameError = string.IsNullOrWhiteSpace(ProjectName)
             ? "Project name is required."
-            : ProjectName.Trim().Length > 100
-                ? "Project name cannot exceed 100 characters."
+            : ProjectName.Trim().Length > 200
+                ? "Project name cannot exceed 200 characters."
                 : null;
 
-        GoalError = string.IsNullOrWhiteSpace(ProjectGoal)
-            ? "Please describe the goal of this project."
-            : ProjectGoal.Trim().Length > 1000
-                ? "Project description cannot exceed 1000 characters."
-                : null;
+        GoalError = null; // Description is optional; no guessed backend length limit.
 
         DateError = StartDate.HasValue &&
                     TargetDate.HasValue &&
@@ -124,7 +184,7 @@ public partial class NewProject : ComponentBase
     
 protected async Task HandleContinue()
 {
-    if (IsBusy)
+    if (IsBusy || RecoveryFailed)
     {
         return;
     }
@@ -139,12 +199,14 @@ protected async Task HandleContinue()
         }
 
         CurrentStep = 2;
+        await SaveSetupAsync();
         return;
     }
 
     if (CurrentStep == 2)
     {
         CurrentStep = 3;
+        await SaveSetupAsync();
         return;
     }
 
@@ -156,7 +218,12 @@ protected async Task HandleContinue()
 
     if (CurrentStep == 5)
     {
+        if(string.IsNullOrWhiteSpace(CreatedProjectId))return;
+        var config=await ProjectApi.UpdateConfigurationAsync(CreatedProjectId,
+            EnabledModuleIds.Select(v=>v=="list-view"?"LIST":"BOARD"),SelectedPlanningToolIds);
+        if(!config.IsSuccess){ApiErrorMessage=config.ErrorMessage;return;}
         CurrentStep = 6;
+        await SaveSetupAsync();
         return;
     }
 
@@ -170,8 +237,11 @@ protected async Task HandleContinue()
             return;
         }
 
-        Navigation.NavigateTo(
-            $"/projects/{Uri.EscapeDataString(CreatedProjectId)}");
+        await WorkspaceLoader.RefreshProjectsAsync();
+        var load = await WorkspaceLoader.LoadAsync(CreatedProjectId, forceRefresh: true, activateCompletedSetup: true);
+        if (!load.IsSuccess) { ApiErrorMessage = load.ErrorMessage; return; }
+        await Setup.CompleteAsync(CreatedProjectId, setupAccountId ?? Setup.AccountId);
+        Navigation.NavigateTo($"/projects/{Uri.EscapeDataString(CreatedProjectId)}/overview");
 
         return;
     }
@@ -179,6 +249,7 @@ protected async Task HandleContinue()
     if (CurrentStep < TotalSteps)
     {
         CurrentStep++;
+        await SaveSetupAsync();
     }
 }
 
@@ -193,10 +264,17 @@ protected async Task HandleContinue()
             // Create the project only if it has not already been created.
             if (string.IsNullOrWhiteSpace(CreatedProjectId))
             {
+                if (CreationOutcomeUnknown)
+                {
+                    ApiErrorMessage = "The previous creation outcome is uncertain. Check My Projects before starting another project.";
+                    return;
+                }
                 var request = new CreateProjectApiRequest
                 {
                     Name = ProjectName.Trim(),
-                    Description = ProjectGoal.Trim(),
+                    Description = Optional(ProjectGoal),
+                    Requirements = Optional(Requirements), Scope = Optional(Scope),
+                    Deliverables = Optional(Deliverables), SuccessCriteria = Optional(SuccessCriteria),
                     StartDate = StartDate,
                     DueDate = TargetDate
                 };
@@ -206,16 +284,19 @@ protected async Task HandleContinue()
 
                 if (!createResult.IsSuccess)
                 {
+                    CreationOutcomeUnknown = createResult.StatusCode is null or >= 200 and < 300;
                     ApiErrorMessage = createResult.ErrorMessage
                         ?? "The project could not be created.";
 
                     return;
                 }
 
+                if (createResult.Data is not null) ApplyPersistedDetails(createResult.Data);
                 CreatedProjectId = createResult.Data?.Id;
 
                 if (string.IsNullOrWhiteSpace(CreatedProjectId))
                 {
+                    CreationOutcomeUnknown = true;
                     ApiErrorMessage =
                         "The project was created, but the server did not return its project ID.";
 
@@ -223,31 +304,33 @@ protected async Task HandleContinue()
                 }
             }
 
+            // Checkpoint creation before configuration so retries never duplicate a project.
+            await SaveSetupAsync();
+            var config=await ProjectApi.UpdateConfigurationAsync(CreatedProjectId,
+                EnabledModuleIds.Select(v=>v=="list-view"?"LIST":"BOARD"),SelectedPlanningToolIds);
+            if(!config.IsSuccess){ApiErrorMessage=config.ErrorMessage??"Project created. Retry configuration.";return;}
+            // Persistence is required for team setup; workspace activation is Step 6 only.
+            CurrentStep = 4;
+            await SaveSetupAsync();
             // If employee loading failed previously, retry it using
             // the existing project ID. Do not create another project.
             if (!EligibleUsersLoaded)
             {
-                var eligibleResult =
-                    await ProjectApi.GetEligibleUsersAsync(
-                        CreatedProjectId,
-                        page: 0,
-                        size: 100);
-
-                if (!eligibleResult.IsSuccess)
+                var available = new List<ApprovedEmployeeOption>();
+                for (var page = 0; ; page++)
                 {
-                    ApiErrorMessage = eligibleResult.ErrorMessage
-                        ?? "The project was created, but eligible employees could not be loaded.";
-
-                    return;
-                }
-
-                ApprovedEmployees = eligibleResult.Data?.Content
-                    .Select(user => new ApprovedEmployeeOption
+                    var eligibleResult = await ProjectApi.GetEligibleUsersAsync(CreatedProjectId, page: page, size: 100);
+                    if (!eligibleResult.IsSuccess || eligibleResult.Data is null)
                     {
-                        EmployeeId = user.Id,
-                        Name = user.DisplayName
-                    })
-                    .ToList() ?? new List<ApprovedEmployeeOption>();
+                        ApiErrorMessage = eligibleResult.ErrorMessage ?? "Project created. Retry loading eligible users; do not create another project.";
+                        return;
+                    }
+                    available.AddRange(eligibleResult.Data.Content.Select(user => new ApprovedEmployeeOption {
+                        EmployeeId = user.Id, Name = user.DisplayName
+                    }));
+                    if (available.Count >= eligibleResult.Data.TotalElements || eligibleResult.Data.Content.Count == 0) break;
+                }
+                ApprovedEmployees = available;
 
                 EligibleUsersLoaded = true;
             }
@@ -266,7 +349,7 @@ protected async Task HandleContinue()
         }
     }
 
-    protected void HandleBack()
+    protected async Task HandleBack()
     {
         if (IsBusy)
         {
@@ -278,8 +361,11 @@ protected async Task HandleContinue()
         if (CurrentStep > 1)
         {
             CurrentStep--;
+            await SaveSetupAsync();
         }
     }
+
+    protected Task RetryEligibleUsersAsync() => CreateProjectAndLoadEligibleUsersAsync();
 
     // Step 2 callback
     protected Task HandleApproachChanged(string? approachId)
@@ -296,11 +382,11 @@ protected async Task HandleContinue()
     }
 
     // Step 4 callback
-    protected Task HandleTeamMembersChanged(
+    protected async Task HandleTeamMembersChanged(
         List<ProjectWizardTeamMember> members)
     {
         TeamMembers = members.ToList();
-        return Task.CompletedTask;
+        await SaveSetupAsync();
     }
 
     // Step 5 callbacks
@@ -324,7 +410,7 @@ protected async Task HandleContinue()
 
     protected Task HandleSaveDraft()
     {
-        // Draft saving will be connected separately.
+        ApiErrorMessage = "Draft saving is not available. A project saved at Step 3 remains in My Projects.";
         return Task.CompletedTask;
     }
 }

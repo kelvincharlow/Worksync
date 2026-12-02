@@ -39,24 +39,25 @@ public class WorkItemLinkResponse
 public class WorkItemSummaryResponse
 {
     public Guid ProjectId { get; set; }
-    public int TotalItems { get; set; }
-    public int TodoCount { get; set; }
-    public int InProgressCount { get; set; }
-    public int InReviewCount { get; set; }
-    public int DoneCount { get; set; }
-    public int EpicCount { get; set; }
-    public int StoryCount { get; set; }
-    public int TaskCount { get; set; }
-    public int BugCount { get; set; }
+    public long TotalItems { get; set; }
+    public long TodoCount { get; set; }
+    public long InProgressCount { get; set; }
+    public long InReviewCount { get; set; }
+    public long DoneCount { get; set; }
+    public long EpicCount { get; set; }
+    public long StoryCount { get; set; }
+    public long TaskCount { get; set; }
+    public long BugCount { get; set; }
 }
 
 public class ClientWorkProgressSummary
 {
+    public string PublicationStatus {get;set;}="UNPUBLISHED";
     public Guid ProjectId { get; set; }
-    public int TotalDeliverables { get; set; }
-    public int CompletedDeliverables { get; set; }
-    public int InProgressDeliverables { get; set; }
-    public double ProgressPercentage { get; set; }
+    public long? TotalDeliverables { get; set; }
+    public long? CompletedDeliverables { get; set; }
+    public long? InProgressDeliverables { get; set; }
+    public double? ProgressPercentage { get; set; }
 }
 
 public class WorkItemErrorResponse
@@ -64,4 +65,8 @@ public class WorkItemErrorResponse
     public string Code { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public DateTimeOffset Timestamp { get; set; }
+}
+public class PersonalWorkSummary {
+ public long AssignedWork {get;set;}public long InProgressWork {get;set;}public long BugsToFix {get;set;}public long FixesToVerify {get;set;}
+ public long BugsReported {get;set;}public long TriageBugs {get;set;}public long UnassignedWork {get;set;}
 }

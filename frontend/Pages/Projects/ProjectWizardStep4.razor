@@ -3,6 +3,8 @@
 
 <div class="form-card">
 
+    @if (ShowWizardHeader)
+    {
     <p class="eyebrow">Step @CurrentStep of @TotalSteps</p>
 
     <h2 class="form-title">Bring your team together</h2>
@@ -26,6 +28,7 @@
         <span class="role-pill">Manager</span>
     </div>
 
+    }
     <!-- Added Members -->
     @if (AddedMembers.Count > 0)
     {

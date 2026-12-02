@@ -7,7 +7,7 @@ public class ReportBugRequest
     [Required, StringLength(255, MinimumLength = 1)]
     public string Title { get; set; } = string.Empty;
 
-    [Required, StringLength(255, MinimumLength = 1)]
+    [Required, StringLength(100, MinimumLength = 1)]
     public string AffectedArea { get; set; } = string.Empty;
 
     [Required]
@@ -47,7 +47,6 @@ public class SubmitBugFixRequest
     [Required]
     public string FixSummary { get; set; } = string.Empty;
 
-    [StringLength(500)]
     public string? Reference { get; set; }
 }
 
@@ -56,6 +55,5 @@ public class VerifyBugRequest
     [Required]
     public VerificationResult Result { get; set; } = VerificationResult.PASS;
 
-    [Required]
     public string Notes { get; set; } = string.Empty;
 }

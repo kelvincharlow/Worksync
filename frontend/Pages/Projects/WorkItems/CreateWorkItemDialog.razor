@@ -7,20 +7,20 @@
 
 <MudDialog>
     <DialogContent>
-        <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+        <EditForm Model="_model" OnValidSubmit="SubmitAsync" novalidate>
             <DataAnnotationsValidator />
 
             @if (!string.IsNullOrWhiteSpace(_error))
             {
-                <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+                <MudAlert role="alert" Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
             }
 
             <MudStack Spacing="3">
-                @if (IsDeveloperOnly)
+                @if (IsDeveloperOnly || InitialType.HasValue)
                 {
                     <MudTextField T="string"
                                   Label="Type"
-                                  Value="@("TASK")"
+                                  Value="@_model.Type.ToString()"
                                   ReadOnly="true"
                                   Variant="Variant.Outlined" />
                 }
@@ -28,7 +28,7 @@
                 {
                     <MudSelect T="WorkItemType"
                                Label="Work Item Type"
-                               @bind-Value="_model.Type"
+                               Value="_model.Type" ValueChanged="ChangeTypeAsync"
                                Variant="Variant.Outlined"
                                Required="true">
                         @if (EpicsEnabled)
@@ -39,17 +39,18 @@
                         {
                             <MudSelectItem T="WorkItemType" Value="WorkItemType.STORY">STORY</MudSelectItem>
                         }
-                        <MudSelectItem T="WorkItemType" Value="WorkItemType.TASK">TASK</MudSelectItem>
+                        @if(TasksEnabled){<MudSelectItem T="WorkItemType" Value="WorkItemType.TASK">TASK</MudSelectItem>}
                     </MudSelect>
                 }
 
                 <MudTextField T="string"
-                              Label="Title"
+                              Label="Title" Immediate="true"
                               @bind-Value="_model.Title"
                               For="@(() => _model.Title)"
                               Required="true"
                               MaxLength="255"
                               Variant="Variant.Outlined" />
+                <ValidationMessage For="@(() => _model.Title)" />
 
                 <MudTextField T="string"
                               Label="Description"
@@ -68,21 +69,36 @@
                     }
                 </MudSelect>
 
+                @if (_model.Type != WorkItemType.EPIC)
+                {
+                    <label>Optional parent structure
+                        <select aria-label="Optional parent structure" value="@(_parentType?.ToString() ?? "")" disabled="@(_isSubmitting || _loadingParents)" @onchange="ChangeParentKindAsync">
+                            <option value="">None — standalone work</option>
+                            @if (_model.Type == WorkItemType.STORY){<option value="EPIC">Epic</option>}
+                            @if (_model.Type == WorkItemType.TASK){<option value="STORY">User Story</option><option value="TASK">Task — create a subtask</option>}
+                        </select>
+                    </label>
+                    @if (_parentType.HasValue)
+                    {
+                        @if (_loadingParents){<p role="status">Checking eligible parents…</p>}
+                        else if (_parentError is not null){<MudAlert role="alert" Severity="Severity.Error">@_parentError</MudAlert><MudButton OnClick="LoadParentsAsync">Retry parent choices</MudButton>}
+                        else
+                        {
+                            <MudSelect T="Guid?" Label="Parent Work Item (Optional)" @bind-Value="_model.ParentId" Variant="Variant.Outlined" Clearable="true">
+                                @foreach (var parent in _parents){<MudSelectItem T="Guid?" Value="@((Guid?)parent.Id)">[@parent.Type] @parent.Title</MudSelectItem>}
+                            </MudSelect>
+                            @if (_parents.Count == 0){<p>No eligible parents on this candidate page. You can leave the work standalone or check another page.</p>}
+                            <p>Parent candidate page @(_parentPage + 1). Only valid parents are shown; changing page clears the selection.</p>
+                            <MudButton Disabled="@(_parentPage == 0 || _isSubmitting)" OnClick="PreviousParentsAsync">Previous parents</MudButton>
+                            <MudButton Disabled="@(_lastParentPage || _isSubmitting)" OnClick="NextParentsAsync">Next parents</MudButton>
+                        }
+                    }
+                    <p>Parent is optional. Tasks cannot be parented directly to Epics; use a RELATES_TO link after creation for a non-hierarchical association.</p>
+                }
+                else {<p>Epics are standalone top-level work. No parent is required.</p>}
+
                 @if (!IsDeveloperOnly)
                 {
-                    <MudSelect T="Guid?"
-                               Label="Parent Work Item (Optional)"
-                               @bind-Value="_model.ParentId"
-                               Variant="Variant.Outlined"
-                               Clearable="true">
-                        @foreach (var parent in ParentCandidates.Where(p => p.Type != WorkItemType.BUG))
-                        {
-                            <MudSelectItem T="Guid?" Value="@((Guid?)parent.Id)">
-                                [@parent.Type] @parent.Title
-                            </MudSelectItem>
-                        }
-                    </MudSelect>
-
                     <MudSelect T="Guid?"
                                Label="Assignee (Non-Viewer Members)"
                                @bind-Value="_model.AssigneeId"
@@ -115,7 +131,7 @@
                     <MudButton ButtonType="ButtonType.Submit"
                                Variant="Variant.Filled"
                                Color="Color.Primary"
-                               Disabled="@_isSubmitting">
+                               Disabled="@(_isSubmitting || _loadingParents || _parentError is not null)">
                         @(_isSubmitting ? "Creating..." : "Create Work Item")
                     </MudButton>
                 </MudStack>
@@ -128,12 +144,13 @@
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
 
     [Parameter] public string ProjectId { get; set; } = string.Empty;
+    [Parameter] public WorkItemType? InitialType { get; set; }
     [Parameter] public bool IsDeveloperOnly { get; set; }
     [Parameter] public Guid? CurrentUserId { get; set; }
+    [Parameter] public bool TasksEnabled {get;set;}=true;
     [Parameter] public bool EpicsEnabled { get; set; } = true;
     [Parameter] public bool StoriesEnabled { get; set; } = true;
     [Parameter] public List<ProjectMemberApiResponse> EligibleAssignees { get; set; } = new();
-    [Parameter] public List<WorkItemResponse> ParentCandidates { get; set; } = new();
 
     private readonly CreateWorkItemRequest _model = new()
     {
@@ -146,11 +163,56 @@
 
     protected override void OnInitialized()
     {
+        if(!TasksEnabled)_model.Type=EpicsEnabled?WorkItemType.EPIC:WorkItemType.STORY;
+        if(InitialType.HasValue)_model.Type=InitialType.Value;
         if (IsDeveloperOnly)
         {
             _model.Type = WorkItemType.TASK;
             _model.AssigneeId = CurrentUserId;
         }
+    }
+
+    private WorkItemType? _parentType;
+    private int _parentPage;
+    private bool _loadingParents, _lastParentPage;
+    private string? _parentError;
+    private List<WorkItemResponse> _parents = new();
+    private readonly Dictionary<Guid, WorkItemType> _ancestorTypes = new();
+
+    private Task ChangeTypeAsync(WorkItemType type)
+    {
+        _model.Type = type; _model.ParentId = null; _parentType = null; _parents.Clear(); _parentError = null;
+        return Task.CompletedTask;
+    }
+    private async Task ChangeParentKindAsync(ChangeEventArgs args)
+    {
+        _model.ParentId = null; _parentPage = 0; _parentError = null;
+        _parentType = Enum.TryParse<WorkItemType>(args.Value?.ToString(), out var type) ? type : null;
+        if (_parentType.HasValue) await LoadParentsAsync(); else _parents.Clear();
+    }
+    private async Task PreviousParentsAsync(){_parentPage--;await LoadParentsAsync();}
+    private async Task NextParentsAsync(){_parentPage++;await LoadParentsAsync();}
+    private async Task LoadParentsAsync()
+    {
+        if (!_parentType.HasValue) return;
+        _loadingParents = true; _parentError = null; _model.ParentId = null; _parents.Clear();
+        try
+        {
+            var result = await WorkItemApi.GetWorkItemsAsync(ProjectId, type:_parentType, page:_parentPage, size:20);
+            if (!result.IsSuccess || result.Data is null){_parentError=result.ErrorMessage??"Unable to load parent choices.";return;}
+            _lastParentPage=result.Data.Last;
+            foreach (var parent in result.Data.Content)
+            {
+                if(parent.Type==WorkItemType.TASK && parent.ParentId is { } id && !_ancestorTypes.ContainsKey(id))
+                {
+                    var ancestor=await WorkItemApi.GetWorkItemAsync(ProjectId,id);
+                    if(!ancestor.IsSuccess||ancestor.Data is null){_parentError="Unable to verify a parent hierarchy. Retry before choosing a parent.";_parents.Clear();return;}
+                    _ancestorTypes[id]=ancestor.Data.Type;
+                }
+                if(PlanningParentPolicy.IsEligible(_model.Type,parent,_ancestorTypes))_parents.Add(parent);
+            }
+        }
+        finally{_loadingParents=false;}
     }
 
     private void Cancel() => MudDialog.Cancel();
@@ -169,6 +231,11 @@
             }
 
             _model.Title = _model.Title.Trim();
+            if(_model.Title.Length==0){_error="A nonblank title is required.";return;}
+            if((_model.Type==WorkItemType.TASK&&!TasksEnabled)||(_model.Type==WorkItemType.STORY&&!StoriesEnabled)||(_model.Type==WorkItemType.EPIC&&!EpicsEnabled))
+            {_error="This work type is not currently available.";return;}
+            if(_model.ParentId.HasValue&&!_parents.Any(p=>p.Id==_model.ParentId.Value))
+            {_error="Choose an eligible parent or leave the work standalone.";return;}
             var result = await WorkItemApi.CreateWorkItemAsync(ProjectId, _model);
 
             if (!result.IsSuccess || result.Data is null)

@@ -8,9 +8,10 @@
     <h2 class="form-title">Choose your planning tools</h2>
 
     <p class="form-subtitle">
-        Keep things simple. Optional structures can be switched on at any time.
+        Choose which types of new work this project supports.
     </p>
 
+    <p class="info-banner">These selections are saved to the real Project Configuration API after project creation. All types can be disabled and re-enabled later. Existing work is preserved.</p>
     <div class="tool-list">
         @foreach (var tool in PlanningTools)
         {
@@ -23,7 +24,7 @@
 
                 @if (tool.Locked)
                 {
-                    <span class="included-pill">Included</span>
+                    <span class="included-pill">Core navigation</span>
                 }
                 else
                 {
@@ -40,7 +41,7 @@
     </div>
 
     <p class="hint-text">
-        No forced hierarchy: you can always create a standalone task.
+        Configuration does not grant additional permissions. Work Items access remains subject to backend authorization.
     </p>
 
 </div>

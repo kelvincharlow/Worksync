@@ -1,0 +1,17 @@
+<div class="ws-feature-selection">
+ <fieldset disabled="@Disabled" class="ws-feature-group"><legend>Work types</legend><div class="ws-feature-options">
+ @foreach(var option in new[]{("TASK","Tasks","Independent pieces of work and subtasks."),("BUG","Bugs","Report, fix and independently verify issues."),("EPIC","Epics","Optional high-level work structures."),("STORY","User stories","Optional stories, with or without an Epic.")}){
+  <label class="ws-feature-choice"><input type="checkbox" aria-label="@($"Enable {option.Item1}")" checked="@Types.Contains(option.Item1)" @onchange="e=>ToggleAsync(Types,option.Item1,e)" /><span><strong>@option.Item2</strong><small>@option.Item3</small></span></label>
+ }
+ </div>@if(Types.Count==0){<p role="status">New work creation is disabled. Existing work remains available; you can re-enable types here.</p>}</fieldset>
+ <fieldset disabled="@Disabled" class="ws-feature-group"><legend>Additional views</legend><div class="ws-feature-options">
+ @foreach(var option in new[]{("LIST","List","Browse the same Planning records in a list."),("BOARD","Board","Organize work by its current status.")}){
+  <label class="ws-feature-choice"><input type="checkbox" aria-label="@($"Enable {option.Item1}")" checked="@Views.Contains(option.Item1)" @onchange="e=>ToggleAsync(Views,option.Item1,e)" /><span><strong>@option.Item2</strong><small>@option.Item3</small></span></label>
+ }
+ </div></fieldset>
+</div>
+@code {
+ [Parameter]public List<string> Types {get;set;}=new();[Parameter]public List<string> Views {get;set;}=new();
+ [Parameter]public bool Disabled {get;set;}[Parameter]public EventCallback Changed {get;set;}
+ private async Task ToggleAsync(List<string> list,string value,ChangeEventArgs e){if(e.Value is true){if(!list.Contains(value))list.Add(value);}else list.Remove(value);await Changed.InvokeAsync();}
+}

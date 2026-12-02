@@ -1,6 +1,6 @@
 
 @page "/projects/new"
-@* @attribute [Authorize(Policy = "CanCreateProject")] *@
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "ActiveUser")]
 
 @using Worksync.Frontend.Components.Projects
 @using Worksync.Frontend.Models.Projects
@@ -8,19 +8,41 @@
 <PageTitle>New Project · Worksync</PageTitle>
 
 <WizardLayout 
+    IsBusy="@IsBusy"
+    ContinueDisabled="@RecoveryFailed"
     CurrentStep="@CurrentStep"
     TotalSteps="@TotalSteps"
-    ContinueText="@(CurrentStep == TotalSteps ? "Create project" : "Continue")"
+    ContinueText="@(CurrentStep == TotalSteps ? "Open project" : "Continue")"
     OnCancel="HandleCancel"
     OnSaveDraft="HandleSaveDraft"
     OnBack="HandleBack"
     OnContinue="HandleContinue">
     @if (!string.IsNullOrWhiteSpace(ApiErrorMessage))
 {
-    <p class="error-message">@ApiErrorMessage</p>
+    <p class="error-message" role="alert">@ApiErrorMessage</p>
+    @if (RecoveryFailed)
+    {
+        <button type="button" @onclick="RetryRecoveryAsync">Retry setup recovery</button>
+    }
+    else if (CurrentStep == 4)
+    {
+        <button type="button" disabled="@IsBusy" @onclick="RetryEligibleUsersAsync">Retry eligible users</button>
+    }
 }
 
-    @if (CurrentStep == 1)
+    @if (!string.IsNullOrWhiteSpace(CreatedProjectId))
+    {
+        <p role="status">This project is saved. Its new workspace opens only after Step 6. Leaving setup does not delete it; resume from My Projects.</p>
+    }
+    @if (Setup.StorageUnavailable)
+    {
+        <p role="alert">Setup recovery storage is unavailable. Keep this tab open; the project remains saved on the server.</p>
+    }
+    @if (RecoveryFailed)
+    {
+        <p>Setup could not be authorized or restored. You can retry recovery or cancel; no saved project is deleted.</p>
+    }
+    else if (CurrentStep == 1)
     {
         <div class="form-card">
 
@@ -34,12 +56,12 @@
 
             <div class="field">
                 <label for="projectName">
-                    Project name <span class="required">*</span>
+                    Project Name <span class="required">*</span>
                 </label>
 
-                <input id="projectName"
+                <input id="projectName" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
                        type="text"
-                       maxlength="100"
+                       maxlength="200"
                        placeholder="e.g. HR Management System"
                        class="@(NameError is not null ? "input invalid" : "input")"
                        @bind="ProjectName"
@@ -53,13 +75,11 @@
 
             <div class="field">
                 <label for="projectGoal">
-                    What are you trying to achieve?
-                    <span class="required">*</span>
+                    Project Description / Goal (optional)
                 </label>
 
-                <textarea id="projectGoal"
+                <textarea id="projectGoal" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
                           rows="3"
-                          maxlength="1000"
                           placeholder="Briefly describe the goal of this project"
                           class="@(GoalError is not null ? "input invalid" : "input")"
                           @bind="ProjectGoal"
@@ -71,11 +91,28 @@
                 }
             </div>
 
+            <div class="field">
+                <label for="requirements">Requirements (optional)</label>
+                <textarea id="requirements" class="input" rows="3" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))" @bind="Requirements" @bind:event="oninput"></textarea>
+            </div>
+            <div class="field">
+                <label for="projectScope">Project Scope (optional)</label>
+                <textarea id="projectScope" class="input" rows="3" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))" @bind="Scope" @bind:event="oninput"></textarea>
+            </div>
+            <div class="field">
+                <label for="deliverables">Expected Deliverables (optional)</label>
+                <textarea id="deliverables" class="input" rows="3" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))" @bind="Deliverables" @bind:event="oninput"></textarea>
+            </div>
+            <div class="field">
+                <label for="successCriteria">Expected Outcomes / Success Criteria (optional)</label>
+                <textarea id="successCriteria" class="input" rows="3" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))" @bind="SuccessCriteria" @bind:event="oninput"></textarea>
+            </div>
+
             <div class="field-row">
                 <div class="field">
                     <label for="startDate">Start date (optional)</label>
 
-                    <input id="startDate"
+                    <input id="startDate" disabled="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
                             type="date"
                             class="input"
                             @bind="StartDate"
@@ -84,9 +121,9 @@
                 </div>
 
                 <div class="field">
-                    <label for="targetDate">Target date (optional)</label>
+                    <label for="targetDate">Target Completion Date (optional)</label>
 
-                    <input id="targetDate"
+                    <input id="targetDate" disabled="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
                            type="date"
                            class="input"
                            min="@StartDate?.ToString("yyyy-MM-dd")"
@@ -148,6 +185,8 @@
             CurrentStep="@CurrentStep"
             TotalSteps="@TotalSteps"
             ProjectName="@ProjectName"
+            Description="@ProjectGoal" Requirements="@Requirements" Scope="@Scope"
+            Deliverables="@Deliverables" SuccessCriteria="@SuccessCriteria" StartDate="@StartDate" DueDate="@TargetDate"
             WorkApproach="@SelectedApproachDisplay"
             Visibility="Private"
             TeamMemberCount="@(TeamMembers.Count + 1)"

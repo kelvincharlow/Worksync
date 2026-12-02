@@ -201,7 +201,7 @@ else if (_bug is not null)
                                                        Dense="true"
                                                        Variant="Variant.Outlined"
                                                        Class="mb-2">
-                                                @foreach (var m in _members)
+                                                @foreach (var m in EligibleFixers)
                                                 {
                                                     if (Guid.TryParse(m.UserId, out var uid))
                                                     {
@@ -262,7 +262,7 @@ else if (_bug is not null)
                             </MudGrid>
                         }
 
-                        <!-- 4. Start Fix (Fixer when ASSIGNED or REOPENED) -->
+                        <!-- 4. Start Fix: actual service requires ASSIGNED. -->
                         @if (CanStartFix)
                         {
                             <MudPaper Class="pa-4" Elevation="0" Outlined="true">
@@ -292,25 +292,24 @@ else if (_bug is not null)
                                 @if (!_bug.VerifierId.HasValue)
                                 {
                                     <MudAlert Severity="Severity.Warning" Class="mb-3">
-                                        An independent verifier must be designated before submitting a fix.
+                                        A Manager or Technical Lead must designate an independent verifier before verification. You may submit the fix now.
                                     </MudAlert>
                                 }
 
                                 <MudStack Spacing="2">
                                     <MudTextField T="string"
-                                                  Label="Fix Summary"
+                                                  Label="Fix Summary" Immediate="true"
                                                   @bind-Value="_submitFixModel.FixSummary"
                                                   Required="true"
                                                   Lines="3"
                                                   Variant="Variant.Outlined" />
                                     <MudTextField T="string"
-                                                  Label="Reference (Optional, max 500 chars — e.g. PR or commit)"
+                                                  Label="Reference (optional)"
                                                   @bind-Value="_submitFixModel.Reference"
-                                                  MaxLength="500"
                                                   Variant="Variant.Outlined" />
                                     <MudButton Variant="Variant.Filled"
                                                Color="Color.Success"
-                                               Disabled="@(_isActionBusy || !_bug.VerifierId.HasValue || string.IsNullOrWhiteSpace(_submitFixModel.FixSummary))"
+                                               Disabled="@(_isActionBusy || string.IsNullOrWhiteSpace(_submitFixModel.FixSummary))"
                                                OnClick="SubmitFixAsync">
                                         Submit Fix
                                     </MudButton>
@@ -334,15 +333,15 @@ else if (_bug is not null)
                                     </MudRadioGroup>
 
                                     <MudTextField T="string"
-                                                  Label="Verification Notes"
+                                                  Label="Verification Notes (optional)"
                                                   @bind-Value="_verifyModel.Notes"
-                                                  Required="true"
+                                                  Required="false"
                                                   Lines="3"
                                                   Variant="Variant.Outlined" />
 
                                     <MudButton Variant="Variant.Filled"
                                                Color="@(_verifyModel.Result == VerificationResult.PASS ? Color.Success : Color.Error)"
-                                               Disabled="@(_isActionBusy || string.IsNullOrWhiteSpace(_verifyModel.Notes))"
+                                               Disabled="@_isActionBusy"
                                                OnClick="VerifyFixAsync">
                                         Submit Verification
                                     </MudButton>
@@ -499,34 +498,40 @@ else if (_bug is not null)
 
     private bool CanTriage =>
         _bug is not null
+        && !WorkspaceLoader.IsArchived
         && WorkspaceLoader.IsManagerOrLead
         && _bug.Status is WorkItemStatus.REPORTED or WorkItemStatus.TRIAGE or WorkItemStatus.REOPENED;
 
     private bool CanAssignFixer =>
         _bug is not null
+        && !WorkspaceLoader.IsArchived
         && WorkspaceLoader.IsManagerOrLead
-        && _bug.Status is WorkItemStatus.TRIAGE or WorkItemStatus.ASSIGNED or WorkItemStatus.IN_PROGRESS or WorkItemStatus.REOPENED;
+        && _bug.Status is WorkItemStatus.TRIAGE or WorkItemStatus.ASSIGNED or WorkItemStatus.REOPENED;
 
     private bool CanDesignateVerifier =>
         _bug is not null
+        && !WorkspaceLoader.IsArchived
         && WorkspaceLoader.IsManagerOrLead
-        && _bug.Status is WorkItemStatus.ASSIGNED or WorkItemStatus.IN_PROGRESS or WorkItemStatus.REOPENED;
+        && _bug.FixerId.HasValue && _bug.Status != WorkItemStatus.CLOSED;
 
     private bool CanStartFix =>
         _bug is not null
         && CurrentUserId.HasValue
+        && !WorkspaceLoader.IsArchived && (WorkspaceLoader.IsManagerOrLead || WorkspaceLoader.IsDeveloper)
         && _bug.FixerId == CurrentUserId
-        && _bug.Status is WorkItemStatus.ASSIGNED or WorkItemStatus.REOPENED;
+        && _bug.Status == WorkItemStatus.ASSIGNED;
 
     private bool CanSubmitFix =>
         _bug is not null
         && CurrentUserId.HasValue
+        && !WorkspaceLoader.IsArchived && (WorkspaceLoader.IsManagerOrLead || WorkspaceLoader.IsDeveloper)
         && _bug.FixerId == CurrentUserId
         && _bug.Status == WorkItemStatus.IN_PROGRESS;
 
     private bool CanVerifyFix =>
         _bug is not null
         && CurrentUserId.HasValue
+        && !WorkspaceLoader.IsArchived
         && _bug.VerifierId == CurrentUserId
         && _bug.FixerId != CurrentUserId
         && _bug.Status == WorkItemStatus.READY_FOR_VERIFICATION;
@@ -534,11 +539,13 @@ else if (_bug is not null)
     private bool HasAnyAvailableAction =>
         CanTriage || CanAssignFixer || CanDesignateVerifier || CanStartFix || CanSubmitFix || CanVerifyFix;
 
+    // Current start/submit endpoints require UPDATE_ASSIGNED_WORK, which excludes QA.
+    private IEnumerable<ProjectMemberApiResponse> EligibleFixers => _members.Where(m =>
+        m.Role == "MANAGER" || m.Responsibility is "TECHNICAL_LEAD" or "DEVELOPER");
+
     private IEnumerable<ProjectMemberApiResponse> EligibleVerifiers =>
-        _members.Where(m =>
-            !Guid.TryParse(m.UserId, out var uid)
-            || !_bug?.FixerId.HasValue == true
-            || uid != _bug!.FixerId!.Value);
+        _members.Where(m => Guid.TryParse(m.UserId,out var id) && id != _bug?.FixerId
+            && (WorkspaceLoader.IsManager || m.Responsibility == "QA_TESTER"));
 
     protected override async Task OnParametersSetAsync()
     {
@@ -682,7 +689,7 @@ else if (_bug is not null)
     private async Task VerifyFixAsync()
     {
         if (_bug is null) return;
-        _verifyModel.Notes = _verifyModel.Notes.Trim();
+        _verifyModel.Notes = _verifyModel.Notes?.Trim() ?? string.Empty;
 
         var ok = await ExecuteActionAsync(
             () => BugApi.VerifyBugAsync(ProjectId, _bug.Id, _verifyModel),

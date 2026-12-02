@@ -12,13 +12,13 @@ public partial class Home : IDisposable
     private ProjectContextState ProjectContext { get; set; } = default!;
 
     [Inject]
-    private IProjectService ProjectService { get; set; } = default!;
-
-    [Inject]
-    private IWorkItemService WorkItemService { get; set; } = default!;
+    private ProjectWorkspaceContextLoader WorkspaceLoader { get; set; } = default!;
 
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
+
+    [Inject] private ProjectSetupState Setup { get; set; } = default!;
+    [Inject] private Worksync.Frontend.Services.AuthState Auth { get; set; } = default!;
 
     private bool _isLoading = true;
     private string? _errorMessage;
@@ -47,6 +47,8 @@ public partial class Home : IDisposable
 
     protected override async Task OnInitializedAsync()
     {
+        if (Auth.IsActiveAdmin) { Navigation.NavigateTo("/dashboard", replace: true); return; }
+        await Setup.InitializeAsync();
         ProjectContext.OnChange += HandleProjectContextChanged;
 
         await LoadHomeDataAsync();
@@ -59,18 +61,9 @@ public partial class Home : IDisposable
 
         try
         {
-            var result = await WorkItemService.GetMyAssignedWorkAsync();
+            var result = await WorkspaceLoader.RefreshProjectsAsync();
+            if (!result.IsSuccess) _errorMessage = result.ErrorMessage;
 
-            if (result.IsSuccess && result.Data is not null)
-            {
-                _assignedWork = result.Data;
-            }
-            else
-            {
-                _assignedWork = new List<WorkItemRecord>();
-                _errorMessage = result.ErrorMessage
-                    ?? "Unable to load your assigned work.";
-            }
         }
         catch (Exception)
         {
@@ -88,46 +81,14 @@ public partial class Home : IDisposable
         if (string.IsNullOrWhiteSpace(projectId))
             return;
 
+        if (ProjectContext.IsSetupProject(projectId)) { Navigation.NavigateTo("/projects/new"); return; }
         _errorMessage = null;
 
         try
         {
-            var detailTask = ProjectService.GetProjectAsync(projectId);
-            var permissionsTask = ProjectService.GetMyPermissionsAsync(projectId);
-            var configurationTask = ProjectService.GetConfigurationAsync(projectId);
-            var preferenceTask = ProjectService.GetMyPreferencesAsync(projectId);
-
-            await Task.WhenAll(
-                detailTask,
-                permissionsTask,
-                configurationTask,
-                preferenceTask);
-
-            var detail = detailTask.Result;
-            var permissions = permissionsTask.Result;
-            var configuration = configurationTask.Result;
-            var preference = preferenceTask.Result;
-
-            if (detail.IsSuccess && detail.Data is not null &&
-                permissions.IsSuccess && permissions.Data is not null &&
-                configuration.IsSuccess && configuration.Data is not null)
-            {
-                ProjectContext.SetActiveProject(
-                    detail.Data,
-                    permissions.Data,
-                    configuration.Data,
-                    preference.Data);
-
-                Navigation.NavigateTo($"/projects/{projectId}/overview");
-            }
-            else
-            {
-                _errorMessage =
-                    detail.ErrorMessage ??
-                    permissions.ErrorMessage ??
-                    configuration.ErrorMessage ??
-                    "Unable to open this project.";
-            }
+            var load = await WorkspaceLoader.LoadAsync(projectId, forceRefresh: true);
+            if(load.IsSuccess){var entry=await WorkspaceLoader.EntryRouteAsync(projectId);if(entry.IsSuccess&&entry.Data is not null)Navigation.NavigateTo(entry.Data);else _errorMessage=entry.ErrorMessage??"Unable to resolve project landing.";}
+            else _errorMessage = load.ErrorMessage;
         }
         catch (Exception)
         {
@@ -153,6 +114,10 @@ public partial class Home : IDisposable
             _ => string.Empty
         };
     }
+
+    private static string ParticipantLabel(ProjectSummary project) => project.CurrentUserRole == ProjectRole.MEMBER
+        ? project.CurrentUserResponsibility switch { ProjectResponsibility.TECHNICAL_LEAD=>"Technical Lead",ProjectResponsibility.DEVELOPER=>"Developer",ProjectResponsibility.QA_TESTER=>"QA Tester",_=>"Member" }
+        : RoleLabel(project.CurrentUserRole);
 
     // Converts project roles into readable labels.
     private static string RoleLabel(ProjectRole role)

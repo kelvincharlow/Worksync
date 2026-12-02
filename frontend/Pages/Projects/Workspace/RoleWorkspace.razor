@@ -1,0 +1,99 @@
+@page "/projects/{ProjectId}/technical-overview"
+@page "/projects/{ProjectId}/development-overview"
+@page "/projects/{ProjectId}/testing-overview"
+@page "/projects/{ProjectId}/my-work"
+@page "/projects/{ProjectId}/my-bugs"
+@page "/projects/{ProjectId}/team-workload"
+@page "/projects/{ProjectId}/triage"
+@page "/projects/{ProjectId}/verify-queue"
+@page "/projects/{ProjectId}/reported-bugs"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy="ActiveUser")]
+@inherits ProjectPageBase
+@implements IDisposable
+@using Worksync.Frontend.Models.Projects
+@using Worksync.Frontend.Models.WorkItems.Api
+@using Worksync.Frontend.Models.Projects.Api
+@inject WorkItemApiService Work
+@inject BugApiService Bugs
+@inject NavigationManager Nav
+<header class="ws-page-header"><div><p class="ws-eyebrow">Your project workspace</p><h1>@Title</h1><p>@Context.ActiveProject?.Name</p></div></header>
+@if(Loading){<p role="status">Loading your current project work…</p>}
+else if(Error is not null){<MudAlert Severity="Severity.Error">@Error</MudAlert><MudButton OnClick="LoadAsync">Retry</MudButton>}
+else{
+
+ @if(Loader.IsArchived){<MudAlert Severity="Severity.Info">Archived project: historical work is read-only.</MudAlert>}
+ @if(IsOverview&&Summary is not null){
+  <section class="ws-metrics" aria-label="Your work summary">
+   @if(Loader.IsDeveloper){
+    <a class="ws-metric" href="@($"/projects/{ProjectId}/my-work")"><span>Assigned work</span><strong>@Summary.AssignedWork</strong><small>View your work →</small></a>
+    <div class="ws-metric"><span>In progress</span><strong>@Summary.InProgressWork</strong></div>
+    <a class="ws-metric" href="@($"/projects/{ProjectId}/my-bugs")"><span>Bugs to fix</span><strong>@Summary.BugsToFix</strong><small>Open your fix queue →</small></a>
+   }else if(Loader.IsQaTester){
+    <a class="ws-metric" href="@($"/projects/{ProjectId}/verify-queue")"><span>Fixes to verify</span><strong>@Summary.FixesToVerify</strong><small>Review designated fixes →</small></a>
+    <a class="ws-metric" href="@($"/projects/{ProjectId}/reported-bugs")"><span>Bugs I reported</span><strong>@Summary.BugsReported</strong><small>Follow your reports →</small></a>
+   }else{
+    <a class="ws-metric" href="@($"/projects/{ProjectId}/my-work")"><span>My assignments</span><strong>@Summary.AssignedWork</strong><small>View your work →</small></a>
+    <a class="ws-metric" href="@($"/projects/{ProjectId}/team-workload")"><span>Unassigned work</span><strong>@Summary.UnassignedWork</strong><small>Open team workload →</small></a>
+    <a class="ws-metric" href="@($"/projects/{ProjectId}/triage")"><span>Bugs requiring triage</span><strong>@Summary.TriageBugs</strong><small>Open triage queue →</small></a>
+   }
+  </section>
+ }
+ @if(Segment=="team-workload"){
+  <label><input type="checkbox" @bind="Unassigned" @bind:after="ResetAsync" /> Show unassigned work only</label>
+  <p>Project workload; the table is paginated. Counts below apply to this query, not just this page.</p>
+ }
+ <section class="ws-panel"><div class="ws-panel-header"><div><h2>@(IsOverview ? "Needs your attention" : Title)</h2><p>@Total matching records · @(IsOverview ? "A preview of your current queue" : "Current project data")</p></div></div>
+ @if(Rows.Count==0){<div class="ws-empty-state"><h2>You’re all caught up</h2><p>No work matches this queue.</p></div>}
+ else{<div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Work</th><th>Type</th><th>Status</th><th>Assigned to / fixer</th></tr></thead><tbody>
+ @foreach(var row in Rows.Take(IsOverview?5:int.MaxValue)){<tr><td><a href="@($"/projects/{ProjectId}/{(row.Bug?"bugs":"work-items")}/{row.Id}")">@row.Title</a></td><td>@row.Type</td><td>@row.Status</td><td>@Worksync.Frontend.Pages.Projects.WorkItems.WorkItemUiHelpers.ResolveUserName(row.Assignee,Members)</td></tr>}
+ </tbody></table></div>}
+ <div class="ws-queue-footer">
+ @if(IsOverview){<span>Showing up to 5 records</span><a href="@($"/projects/{ProjectId}/{(Loader.IsDeveloper?"my-work":Loader.IsQaTester?"verify-queue":"triage")}")">View full queue →</a>}
+ else{<span>Page @(Page+1) · @Total matching records</span><div><MudButton Disabled="@(Page==0)" OnClick="PreviousAsync">Previous queue page</MudButton><MudButton Disabled="@((long)(Page+1)*20>=Total)" OnClick="NextAsync">Next queue page</MudButton></div>}
+ </div></section>
+}
+@code {
+ protected override void OnInitialized()=>Nav.LocationChanged+=LocationChanged;
+ private void LocationChanged(object? sender,Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e){
+  var path=new Uri(e.Location).AbsolutePath;
+  if(path.StartsWith($"/projects/{ProjectId}/",StringComparison.OrdinalIgnoreCase)&&new[]{"technical-overview","development-overview","testing-overview","my-work","my-bugs","team-workload","triage","verify-queue","reported-bugs"}.Contains(path.Split('/').Last())&&Last!=ProjectId+e.Location)
+   _=InvokeAsync(async()=>{await OnParametersSetAsync();StateHasChanged();});
+ }
+ public void Dispose()=>Nav.LocationChanged-=LocationChanged;
+ private int RequestId;
+ private string Segment="",Title="Workspace",Last="";private bool IsOverview,Unassigned;
+ private int Page;private long Total;private PersonalWorkSummary? Summary;private List<Row> Rows=new();
+ private List<ProjectMemberApiResponse> Members=new();
+ private record Row(Guid Id,string Title,string Type,string Status,bool Bug,Guid? Assignee);
+ protected override async Task OnParametersSetAsync(){var key=ProjectId+Nav.Uri;if(key!=Last){Last=key;Page=0;}await LoadAsync();}
+ private Task ResetAsync(){Page=0;return LoadAsync();}
+ private async Task PreviousAsync(){Page--;await LoadAsync();}private async Task NextAsync(){Page++;await LoadAsync();}
+ private async Task LoadAsync(){
+  var request=++RequestId;Loading=true;Rows.Clear();Summary=null;Total=0;
+  try{
+   if(!await OpenAsync(ProjectAction.VIEW_INTERNAL_WORK)||request!=RequestId)return;
+   Segment=new Uri(Nav.Uri).AbsolutePath.TrimEnd('/').Split('/').Last();IsOverview=Segment.EndsWith("-overview");
+   var allowed=Segment switch{
+    "technical-overview" or "team-workload" or "triage"=>Loader.IsManagerOrLead,
+    "development-overview" or "my-bugs"=>Loader.IsDeveloper,
+    "testing-overview" or "verify-queue" or "reported-bugs"=>Loader.IsQaTester,
+    "my-work"=>!Loader.IsViewer,_=>false};
+   if(!allowed){Error="This workspace is not available for your current responsibility.";return;}
+   Title=Segment switch{"technical-overview"=>"Technical Overview","development-overview"=>"Development Overview","testing-overview"=>"Testing Overview","my-work"=>"My Assigned Work","my-bugs"=>"Bugs to Fix","team-workload"=>"Team Workload","triage"=>"Bug Triage","verify-queue"=>"Fixes to Verify",_=>"Bugs I Reported"};
+   Members=await Loader.LoadEligibleAssigneesAsync(ProjectId);if(request!=RequestId)return;
+   if(IsOverview){var summary=await Work.GetPersonalSummaryAsync(ProjectId);if(request!=RequestId)return;if(!summary.IsSuccess||summary.Data is null){Error=summary.ErrorMessage??"Unable to load personal statistics.";return;}Summary=summary.Data;}
+   bool bugQueue=Segment is "my-bugs" or "triage" or "verify-queue" or "reported-bugs" || IsOverview&&!Loader.IsDeveloper;
+   if(bugQueue){
+    var result=await Bugs.GetBugsAsync(ProjectId,page:Page,assignedToMe:Segment=="my-bugs",reportedByMe:Segment=="reported-bugs",verificationAssignedToMe:Segment=="verify-queue"||Segment=="testing-overview",triageQueue:Segment=="triage"||Segment=="technical-overview");
+    if(request!=RequestId)return;
+    if(!result.IsSuccess||result.Data is null){Error=result.ErrorMessage??"Unable to load this work queue.";return;}Total=result.Data.TotalElements;
+    Rows=result.Data.Content.Select(i=>new Row(i.Id,i.Title,"BUG",i.Status.ToString(),true,i.FixerId)).ToList();
+   }else{
+    var result=await Work.GetWorkItemsAsync(ProjectId,page:Page,assignedToMe:Segment!="team-workload",unassigned:Segment=="team-workload"&&Unassigned);
+    if(request!=RequestId)return;
+    if(!result.IsSuccess||result.Data is null){Error=result.ErrorMessage??"Unable to load this work queue.";return;}Total=result.Data.TotalElements;
+    Rows=result.Data.Content.Select(i=>new Row(i.Id,i.Title,i.Type.ToString(),i.Status.ToString(),i.Type==WorkItemType.BUG,i.AssigneeId)).ToList();
+   }
+  }finally{if(request==RequestId)Loading=false;}
+ }
+}

@@ -12,13 +12,30 @@ public partial class MainLayout
 {
     [Inject] private AuthState Auth { get; set; } = default!;
     [Inject] private ProjectContextState ProjectContext { get; set; } = default!;
-    [Inject] private IProjectService ProjectService { get; set; } = default!;
     [Inject] private ProjectWorkspaceContextLoader WorkspaceLoader { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
 
+    [Inject] private ProjectSetupState Setup { get; set; } = default!;
+
     private bool _drawerOpen = true;
-    private bool _viewsExpanded = true;
+    private string? _workspaceError;
+
+    private IReadOnlyList<ProjectSummary> NavigableProjects => ProjectContext.AccessibleProjects
+        .Where(p => !ProjectContext.IsSetupProject(p.Id)).ToList();
+
+    private static string ProjectNavIcon(string label)=>label switch {
+        "Overview" or "Technical Overview" or "Development Overview" or "Testing Overview"=>Icons.Material.Outlined.Dashboard,
+        "Planning"=>Icons.Material.Outlined.Layers,
+        "Bugs"=>Icons.Material.Outlined.BugReport,
+        "Team & Access" or "Team Workload"=>Icons.Material.Outlined.Group,
+        "Milestones / Delivery"=>Icons.Material.Outlined.Flag,
+        "Workflow Configuration" or "My Preferences"=>Icons.Material.Outlined.Tune,
+        "Project Settings"=>Icons.Material.Outlined.Settings,
+        "My Assigned Work" or "My Assignments"=>Icons.Material.Outlined.Assignment,
+        "Delivery Summary"=>Icons.Material.Outlined.Assessment,
+        _=>Icons.Material.Outlined.FolderOpen
+    };
 
     private string GreetingName => FirstNameOrDisplay;
 
@@ -37,6 +54,9 @@ public partial class MainLayout
         EffectiveWorkspaceRole.Viewer => "Viewer",
         _ => "Member"
     };
+
+    private bool IsInProjectWorkspace => ProjectContext.ActiveProject is { } project
+        && (CurrentRoute == $"projects/{project.Id}" || CurrentRoute.StartsWith($"projects/{project.Id}/", StringComparison.OrdinalIgnoreCase));
 
     private string CurrentRoute => Navigation.ToBaseRelativePath(Navigation.Uri)
         .Split('?', '#')[0]
@@ -74,6 +94,11 @@ public partial class MainLayout
             if (CurrentRoute == "admin/users") return "User Management";
             if (CurrentRoute == "profile") return "My Profile";
             if (CurrentRoute == "pending-approval") return "Approval Status";
+            if (CurrentRoute.EndsWith("/technical-overview")) return "Technical Overview";
+            if (CurrentRoute.EndsWith("/development-overview")) return "Development Overview";
+            if (CurrentRoute.EndsWith("/testing-overview")) return "Testing Overview";
+            if (CurrentRoute.EndsWith("/delivery")) return "Delivery Summary";
+            if (CurrentRoute.EndsWith("/milestones")) return "Milestones";
             if (CurrentRoute.EndsWith("/planning")) return "Planning";
             if (CurrentRoute.EndsWith("/list")) return "List view";
             if (CurrentRoute.EndsWith("/board")) return "Board view";
@@ -102,20 +127,36 @@ public partial class MainLayout
 
     protected override async Task OnInitializedAsync()
     {
-        Auth.OnChange += HandleStateChanged;
+        Auth.OnChange += HandleAuthChanged;
         ProjectContext.OnChange += HandleStateChanged;
         Navigation.LocationChanged += HandleLocationChanged;
 
         await Auth.InitializeAsync();
+        await Setup.InitializeAsync();
 
-        if (Auth.IsActiveUser && ProjectContext.AccessibleProjects.Count == 0)
+        if (Auth.IsActiveUser && !Auth.IsActiveAdmin)
         {
-            var res = await ProjectService.GetMyProjectsAsync();
-
-            if (res.IsSuccess && res.Data is not null)
-                ProjectContext.SetAccessibleProjects(res.Data);
+            var projects = await WorkspaceLoader.RefreshProjectsAsync();
+            if (!projects.IsSuccess) _workspaceError = projects.ErrorMessage;
+            var segments = CurrentRoute.Split('/');
+            if (segments.Length >= 2 && segments[0] == "projects" && Guid.TryParse(segments[1], out _))
+            {
+                if (ProjectContext.IsSetupProject(segments[1])) Navigation.NavigateTo("/projects/new", replace: true);
+                else await WorkspaceLoader.LoadAsync(segments[1], forceRefresh: true);
+            }
         }
     }
+
+    private void HandleAuthChanged() => _ = InvokeAsync(async () =>
+    {
+        if (Auth.IsActiveUser && !Auth.IsActiveAdmin)
+        {
+            await Setup.InitializeAsync();
+            var projects = await WorkspaceLoader.RefreshProjectsAsync();
+            _workspaceError = projects.IsSuccess ? null : projects.ErrorMessage;
+        }
+        StateHasChanged();
+    });
 
     private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
 
@@ -127,6 +168,8 @@ public partial class MainLayout
         LocationChangedEventArgs e) =>
         _ = InvokeAsync(StateHasChanged);
 
+    private Task OnProjectSelectedAsync(string projectId) => OnProjectChangedAsync(new ChangeEventArgs { Value = projectId });
+
     private async Task OnProjectChangedAsync(ChangeEventArgs e)
     {
         var projectId = e.Value?.ToString();
@@ -134,34 +177,11 @@ public partial class MainLayout
         if (string.IsNullOrWhiteSpace(projectId))
             return;
 
-        // Try loading real project & permissions via ProjectApiService first
-        var apiLoad = await WorkspaceLoader.LoadAsync(projectId, forceRefresh: true);
-        if (apiLoad.IsSuccess)
-        {
-            Navigation.NavigateTo($"/projects/{projectId}/overview");
-            return;
-        }
-
-        // Fallback for in-memory workspace projects
-        var detailTask = ProjectService.GetProjectAsync(projectId);
-        var permTask = ProjectService.GetMyPermissionsAsync(projectId);
-        var configTask = ProjectService.GetConfigurationAsync(projectId);
-        var prefTask = ProjectService.GetMyPreferencesAsync(projectId);
-
-        await Task.WhenAll(detailTask, permTask, configTask, prefTask);
-
-        if (detailTask.Result.IsSuccess && detailTask.Result.Data is not null
-            && permTask.Result.IsSuccess && permTask.Result.Data is not null
-            && configTask.Result.IsSuccess && configTask.Result.Data is not null)
-        {
-            ProjectContext.SetActiveProject(
-                detailTask.Result.Data,
-                permTask.Result.Data,
-                configTask.Result.Data,
-                prefTask.Result.Data);
-
-            Navigation.NavigateTo($"/projects/{projectId}/overview");
-        }
+        if (ProjectContext.IsSetupProject(projectId)) { Navigation.NavigateTo("/projects/new"); return; }
+        _workspaceError = null;
+        var load = await WorkspaceLoader.LoadAsync(projectId, forceRefresh: true);
+        if (!load.IsSuccess) { _workspaceError = load.ErrorMessage; return; }
+        if(load.IsSuccess){var entry=await WorkspaceLoader.EntryRouteAsync(projectId);if(entry.IsSuccess&&entry.Data is not null)Navigation.NavigateTo(entry.Data);else _workspaceError=entry.ErrorMessage??"Unable to resolve project landing.";}
     }
 
     private Task OpenLogoutDialogAsync() =>
@@ -174,7 +194,7 @@ public partial class MainLayout
 
     public void Dispose()
     {
-        Auth.OnChange -= HandleStateChanged;
+        Auth.OnChange -= HandleAuthChanged;
         ProjectContext.OnChange -= HandleStateChanged;
         Navigation.LocationChanged -= HandleLocationChanged;
     }

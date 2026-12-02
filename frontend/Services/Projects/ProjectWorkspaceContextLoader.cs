@@ -28,6 +28,8 @@ public class ProjectWorkspaceContextLoader
     public bool IsArchived =>
         _projectContext.IsProjectArchived;
 
+    public bool IsManager => _projectContext.ActivePermissions?.Role == ProjectRole.MANAGER;
+
     public bool IsManagerOrLead =>
         _projectContext.ActivePermissions?.Role == ProjectRole.MANAGER
         || (_projectContext.ActivePermissions?.Role == ProjectRole.MEMBER
@@ -41,14 +43,16 @@ public class ProjectWorkspaceContextLoader
         _projectContext.ActivePermissions?.Role == ProjectRole.MEMBER
         && _projectContext.ActivePermissions?.Responsibility == ProjectResponsibility.QA_TESTER;
 
-    public bool CanCreateWorkItem => !IsArchived && !IsViewer && !IsQaTester;
-    public bool CanReportBug => !IsArchived && !IsViewer;
+    public bool CanCreateWorkItem => !IsArchived && new[]{ProjectAction.CREATE_TASK,ProjectAction.CREATE_EPIC,ProjectAction.CREATE_STORY}.Any(_projectContext.Can);
+    public bool CanReportBug => _projectContext.CanMutate(ProjectAction.REPORT_BUG);
 
-    public bool ListViewEnabled => _projectContext.ActiveConfiguration?.ListViewEnabled ?? true;
-    public bool BoardViewEnabled => _projectContext.ActiveConfiguration?.BoardViewEnabled ?? true;
+    public bool ListViewEnabled => _projectContext.ActiveConfiguration?.ListViewEnabled ?? false;
+    public bool BoardViewEnabled => _projectContext.ActiveConfiguration?.BoardViewEnabled ?? false;
 
-    public async Task<ProjectWorkspaceLoadResult> LoadAsync(string projectId, bool forceRefresh = false)
+    public async Task<ProjectWorkspaceLoadResult> LoadAsync(string projectId, bool forceRefresh = false, bool activateCompletedSetup = false)
     {
+        if (_projectContext.IsSetupProject(projectId) && !activateCompletedSetup)
+            return ProjectWorkspaceLoadResult.Fail("This project's setup is incomplete. Resume the wizard to open its workspace.", 409);
         if (!forceRefresh
             && _projectContext.HasActiveProject
             && string.Equals(_projectContext.ActiveProject?.Id, projectId, StringComparison.OrdinalIgnoreCase)
@@ -57,11 +61,14 @@ public class ProjectWorkspaceContextLoader
             return ProjectWorkspaceLoadResult.Success(_projectContext.ActiveProject!, _projectContext.ActivePermissions);
         }
 
+        var accountId = _authState.User?.Id;
         var projectTask = _projectApi.GetProjectAsync(projectId);
         var permTask = _projectApi.GetMyPermissionsAsync(projectId);
 
         await Task.WhenAll(projectTask, permTask);
 
+        if (!_authState.IsActiveUser || accountId != _authState.User?.Id)
+            return ProjectWorkspaceLoadResult.Fail("The account changed. Please reopen your workspace.", 401);
         var projectResult = projectTask.Result;
         if (!projectResult.IsSuccess || projectResult.Data is null)
         {
@@ -70,10 +77,10 @@ public class ProjectWorkspaceContextLoader
                 projectResult.StatusCode);
         }
 
+        if (!permTask.Result.IsSuccess || permTask.Result.Data is null)
+            return ProjectWorkspaceLoadResult.Fail(permTask.Result.ErrorMessage ?? "Unable to load project permissions.", permTask.Result.StatusCode);
         var project = projectResult.Data;
-        var permissionsApi = permTask.Result.IsSuccess && permTask.Result.Data is not null
-            ? permTask.Result.Data
-            : project.Permissions;
+        var permissionsApi = permTask.Result.Data;
 
         var detail = new ProjectDetail
         {
@@ -81,6 +88,7 @@ public class ProjectWorkspaceContextLoader
             Name = project.Name,
             Description = project.Description ?? string.Empty,
             Requirements = project.Requirements,
+            Scope = project.Scope,
             Deliverables = project.Deliverables,
             Expectations = project.SuccessCriteria,
             OwnerUserId = project.OwnerUserId,
@@ -107,18 +115,49 @@ public class ProjectWorkspaceContextLoader
         var config = new ProjectConfigurationModel
         {
             ProjectId = project.Id,
-            ListViewEnabled = enabledViews.Count == 0 || enabledViews.Contains("LIST", StringComparer.OrdinalIgnoreCase),
-            BoardViewEnabled = enabledViews.Count == 0 || enabledViews.Contains("BOARD", StringComparer.OrdinalIgnoreCase),
-            EpicsEnabled = enabledTypes.Count == 0 || enabledTypes.Contains("EPIC", StringComparer.OrdinalIgnoreCase),
-            StoriesEnabled = enabledTypes.Count == 0 || enabledTypes.Contains("STORY", StringComparer.OrdinalIgnoreCase),
-            MilestonesEnabled = enabledViews.Contains("MILESTONES", StringComparer.OrdinalIgnoreCase),
-            ReportsEnabled = enabledViews.Count == 0 || enabledViews.Contains("REPORTS", StringComparer.OrdinalIgnoreCase),
-            ActivityEnabled = enabledViews.Contains("ACTIVITY", StringComparer.OrdinalIgnoreCase)
+            ListViewEnabled = enabledViews.Contains("LIST", StringComparer.OrdinalIgnoreCase),
+            BoardViewEnabled = enabledViews.Contains("BOARD", StringComparer.OrdinalIgnoreCase),
+            EpicsEnabled = enabledTypes.Contains("EPIC", StringComparer.OrdinalIgnoreCase),
+            StoriesEnabled = enabledTypes.Contains("STORY", StringComparer.OrdinalIgnoreCase),
+            MilestonesEnabled = effectivePermissions.AllowedActions.Contains(ProjectAction.VIEW_PROJECT_MILESTONES),
+            ReportsEnabled = false,
+            ActivityEnabled = false
         };
 
+        if (_projectContext.IsSetupProject(projectId) && !activateCompletedSetup)
+            return ProjectWorkspaceLoadResult.Fail("Resume project setup before opening this workspace.", 409);
         _projectContext.SetActiveProject(detail, effectivePermissions, config);
 
         return ProjectWorkspaceLoadResult.Success(detail, effectivePermissions);
+    }
+
+    public async Task<ApiResult<string>> EntryRouteAsync(string projectId) {
+        var load=await LoadAsync(projectId,forceRefresh:true);
+        if(!load.IsSuccess)return ApiResult<string>.Fail(load.ErrorMessage??"Project unavailable",load.StatusCode);
+        if(IsViewer)return ApiResult<string>.Ok($"/projects/{projectId}/delivery");
+        if(IsManager)return ApiResult<string>.Ok($"/projects/{projectId}/overview");
+        var preferences=await _projectApi.GetPreferencesAsync(projectId);
+        if(!preferences.IsSuccess||preferences.Data is null)return ApiResult<string>.Fail(preferences.ErrorMessage??"Preferences unavailable",preferences.StatusCode);
+        var suffix=preferences.Data.EffectiveLandingPage switch {
+            "TECHNICAL_OVERVIEW"=>"technical-overview","DEVELOPMENT_OVERVIEW"=>"development-overview","TESTING_OVERVIEW"=>"testing-overview",
+            "LIST" when ListViewEnabled=>"list","BOARD" when BoardViewEnabled=>"board",_=>"planning"};
+        return ApiResult<string>.Ok($"/projects/{projectId}/{suffix}");
+    }
+
+    public async Task<ApiResult<List<ProjectSummary>>> RefreshProjectsAsync()
+    {
+        var accountId = _authState.User?.Id;
+        var result = await _projectApi.GetMyProjectsAsync();
+        if (!_authState.IsActiveUser || accountId != _authState.User?.Id)
+            return ApiResult<List<ProjectSummary>>.Fail("The account changed. Please reopen your workspace.");
+        if (!result.IsSuccess || result.Data is null)
+            return ApiResult<List<ProjectSummary>>.Fail(result.ErrorMessage ?? "Unable to load projects.", result.StatusCode);
+        var projects = result.Data.Select(p => new ProjectSummary {
+            Id = p.Id, Name = p.Name, Status = p.Status, CurrentUserRole = p.Role,
+            CurrentUserResponsibility = p.Responsibility, IsCurrentUserOwner = p.IsOwner
+        }).ToList();
+        _projectContext.SetAccessibleProjects(projects);
+        return ApiResult<List<ProjectSummary>>.Ok(projects);
     }
 
     public async Task<List<ProjectMemberApiResponse>> LoadEligibleAssigneesAsync(string projectId)

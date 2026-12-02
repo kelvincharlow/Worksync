@@ -33,6 +33,7 @@ public partial class UserReviewDialog
     {
         "approve" => "Approve registration",
         "grant-project-create" => "Grant Project Creation Access",
+        "revoke-project-create" => "Revoke Project Creation Access",
         "reject" => "Reject registration",
         "block" => "Block account",
         "unblock" => "Unblock account",
@@ -43,6 +44,7 @@ public partial class UserReviewDialog
     {
         "approve" => "The user will become ACTIVE and gain access according to their role.",
         "grant-project-create" => "This will allow the user to create new projects in WorkSync. Their existing permissions will be preserved.",
+        "revoke-project-create" => "Remove only PROJECT_CREATE; preserve all other organization permissions and existing project memberships.",
         "reject" => "The registration will become REJECTED. Rejected accounts cannot sign in.",
         "block" => "The account will become BLOCKED and immediately lose access to protected endpoints.",
         "unblock" => "The blocked account will return to ACTIVE status.",
@@ -142,6 +144,16 @@ private async Task ApplyActionAsync()
 
     try
     {
+        if (_pendingAction is "grant-project-create" or "revoke-project-create")
+        {
+            var current = await UserApi.GetAdminUserByIdAsync(_user.Id);
+            if (!current.IsSuccess || current.Data is null)
+            {
+                _actionError = current.ErrorMessage ?? "Unable to refresh account permissions.";
+                return;
+            }
+            _user = current.Data;
+        }
         var result = _pendingAction switch
         {
             "approve" => await UserApi.ApproveUserAsync(_user.Id),
@@ -160,6 +172,9 @@ private async Task ApplyActionAsync()
                     .Append("PROJECT_CREATE")
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList()),
+
+            "revoke-project-create" => await UserApi.UpdateUserPermissionsAsync(
+                _user.Id, _user.Permissions.Where(p => !string.Equals(p, "PROJECT_CREATE", StringComparison.OrdinalIgnoreCase)).ToList()),
 
             _ => ApiResult<UserRecord>.Fail("Unsupported action.")
         };
