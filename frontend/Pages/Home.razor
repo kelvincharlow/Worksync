@@ -18,7 +18,7 @@
             <div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Project</th><th>Your role</th><th>Status</th></tr></thead><tbody>
             @foreach (var project in Projects)
             {
-                <tr @key="project.Id"><td><button type="button" class="ws-project-open" @onclick="() => OpenProjectAsync(project.Id)"><span class="ws-project-avatar">@ProjectMonogram(project.Name)</span><span>@project.Name @if(ProjectContext.IsSetupProject(project.Id)){<small>Resume setup</small>}</span><MudIcon Icon="@Icons.Material.Outlined.ArrowForward" Size="Size.Small" /></button></td><td>@(project.IsCurrentUserOwner ? "Owner" : ParticipantLabel(project))</td><td><span class="ws-pill">@project.Status</span></td></tr>
+                <tr @key="project.Id"><td><button type="button" class="ws-project-open" data-project-id="@project.Id" @onclick="() => OpenProjectAsync(project.Id)"><span class="ws-project-avatar" aria-hidden="true">@ProjectMonogram(project.Name)</span><span>@project.Name @if(ProjectContext.IsSetupProject(project.Id)){<small>Resume setup</small>}</span><MudIcon Icon="@Icons.Material.Outlined.ArrowForward" Size="Size.Small" /></button></td><td>@(project.IsCurrentUserOwner ? "Owner" : ParticipantLabel(project))</td><td><span class="ws-pill">@project.Status</span></td></tr>
             }
             </tbody></table></div>
         </section>

@@ -138,6 +138,18 @@ foreach(var landing in new[]{"DEVELOPMENT_OVERVIEW","PLANNING","BOARD"}){
  Check(entry.IsSuccess&&entry.Data!.EndsWith(landing switch{"DEVELOPMENT_OVERVIEW"=>"development-overview","BOARD"=>"board",_=>"planning"}),"Project entry honors backend effective "+landing);
 }
 transport.Override=null;
+// A chooser must retain distinct projects beyond the backend's maximum page size.
+var chooserPages=new List<int>();
+transport.Override=request=>{
+ var pageNumber=int.Parse(request.RequestUri!.Query.TrimStart('?').Split('&').Single(q=>q.StartsWith("page=")).Split('=')[1]);chooserPages.Add(pageNumber);
+ var rows=Enumerable.Range(pageNumber*100,Math.Max(0,Math.Min(100,101-pageNumber*100))).Select(i=>new{id=$"{i+1:00000000}-0000-4000-8000-000000000000",name=$"Paged project {i}",role="MANAGER",isOwner=true,status="ACTIVE"});
+ return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(new{content=rows,totalElements=101}))};
+};
+var chooserProjects=await api.GetMyProjectsAsync();
+Check(chooserProjects.IsSuccess&&chooserProjects.Data?.Count==101&&chooserProjects.Data.Select(p=>p.Id).Distinct().Count()==101,"Chooser retains 101 distinct projects across API pages");
+Check(chooserPages.SequenceEqual(new[]{0,1}),"Chooser requests subsequent pages until the advertised total is collected");
+Check(chooserProjects.Data!.Any(p=>p.Name=="Paged project 100"),"A project beyond the first 100 remains selectable");
+transport.Override=null;
 var allRoutes=Directory.GetFiles("frontend","*.razor",SearchOption.AllDirectories)
  .SelectMany(file=>System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file),"@page\\s+\"([^\"]+)\"")
  .Select(match=>System.Text.RegularExpressions.Regex.Replace(match.Groups[1].Value.ToLowerInvariant(),"\\{[^}]+\\}","{param}"))).ToList();
