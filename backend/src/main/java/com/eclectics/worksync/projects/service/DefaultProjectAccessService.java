@@ -18,8 +18,26 @@ public class DefaultProjectAccessService implements ProjectAccessService {
     private final ProjectRepository projects;
     private final ProjectMemberRepository members;
     private final UserService users;
+    @org.springframework.beans.factory.annotation.Autowired private com.eclectics.worksync.users.service.UserDirectoryService directory;
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager em;
     public DefaultProjectAccessService(ProjectRepository projects, ProjectMemberRepository members, UserService users) {
         this.projects = projects; this.members = members; this.users = users;
+    }
+    @Override
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY,
+        isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED, readOnly=false)
+    public void lockForMutation(UUID projectId, UUID actorId, ProjectAction action, String creationType) {
+        // V7's lifecycle lock serializes account changes for actor AND assignment targets.
+        try { directory.lockActiveActorForMembershipWrite(actorId); }
+        catch(UserNotFoundException unavailable) { throw new ProjectAccessDeniedException(); }
+        Project project=projects.lockById(projectId).orElseThrow(ProjectNotFoundException::new);
+        em.refresh(project);
+        ProjectMember member=members.findByProjectIdAndUserId(projectId,actorId).orElseThrow(ProjectNotFoundException::new);
+        em.refresh(member);
+        requireAction(projectId,actorId,action);
+        if(project.getStatus()==ProjectStatus.ARCHIVED)throw new ProjectArchivedException();
+        if(creationType!=null && !project.getEnabledWorkTypes().contains(ProjectWorkType.valueOf(creationType)))
+            throw new ProjectFeatureDisabledException();
     }
     @Override
     public ProjectMemberAccess getMemberAccess(UUID projectId, UUID actorUserId) {
@@ -48,6 +66,7 @@ public class DefaultProjectAccessService implements ProjectAccessService {
             case VIEW_INTERNAL_WORK, REPORT_BUG -> internal;
             case CREATE_EPIC, CREATE_STORY, ASSIGN_WORK, TRIAGE_BUG, DESIGNATE_BUG_VERIFIER -> manager || lead;
             case CREATE_TASK, UPDATE_ASSIGNED_WORK -> manager || lead || developer;
+            case VERIFY_DESIGNATED_BUG -> internal;
         };
         if (!allowed) throw new ProjectAccessDeniedException();
         if (action != ProjectAction.VIEW_DELIVERY && action != ProjectAction.VIEW_INTERNAL_WORK
@@ -76,10 +95,7 @@ public class DefaultProjectAccessService implements ProjectAccessService {
     }
     private void requireActive(UUID userId) {
         Objects.requireNonNull(userId, "userId is required");
-        try {
-            if (users.getUserById(userId).status() != AccountStatus.ACTIVE) throw new ProjectAccessDeniedException();
-        } catch (UserNotFoundException missing) {
-            throw new ProjectAccessDeniedException();
-        }
+        // Scalar Users lookup avoids stale managed User entities in a joined transaction.
+        if(directory.findActive(userId).isEmpty())throw new ProjectAccessDeniedException();
     }
 }

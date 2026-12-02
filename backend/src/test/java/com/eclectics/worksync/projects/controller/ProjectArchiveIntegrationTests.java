@@ -87,7 +87,7 @@ class ProjectArchiveIntegrationTests {
         mvc.perform(patch(path()).header("Authorization",token(owner))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ARCHIVED")).andExpect(jsonPath("$.ownerUserId").value(owner.id().toString()))
                 .andExpect(jsonPath("$.permissions.isOwner").value(true)).andExpect(jsonPath("$.permissions.role").value("MANAGER"))
-                .andExpect(jsonPath("$.permissions.actions").value(org.hamcrest.Matchers.containsInAnyOrder("VIEW_PROJECT","VIEW_PROJECT_TEAM","VIEW_PROJECT_CONFIGURATION","VIEW_PROJECT_MILESTONES")))
+                .andExpect(jsonPath("$.permissions.actions").value(org.hamcrest.Matchers.containsInAnyOrder("VIEW_INTERNAL_WORK","VIEW_PROJECT","VIEW_PROJECT_TEAM","VIEW_PROJECT_CONFIGURATION","VIEW_PROJECT_MILESTONES")))
                 .andExpect(jsonPath("$.permissions.configuration.enabledViews[0]").value("LIST"));
         var after=jdbc.queryForMap("SELECT * FROM projects WHERE id=?",project);
         assertThat(((java.sql.Timestamp)after.get("updated_at")).toInstant()).isAfter(((java.sql.Timestamp)before.get("updated_at")).toInstant());

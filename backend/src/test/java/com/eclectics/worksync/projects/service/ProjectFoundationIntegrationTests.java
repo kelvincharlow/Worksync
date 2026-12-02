@@ -33,7 +33,7 @@ class ProjectFoundationIntegrationTests {
     @Configuration @org.springframework.context.annotation.Profile("projects-foundation-test") @EnableAutoConfiguration
     @EntityScan(basePackageClasses = {Project.class, User.class})
     @EnableJpaRepositories(basePackageClasses = {ProjectRepository.class, UserRepository.class})
-    @Import({ProjectService.class, DefaultProjectAccessService.class, UserService.class})
+    @Import({ProjectService.class, DefaultProjectAccessService.class, UserService.class, com.eclectics.worksync.users.service.UserDirectoryService.class})
     static class TestApplication { }
     @MockitoBean JavaMailSender mailSender;
     @Autowired ProjectRepository projects;

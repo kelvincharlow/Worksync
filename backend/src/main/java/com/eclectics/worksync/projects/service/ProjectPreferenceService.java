@@ -28,7 +28,8 @@ public class ProjectPreferenceService {
   var id=new ProjectPreferenceId(project,actor);
   var saved=preferences.findById(id).orElseGet(()->new ProjectWorkspacePreference(id));
   if(em.contains(saved))em.refresh(saved);
-  return ProjectPreferenceResponse.from(project,actor,saved);
+  return ProjectPreferenceResponse.resolve(project,actor,saved,projects.findById(project).orElseThrow(ProjectNotFoundException::new),
+   members.findByProjectIdAndUserId(project,actor).orElseThrow(ProjectNotFoundException::new),em.contains(saved));
  }
  @Transactional(isolation=Isolation.READ_COMMITTED)
  public ProjectPreferenceResponse update(UUID projectId,UUID actor,UpdateProjectPreferenceRequest request){
@@ -41,6 +42,7 @@ public class ProjectPreferenceService {
   var saved=preferences.findById(id).orElse(null);
   if(saved==null){saved=new ProjectWorkspacePreference(id);em.persist(saved);}else em.refresh(saved);
   saved.apply(request);em.flush();
-  return ProjectPreferenceResponse.from(projectId,actor,saved);
+  return ProjectPreferenceResponse.resolve(projectId,actor,saved,project,
+   members.findByProjectIdAndUserId(projectId,actor).orElseThrow(ProjectNotFoundException::new),true);
  }
 }

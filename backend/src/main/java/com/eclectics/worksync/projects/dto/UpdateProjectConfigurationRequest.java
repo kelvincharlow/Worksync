@@ -21,7 +21,7 @@ public class UpdateProjectConfigurationRequest {
     @JsonAnySetter public void unknown(String key,Object value) { throw new IllegalArgumentException("Unsupported configuration field"); }
     public void validate() {
         if(views==null && types==null)throw new IllegalArgumentException("Empty configuration patch");
-        if((views!=null&&!views.isEmpty()) || (types!=null&&!types.isEmpty()))throw new IllegalArgumentException("Unavailable feature");
+
     }
     public Set<ProjectOptionalView> views(){ return views; }
     public Set<ProjectWorkType> types(){ return types; }

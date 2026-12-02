@@ -9,6 +9,10 @@ import java.util.UUID;
  * Guard methods without an actor parameter never replace requireAction/getMemberAccess.
  */
 public interface ProjectAccessService {
+    /** MANDATORY writable READ_COMMITTED. Lifecycle -> Project lock, held through caller commit.
+     * Call before reading/locking Work Items. null creationType means completion of existing work.
+     */
+    void lockForMutation(UUID projectId, UUID actorUserId, ProjectAction action, String creationType);
     void requireAction(UUID projectId, UUID actorUserId, ProjectAction action);
     void requireWritable(UUID projectId);
     void requireAssignableMember(UUID projectId, UUID targetUserId);
