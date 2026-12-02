@@ -16,7 +16,7 @@ info:
     Modules 2/3 (V13 agreement): project creation, eligible-user lookup and membership GET/POST are merged into main.
     Project GET list/details and PATCH details, permissions, ownership transfer, configuration, milestones and archive are merged through PR #25.
     Work Items core, relationships, assignments, Bugs lifecycle and work summaries are merged through PR #13, PR #24 and PR #26.
-    Preference GET/PATCH is implemented on feature/projects-workspace-preferences, not yet main; remaining Projects operations remain planned. Delivery progress is merged through PR #27.
+    Preference GET/PATCH with V11 persistence is merged into main; remaining Projects operations remain planned. Delivery progress is merged through PR #27.
     See docs/api-contract.md for authority rules and
     explicitly unresolved/proposed choices; x-contract-decision marks proposals.
     Existing Module 1 operations and behavior are unchanged.
@@ -1101,7 +1101,7 @@ paths:
         receives VIEW_PROJECT, VIEW_PROJECT_TEAM, UPDATE_PROJECT_DETAILS, SELECT_ELIGIBLE_USERS, ADD_PROJECT_MEMBER,
         ADD_PROJECT_MANAGER, TRANSFER_PROJECT_OWNERSHIP, VIEW_PROJECT_CONFIGURATION and UPDATE_PROJECT_CONFIGURATION, VIEW_PROJECT_MILESTONES, CREATE_PROJECT_MILESTONE, UPDATE_PROJECT_MILESTONE and ARCHIVE_PROJECT. Additional MANAGER lacks all three Owner-only actions. MEMBER responsibilities receive only
         VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, VIEW_PROJECT_MILESTONES, VIEW_PROJECT_PREFERENCES and UPDATE_PROJECT_PREFERENCES. VIEWER receives only VIEW_PROJECT. Archived Members retain VIEW_PROJECT_PREFERENCES but not UPDATE_PROJECT_PREFERENCES. Archived projects expose read actions
-        only. Internal configuration comes from V8 persistence; optional features remain unavailable for activation. Work/delivery/demotion/removal actions remain unadvertised. ARCHIVE_PROJECT is Owner-only and absent after archiving. Hints never replace operation-specific authorization or publish content.'
+        only. Internal configuration comes from V8 persistence; supported optional features are configurable. Implemented Work Items actions are advertised; publication, demotion and removal remain unadvertised. ARCHIVE_PROJECT is Owner-only and absent after archiving. Hints never replace operation-specific authorization or publish content.'
       security:
       - BearerAuth: []
       x-authorization: Current project participant (MANAGER, MEMBER, VIEWER); Viewer receives only whitelisted client-safe
@@ -1135,7 +1135,8 @@ paths:
       description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
         per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
         non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
-        returns 403. Authorization: Owner/MANAGER or MEMBER (TECHNICAL_LEAD, DEVELOPER, QA_TESTER); never VIEWER. Persisted V8 settings; archived internal reads remain available. '
+        returns 403. Authorization: Owner/MANAGER or MEMBER (TECHNICAL_LEAD, DEVELOPER, QA_TESTER); never VIEWER.
+        Persisted V8 settings; archived internal reads remain available. '
       security:
       - BearerAuth: []
       x-authorization: Owner/MANAGER or MEMBER (TECHNICAL_LEAD, DEVELOPER, QA_TESTER); never VIEWER.
@@ -1164,10 +1165,10 @@ paths:
       operationId: updateProjectConfiguration
       summary: Update project-wide configuration
       x-implementation-status: implemented
-      description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
-        per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
-        non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
-        returns 403. Authorization: Owner or additional MANAGER; not ordinary MEMBER/VIEWER. Writable READ_COMMITTED; Users lifecycle lock precedes Project row lock. Omission preserves a collection; empty arrays clear it. All nonempty selections are currently unavailable and return sanitized 400. '
+      description: ACTIVE Owner/MANAGER only; archived mutations return 409. Writable READ_COMMITTED, lifecycle then
+        Project lock and refreshed membership. Support LIST/BOARD and EPIC/STORY/TASK/BUG; omission preserves, empty
+        arrays clear, null/duplicates/unknown/scalar/empty patch return safe 400. Disabling types prevents new creation
+        only and never deletes or blocks authorized completion of existing work.
       security:
       - BearerAuth: []
       x-authorization: Owner or additional MANAGER; not ordinary MEMBER/VIEWER.
@@ -1516,12 +1517,10 @@ paths:
       operationId: createWorkItem
       summary: Create epic, story or task
       x-implementation-status: implemented
-      description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
-        per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
-        non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
-        returns 403. Authorization: MANAGER or MEMBER/TECHNICAL_LEAD; not DEVELOPER, QA_TESTER or VIEWER. DEVELOPER
-        may create TASK assigned automatically to self only; QA/Viewer denied. Type must be enabled; unknown/cross-project
-        parent or milestone 404; invalid hierarchy/assignment state 409.'
+      description: 'Current ACTIVE Manager/Technical Lead may create enabled EPIC, STORY or TASK; Developer may create
+        an enabled self-assigned TASK. BUG is rejected here: use specialized POST /bugs with required evidence. Optional
+        hierarchy; standalone Tasks and Stories allowed. Creation checks enabled type under the Project write lock.
+        Disabled type returns 409 PROJECT_WORK_TYPE_DISABLED. No type setting grants role authority.'
       security:
       - BearerAuth: []
       x-authorization: MANAGER or MEMBER/TECHNICAL_LEAD; not DEVELOPER, QA_TESTER or VIEWER. DEVELOPER may create
@@ -1557,12 +1556,9 @@ paths:
       operationId: listWorkItems
       summary: Query internal work for List/Board/backlog
       x-implementation-status: implemented
-      description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
-        per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
-        non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
-        returns 403. Authorization: Owner/MANAGER or MEMBER (TECHNICAL_LEAD, DEVELOPER, QA_TESTER); never VIEWER.
-        BUG records use BugResponse union variant. Scope filters to authorized project; invalid filter/type combinations
-        400; disabled optional view 409. No home-wide cross-project endpoint is introduced.'
+      description: Current ACTIVE internal project participant required. Database-filtered queries with stable ordering
+        and accurate totals. Current-user selectors derive identity from the principal; conflicting personal selectors
+        return 400. No Viewer access. Offset must not exceed Integer.MAX_VALUE and size must be 1..100.
       security:
       - BearerAuth: []
       x-authorization: Owner/MANAGER or MEMBER (TECHNICAL_LEAD, DEVELOPER, QA_TESTER); never VIEWER.
@@ -1596,34 +1592,6 @@ paths:
         schema:
           $ref: '#/components/schemas/WorkItemStatus'
         description: Ordinary work status; for BUG use bugStatus.
-      - name: bugStatus
-        in: query
-        schema:
-          $ref: '#/components/schemas/BugStatus'
-      - name: priority
-        in: query
-        schema:
-          $ref: '#/components/schemas/WorkItemPriority'
-      - name: assigneeId
-        in: query
-        schema:
-          type: string
-          format: uuid
-      - name: parentId
-        in: query
-        schema:
-          type: string
-          format: uuid
-      - name: milestoneId
-        in: query
-        schema:
-          type: string
-          format: uuid
-      - name: view
-        in: query
-        schema:
-          $ref: '#/components/schemas/ProjectView'
-        description: LIST/BOARD must be enabled; presentation never changes record authorization.
       - name: sort
         in: query
         schema:
@@ -1634,6 +1602,18 @@ paths:
           - PRIORITY_DESC
           default: CREATED_AT_DESC
         description: Proposed whitelist; append id as deterministic tie-breaker, null due dates last.
+      - name: assignedToMe
+        in: query
+        schema:
+          type: boolean
+          default: false
+        description: Current principal assignee; excludes Bugs when type is omitted.
+      - name: unassigned
+        in: query
+        schema:
+          type: boolean
+          default: false
+        description: Unassigned work; mutually exclusive with assignedToMe.
   /projects/{projectId}/work-items/{workItemId}:
     get:
       tags:
@@ -1941,11 +1921,9 @@ paths:
       operationId: listBugs
       summary: Query internal bug queues
       x-implementation-status: implemented
-      description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
-        per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
-        non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
-        returns 403. Authorization: Owner/MANAGER or MEMBER (TECHNICAL_LEAD, DEVELOPER, QA_TESTER); never VIEWER.
-        Fixed createdAt DESC, id DESC; role-aware queues do not enlarge visibility.'
+      description: Current ACTIVE internal project participant required. Database-filtered queries with stable ordering
+        and accurate totals. Current-user selectors derive identity from the principal; conflicting personal selectors
+        return 400. No Viewer access. Offset must not exceed Integer.MAX_VALUE and size must be 1..100.
       security:
       - BearerAuth: []
       x-authorization: Owner/MANAGER or MEMBER (TECHNICAL_LEAD, DEVELOPER, QA_TESTER); never VIEWER.
@@ -1974,46 +1952,30 @@ paths:
         in: query
         schema:
           $ref: '#/components/schemas/BugStatus'
-      - name: severity
+      - name: assignedToMe
         in: query
         schema:
-          $ref: '#/components/schemas/BugSeverity'
-      - name: priority
+          type: boolean
+          default: false
+        description: Current principal is the BugDetails fixer; excludes CLOSED by default unless an explicit status is supplied.
+      - name: reportedByMe
         in: query
         schema:
-          $ref: '#/components/schemas/WorkItemPriority'
-      - name: fixerUserId
+          type: boolean
+          default: false
+        description: Current principal is reporter.
+      - name: verificationAssignedToMe
         in: query
         schema:
-          type: string
-          format: uuid
-      - name: verifierUserId
+          type: boolean
+          default: false
+        description: Current principal is designated verifier and status is READY_FOR_VERIFICATION.
+      - name: triageQueue
         in: query
         schema:
-          type: string
-          format: uuid
-      - name: reporterUserId
-        in: query
-        schema:
-          type: string
-          format: uuid
-      - name: queue
-        in: query
-        schema:
-          type: string
-          enum:
-          - ALL
-          - MY_FIXES
-          - MY_VERIFICATIONS
-          - REPORTED_BY_ME
-          - TRIAGE
-        description: Actor-specific queues derive identity from principal; choosing a queue never grants action authority.
-          MY_VERIFICATIONS filters designated READY_FOR_VERIFICATION bugs.
-      - name: triageOutcome
-        in: query
-        description: Recorded triage disposition; INVALID/DUPLICATE are not workflow statuses.
-        schema:
-          $ref: '#/components/schemas/BugTriageOutcome'
+          type: boolean
+          default: false
+        description: REPORTED, TRIAGE or REOPENED project bugs.
   /projects/{projectId}/bugs/{bugId}:
     get:
       tags:
@@ -2428,17 +2390,9 @@ paths:
       operationId: getClientDeliveryProgress
       summary: Read client-safe progress aggregate
       x-implementation-status: implemented
-      description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
-        per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
-        non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
-        returns 403. Authorization: Current project participant (MANAGER, MEMBER, VIEWER); Viewer receives only whitelisted
-        client-safe fields.  Unpublished by default. Manager must explicitly approve the exact milestone fields or
-        client-safe aggregate snapshot for publication; mere internal existence/completion or project membership never
-        publishes data. M2 owns publication authorization and Viewer projection; M3 supplies only sanitized approved
-        aggregate inputs. Approval persistence, endpoint, revocation and snapshot freshness are a planned contract
-        decision, not an implemented feature. Until a reviewed approval mechanism exists, return no milestones and
-        null progress/status, never internal fallbacks. Internal tasks/bugs, assignees/team, technical notes, private
-        activity, counts and sensitive project brief excluded.'
+      description: Current ACTIVE participant required, including Viewer. Returns publicationStatus UNPUBLISHED and
+        null metrics until explicit publication is implemented. Does not read internal work to form an unpublished
+        client snapshot.
       security:
       - BearerAuth: []
       x-authorization: Current project participant (MANAGER, MEMBER, VIEWER); Viewer receives only whitelisted client-safe
@@ -2462,7 +2416,39 @@ paths:
           $ref: '#/components/responses/M2M3Conflict'
       parameters:
       - $ref: '#/components/parameters/ProjectId'
-
+  /projects/{projectId}/work-summary/me:
+    get:
+      tags:
+      - Work Items
+      operationId: getPersonalWorkSummary
+      summary: Read current-user work counters
+      x-implementation-status: implemented
+      description: ACTIVE internal participant; identity from principal. Database counts over the entire query, never
+        current-page statistics. assignedWork/inProgressWork exclude Bugs; bugsToFix uses current fixer; fixesToVerify
+        uses designated verifier and READY_FOR_VERIFICATION; bugsReported uses reporter. triageBugs/unassignedWork
+        are explicitly project-wide coordination counts.
+      security:
+      - BearerAuth: []
+      x-authorization: Owner/MANAGER or MEMBER (TECHNICAL_LEAD, DEVELOPER, QA_TESTER); never VIEWER.
+      responses:
+        '200':
+          description: Successful operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalWorkSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/M2M3Conflict'
+      parameters:
+      - $ref: '#/components/parameters/ProjectId'
 components:
   securitySchemes:
     BearerAuth:
@@ -2595,6 +2581,46 @@ components:
             $ref: '#/components/schemas/ApiError'
 
   schemas:
+    PersonalWorkSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - assignedWork
+      - inProgressWork
+      - bugsToFix
+      - fixesToVerify
+      - bugsReported
+      - triageBugs
+      - unassignedWork
+      properties:
+        assignedWork:
+          type: integer
+          format: int64
+          minimum: 0
+        inProgressWork:
+          type: integer
+          format: int64
+          minimum: 0
+        bugsToFix:
+          type: integer
+          format: int64
+          minimum: 0
+        fixesToVerify:
+          type: integer
+          format: int64
+          minimum: 0
+        bugsReported:
+          type: integer
+          format: int64
+          minimum: 0
+        triageBugs:
+          type: integer
+          format: int64
+          minimum: 0
+        unassignedWork:
+          type: integer
+          format: int64
+          minimum: 0
     RegistrationRequest:
       type: object
       additionalProperties: false
@@ -3186,20 +3212,12 @@ components:
       - ARCHIVE_PROJECT
       - VIEW_PROJECT_PREFERENCES
       - UPDATE_PROJECT_PREFERENCES
-      description: >-
-        Effective permissions advertise only implemented capabilities, subject to current membership and project lifecycle:
-        VIEW_PROJECT, VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION, UPDATE_PROJECT_DETAILS, UPDATE_PROJECT_CONFIGURATION,
-        SELECT_ELIGIBLE_USERS, ADD_PROJECT_MEMBER, ADD_PROJECT_MANAGER, TRANSFER_PROJECT_OWNERSHIP,
-        VIEW_PROJECT_MILESTONES, CREATE_PROJECT_MILESTONE, UPDATE_PROJECT_MILESTONE and ARCHIVE_PROJECT.
-        VIEW_PROJECT_PREFERENCES and UPDATE_PROJECT_PREFERENCES require MEMBER; only viewing survives archiving.
-        Owner/MANAGER/VIEWER receive neither preference action.
-        Internal Owner/MANAGER/MEMBER may VIEW_PROJECT_TEAM, VIEW_PROJECT_CONFIGURATION and VIEW_PROJECT_MILESTONES,
-        including on archived projects. CREATE_PROJECT_MILESTONE and UPDATE_PROJECT_MILESTONE require Owner/MANAGER
-        on ACTIVE projects. Only Owner may ADD_PROJECT_MANAGER, TRANSFER_PROJECT_OWNERSHIP or ARCHIVE_PROJECT on ACTIVE projects. ADD_PROJECT_MEMBER
-        covers MEMBER (with required primary responsibility) or VIEWER. Archived projects retain authorized read actions only.
-        VIEWER receives only VIEW_PROJECT; milestone listing returns a separate empty client-safe page until publication
-        exists. No Viewer publication or unfinished Work Items/delivery capabilities are advertised. Remaining enum values
-        retain the planned Work Items/delivery contract and are not currently advertised.
+      - VERIFY_DESIGNATED_BUG
+      description: 'Implemented Projects and Work Items capabilities from current ACTIVE membership/responsibility,
+        ownership, configuration and archived state. Creation actions require enabled types; existing-work actions remain
+        available when types are disabled. Only Owner receives Manager appointment, ownership transfer and archive.
+        VERIFY_DESIGNATED_BUG is internal eligibility only: each request still requires independent designated verifier.
+        Archived projects advertise authorized reads only. Viewer receives only VIEW_PROJECT; no publication capability.'
     ProjectView:
       type: string
       enum:
@@ -3441,8 +3459,10 @@ components:
       required:
       - enabledViews
       - enabledWorkTypes
-      description: Overview/Planning are mandatory. Calendar/Gantt, custom workflows and advanced modules are deferred.
-        Disabling optional views/types never deletes existing work or grants edit rights. V8 persists settings with empty defaults. LIST/BOARD and EPIC/STORY/TASK/BUG activation is currently unavailable; every nonempty selection returns safe 400 until frontend readiness and Work Items enforcement are agreed. Nulls, duplicates, incorrect JSON types and unknown fields are rejected.
+      description: Persisted feature settings. Existing projects receive EPIC/STORY/TASK/BUG through additive V12; new
+        projects default TASK/BUG. LIST/BOARD are optional views. Overview/Planning are mandatory. Empty type collections
+        disable all new work creation, can be re-enabled, and never delete records. Configuration never grants role
+        permissions.
     UpdateProjectConfigurationRequest:
       type: object
       additionalProperties: false
@@ -3460,8 +3480,10 @@ components:
           items:
             $ref: '#/components/schemas/WorkItemType'
           uniqueItems: true
-      description: Overview/Planning are mandatory. Calendar/Gantt, custom workflows and advanced modules are deferred.
-        Disabling optional views/types never deletes existing work or grants edit rights. V8 persists settings with empty defaults. LIST/BOARD and EPIC/STORY/TASK/BUG activation is currently unavailable; every nonempty selection returns safe 400 until frontend readiness and Work Items enforcement are agreed. Nulls, duplicates, incorrect JSON types and unknown fields are rejected.
+      description: Persisted feature settings. Existing projects receive EPIC/STORY/TASK/BUG through additive V12; new
+        projects default TASK/BUG. LIST/BOARD are optional views. Overview/Planning are mandatory. Empty type collections
+        disable all new work creation, can be re-enabled, and never delete records. Configuration never grants role
+        permissions.
       minProperties: 1
     EffectiveProjectPermissionsResponse:
       oneOf:
@@ -3642,10 +3664,10 @@ components:
       description: 'Controlled MEMBER-only fields. preferredView PLANNING/LIST/BOARD; landing restricted by responsibility
         and enabled views. Filters type/status/bugStatus/priority/assignedToMe only: ordinary status cannot target BUG;
         bugStatus cannot target non-BUG, mutually exclusive status filters. Sort CREATED_AT_DESC/DUE_DATE_ASC/PRIORITY_DESC
-        with id DESC tie-breaker (null due dates last); group NONE/STATUS/ASSIGNEE/TYPE. No arbitrary query/property
+        are stored choices; group NONE/STATUS/ASSIGNEE/TYPE. Current list consumption applies type/status/assignedToMe and CREATED_AT_DESC with id ASC tie-breaker; priority filtering, non-default sorting and grouping are not yet applied. No arbitrary query/property
         expressions. Unknown/structurally invalid values return 400. A recognized but disabled/disallowed saved choice
         falls back to PLANNING; role changes re-resolve permissions. No preference enables features or expands record/action
-        access. Manager/Viewer preference editing deferred. V11 stores normalized personal settings. Initial defaults are PLANNING view/landing, empty filters, CREATED_AT_DESC sort and NONE grouping. LIST/BOARD and all role overview pages currently resolve to PLANNING pending usability approval. Nulls and duplicate keys are rejected.'
+        access. Manager/Viewer preference editing deferred. V11 stores normalized personal settings. Stored defaults are PLANNING view/landing, empty filters, CREATED_AT_DESC sort and NONE grouping. A missing row has a responsibility-specific effective overview without insertion. Enabled LIST/BOARD and matching responsibility overviews resolve; explicit PLANNING is honored. Nulls and duplicate keys are rejected.'
     UpdateProjectPreferenceRequest:
       allOf:
       - $ref: '#/components/schemas/ProjectPreferenceFields'
@@ -3789,27 +3811,37 @@ components:
           type: integer
           format: int64
           minimum: 0
+          nullable: true
         completedDeliverables:
           type: integer
           format: int64
           minimum: 0
+          nullable: true
         inProgressDeliverables:
           type: integer
           format: int64
           minimum: 0
+          nullable: true
         progressPercentage:
           type: number
           format: double
           minimum: 0
           maximum: 100
+          nullable: true
+        publicationStatus:
+          type: string
+          enum:
+          - UNPUBLISHED
       required:
       - projectId
       - totalDeliverables
       - completedDeliverables
       - inProgressDeliverables
       - progressPercentage
-      description: Client-safe progress summary computed from Stories and standalone Tasks only; excludes internal bugs,
-        subtasks, epics, and assignees. Accessible to all project participants including VIEWER.
+      - publicationStatus
+      description: 'No publication mechanism exists: publicationStatus is UNPUBLISHED and all metrics are null, never
+        fabricated zero or private internal aggregates. This applies to every participant until approved publication
+        is implemented.'
     ClientDeliverySummaryResponse:
       type: object
       additionalProperties: false
