@@ -1,4 +1,9 @@
 
+/* =========================================
+   WORKSYNC PROJECT WIZARD
+   Shared layout for all six steps
+   ========================================= */
+
 .wizard-page {
     width: 100%;
     min-height: 100%;
@@ -8,11 +13,27 @@
     box-sizing: border-box;
 }
 
+/* =========================================
+   TOP CARD: Heading and progress indicator
+   ========================================= */
+
+.wizard-header-card {
+    width: 100%;
+    background-color: #FFFFFF;
+    border: 1px solid #E0E2E7;
+    border-radius: 12px;
+    padding: 28px 32px;
+    margin-bottom: 22px;
+    box-sizing: border-box;
+    box-shadow: 0 2px 8px rgba(27, 42, 74, 0.04);
+}
+
 .wizard-header {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
     gap: 20px;
+    margin-bottom: 28px;
 }
 
 .wizard-header h1 {
@@ -26,7 +47,59 @@
     margin: 8px 0 0;
     color: #6B7280;
     font-size: 14px;
+    line-height: 1.6;
 }
+
+/* =========================================
+   BOTTOM CARD: Step content and footer
+   ========================================= */
+
+.wizard-bottom-card {
+    width: 100%;
+    background-color: #FFFFFF;
+    border: 1px solid #E0E2E7;
+    border-radius: 12px;
+    box-sizing: border-box;
+    box-shadow: 0 2px 8px rgba(27, 42, 74, 0.04);
+    overflow: hidden;
+}
+
+/* =========================================
+   STEP CONTENT
+   ========================================= */
+
+.wizard-content {
+    width: 100%;
+    min-height: 320px;
+    background-color: #FFFFFF;
+    padding: 32px;
+    box-sizing: border-box;
+}
+
+/* =========================================
+   FOOTER: Save, Back and Continue
+   ========================================= */
+
+.wizard-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 20px 32px;
+    background-color: #FAFAFB;
+    border-top: 1px solid #E0E2E7;
+    box-sizing: border-box;
+}
+
+.wizard-navigation {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+/* =========================================
+   BUTTONS
+   ========================================= */
 
 .wizard-cancel-button,
 .wizard-secondary-button,
@@ -37,7 +110,9 @@
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.2s ease, border-color 0.2s ease;
+    transition: background-color 0.2s ease,
+                border-color 0.2s ease,
+                box-shadow 0.2s ease;
 }
 
 .wizard-cancel-button {
@@ -49,29 +124,7 @@
 .wizard-cancel-button:hover,
 .wizard-secondary-button:hover {
     background-color: #F4F5F7;
-}
-
-.wizard-content {
-    width: 100%;
-    background-color: transparent;
-    border: none;
-    border-radius: 0;
-    padding: 0;
-    box-sizing: border-box;
-}
-
-.wizard-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    margin-top: 24px;
-}
-
-.wizard-navigation {
-    display: flex;
-    align-items: center;
-    gap: 12px;
+    border-color: #C5CAD3;
 }
 
 .wizard-secondary-button {
@@ -89,32 +142,76 @@
 .wizard-primary-button:hover {
     background-color: #303F9F;
     border-color: #303F9F;
+    box-shadow: 0 2px 6px rgba(63, 81, 181, 0.18);
 }
 
-button:focus-visible {
+.wizard-cancel-button:focus-visible,
+.wizard-secondary-button:focus-visible,
+.wizard-primary-button:focus-visible {
     outline: 3px solid rgba(63, 81, 181, 0.25);
     outline-offset: 2px;
 }
 
+/* =========================================
+   RESPONSIVE DESIGN
+   ========================================= */
+
 @media (max-width: 700px) {
+
     .wizard-page {
-        padding: 18px;
+        padding: 16px;
+    }
+
+    .wizard-header-card {
+        padding: 22px 18px;
+        margin-bottom: 16px;
     }
 
     .wizard-header {
         flex-direction: column;
+        margin-bottom: 22px;
     }
 
     .wizard-header h1 {
         font-size: 22px;
     }
 
+    .wizard-bottom-card {
+        border-radius: 10px;
+    }
+
+    .wizard-content {
+        min-height: 280px;
+        padding: 22px 18px;
+    }
+
     .wizard-footer {
         align-items: stretch;
         flex-direction: column;
+        padding: 18px;
     }
 
     .wizard-navigation {
         justify-content: flex-end;
+    }
+
+    .wizard-secondary-button,
+    .wizard-primary-button {
+        min-height: 42px;
+    }
+}
+
+@media (max-width: 420px) {
+
+    .wizard-navigation {
+        width: 100%;
+    }
+
+    .wizard-navigation button {
+        flex: 1;
+    }
+
+    .wizard-footer > .wizard-secondary-button {
+        width: 100%;
     }
 }

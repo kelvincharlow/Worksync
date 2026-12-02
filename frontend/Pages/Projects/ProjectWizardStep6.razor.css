@@ -1,6 +1,6 @@
 
 /* ===== WorkSync design tokens ===== */
-:host {
+.form-card {
     --accent: #3F51B5;
     --accent-hover: #303F9F;
     --accent-pale: #EEF0FB;

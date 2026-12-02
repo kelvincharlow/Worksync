@@ -3,7 +3,7 @@
    WORKSYNC DESIGN TOKENS
    ========================================= */
 
-:host {
+.form-card {
     --accent: #3F51B5;
     --accent-hover: #303F9F;
     --accent-pale: #EEF0FB;
@@ -24,7 +24,7 @@
     color: var(--text-dark);
 }
 
-:host * {
+.form-card * {
     box-sizing: border-box;
 }
 
