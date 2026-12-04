@@ -165,7 +165,7 @@ M2 overview calls M3 summaries. These are not inter-service HTTP calls.
 | Owner | Protected designation plus MANAGER membership; exclusively appoint/remove/demote Managers, transfer ownership and archive. Cannot remove/demote self while Owner. |
 | Additional MANAGER | Edit project/settings/milestones; manage Members/Viewers; create enabled Epic/Story/Task, assign and triage. Cannot administer other Managers or Owner. |
 | MEMBER + TECHNICAL_LEAD | Create enabled Epic/Story/Task, assign work, triage; designate QA verifier only. No project administration. |
-| MEMBER + DEVELOPER | Create only self-assigned TASK; edit allowed fields/progress of assigned work; report bugs and submit assigned fixes. No Epic/Story creation or reassignment of others. |
+| MEMBER + DEVELOPER | No official Task/subtask creation or assignment. Execute assigned Tasks, report Bugs and submit assigned fixes. No Epic/Story creation. |
 | MEMBER + QA_TESTER | Report bugs, read permitted internal/testing work; verify only if designated for that bug. No ordinary development-task creation or generic progress mutation. |
 | VIEWER | Safe selector/project summary, own effective permissions, sanitized milestones, delivery summary/progress only. No raw work, bugs, internal summary, team directory, project configuration or preferences. |
 
@@ -645,8 +645,8 @@ member role update/removal or new public user-directory endpoint is introduced.
 GET and PATCH `/api/v1/projects/{projectId}/configuration` are merged through PR #22. Ownership transfer is merged through PR #21.
 V8 adds `project_enabled_views(project_id, view)` and
 `project_enabled_work_types(project_id, work_type)`, with composite primary keys,
-Projects foreign keys and allowed-value checks. Existing and new projects have
-empty collections; Overview and Planning are mandatory, outside these collections.
+Projects foreign keys and allowed-value checks. V13 on feature/v2-projects-core-policy makes TASK/BUG mandatory and persists SIMPLE_TASKING.
+Optional views remain empty by default; Overview and Planning are always available.
 This supersedes the earlier response-only temporary configuration defaults.
 
 GET requires a current ACTIVE Owner/MANAGER/MEMBER. VIEWER receives 403 for an
@@ -656,9 +656,10 @@ remain available. PATCH requires Owner/MANAGER and rejects archived projects wit
 409. A writable READ_COMMITTED transaction holds the existing Users lifecycle lock
 before the Project row lock, refreshes current state and rechecks membership.
 Concurrent patches serialize; omitted collections are preserved, supplied arrays
-replace only that collection and empty arrays clear it atomically.
+replace only that collection. Empty enabledViews clears optional views; explicitly supplied
+enabledWorkTypes must include TASK and BUG, otherwise safe 400; EPIC/STORY remain optional.
 
-Supported configuration now includes LIST, BOARD, EPIC, STORY, TASK and BUG on the local integration branches. Empty types means no new creation; settings can be re-enabled.
+Supported configuration includes LIST/BOARD and mandatory TASK/BUG with optional EPIC/STORY. V13 preserves existing views and optional type selections; it only adds missing core pairs.
 Unknown fields/values, duplicates, null collections/elements, scalar coercion and
 empty PATCH objects are also rejected.
 Feature activation is enforced on creation under the shared lifecycle/Project transaction boundary. Optional hierarchy remains optional. Disabling settings never deletes or changes Work
@@ -808,7 +809,7 @@ This section supersedes historical empty-default/unavailable-feature statements 
 - Additive V12 backfills all four work types for existing projects, including archived
   projects; V1–V11 are unchanged. New project transactions initialize TASK and BUG.
 - Owner/Manager can change supported work types and LIST/BOARD. Overview and Planning
-  are mandatory. Empty selections are valid and reversible. No implicit hierarchy.
+  are mandatory. V13 supersedes empty work-type selections: TASK/BUG cannot be removed; EPIC/STORY remain optional. Empty optional views remain valid. No implicit hierarchy.
 - New work checks enabled type; disabled creation returns 409 PROJECT_WORK_TYPE_DISABLED.
   Generic BUG creation/update is rejected; specialized Bugs evidence/lifecycle is required.
   Existing authorized work may be read and completed after disabling its type.
@@ -833,3 +834,85 @@ This section supersedes historical empty-default/unavailable-feature statements 
 - Work Item/Bug query parameters listed in OpenAPI now match actual implemented
   controller parameters. Unsupported arbitrary assignee/priority/parent/milestone/view
   filters are not silently presented as implemented.
+
+
+## V2 Projects core policy — local implementation, not yet merged
+
+V13 is reserved for Projects: `V13__add_project_methodology_and_backfill_core_work_types.sql`.
+Existing/new projects persist SIMPLE_TASKING. POST /projects accepts optional methodology; omission defaults
+to SIMPLE_TASKING. Explicit null, unknown strings, non-string JSON and AGILE_PLANNING return sanitized
+400 INVALID_PROJECT_REQUEST. The existing eight creation fields, strict validation, fresh PROJECT_CREATE
+guard, READ_COMMITTED transaction and atomic Owner/MANAGER membership remain unchanged.
+
+Authorized internal ProjectResponse includes methodology. Viewer summaries and Viewer permissions are
+unchanged and omit it. Methodology is create-time/read-only: project and configuration PATCH reject it.
+No new endpoint, Agile actions or configurable methodology mutation exists.
+
+V13 adds a supported-value-constrained methodology column and only missing TASK/BUG pairs, including
+archived projects. EPIC/STORY and enabled views, project status/timestamps/ownership, users/memberships,
+milestones, Work Items/Bugs and history remain intact. The application validates mandatory core values
+before replacing either configuration collection, including direct Java callers. Existing per-row
+configuration constraints do not enforce cross-row presence against out-of-band SQL changes.
+
+Older clients may still omit methodology on creation. Attempts to clear core types now return 400;
+coordinate frontend wizard/core controls before rollout. Frontend Step 2 must use persisted methodology,
+Step 3 retains mandatory TASK/BUG and optional EPIC/STORY, Step 6 configures List/Board. Existing
+setup checkpoint IDs must be preserved; no server draft/finish endpoint is introduced.
+
+No Auth, Users V7, Notifications or Work Items/Bugs implementation changes belong to this policy.
+Phoebe's existing tests that disable TASK/BUG through Projects configuration require owner-coordinated
+updates for the new policy; they must not be skipped or silently rewritten by Projects.
+
+Rollout precaution: quiesce older configuration writers around V13 until the upgraded backend is
+active. The cross-row core-presence policy is enforced by application writes, not a new database
+trigger. An older application can read the additive schema but can again remove core settings;
+application rollback does not reverse V13 or preserve the upgraded write policy.
+
+
+### Approved V2 workflow refinement — local implementation
+
+TASK status changes require the current database-backed assignee after the existing lifecycle → Project lock.
+Owner, additional Manager, Technical Lead and creator identity do not override this rule. Management content/planning
+edits retain existing authority; an unchanged status in a content request is not a progress change. No Task transition
+was added: TODO → IN_PROGRESS → IN_REVIEW → DONE is the default UI forward path, and only existing backend-valid
+returns/reopening are offered. All Project Work is monitoring; My Work offers progression for the signed-in assignee.
+
+New EPIC/STORY records are unassigned. Non-null assignee on their creation and ordinary assignment requests return
+400 INVALID_ASSIGNEE. Legacy structure assignments and status behavior remain intact; no data migration or clearing
+is introduced. Story→Epic and Task→Story/Task parenting stay optional and depth-limited. Direct Task→Epic parenting
+remains invalid. Task→Epic association uses the existing RELATES_TO link in a separate request. The frontend retains
+the created Task ID if linking fails and retries the association only, checking for an already-persisted link first.
+
+QA navigation omits Planning. QA Views uses only the specialized Bug API, with separate database-filtered designated
+verification and own-report queues; no client-merged totals and no ordinary Task records are loaded for those Views.
+This is a focused navigation/queue policy, not revocation of existing authorized internal read endpoints. QA never
+receives generic Bug stage movement. Only the designated independent verifier may pass/fail a submitted fix; existing
+fixer start/submit and management triage/assignment restrictions remain unchanged.
+
+Planning presents a page-scoped organization catalog; Task/Bug Views track actual persisted records with separate
+lifecycles, accurate pagination and context links. Preferences do not grant authority. Bug description preservation,
+fixer eligibility changes, a management progress override and legacy assignment cleanup remain separate work.
+
+
+### Approved coordinated Task planning policy
+
+Only current ACTIVE Owner/MANAGER or MEMBER/TECHNICAL_LEAD may create official Tasks (including subtasks) and assign them. MEMBER/DEVELOPER receives neither CREATE_TASK nor ASSIGN_WORK and direct creation/assignment attempts return safe 403. Developers retain UPDATE_ASSIGNED_WORK for existing assigned Tasks and specialized Bug reporting/fixing under existing record-specific authorization. This does not delete or reassign legacy Developer-created work. Only the current Task assignee may progress it; management roles monitor others. Suggest Task is not implemented. No migration is required.
+
+### Task-only project progress (local feature branch)
+
+`GET /api/v1/projects/{projectId}/task-progress` returns `totalTasks` and `doneTasks`
+using one database aggregate, independent of list pagination. It requires current ACTIVE
+status and existing VIEW_INTERNAL_WORK authorization; Viewers are denied. ADMIN or
+PROJECT_CREATE alone does not grant membership. Authorized archived reads remain available.
+
+The denominator includes all creators' main TASK records, including unassigned and
+Story-parented Tasks. Task-parented subtasks are excluded to avoid double counting.
+Only DONE counts as complete. EPIC, STORY and BUG records do not contribute.
+The launcher displays rounded `100 * doneTasks / totalTasks`, or “No tasks yet” for zero.
+Completion percentage never changes the actual ACTIVE/ARCHIVED project lifecycle.
+
+The launcher fetches progress only for the visible project page, with at most three
+concurrent requests. Failures display unavailable rather than invented zero counts.
+Viewer cards use only the safe project summary and never request internal progress.
+Task records currently have no persisted due date; no overdue-task counts are fabricated.
+No new migration, lifecycle transition or permission grant is introduced.
