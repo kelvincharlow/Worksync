@@ -21,8 +21,8 @@ public partial class ProjectWizardStep3 : ComponentBase
     // Tasks and bugs are always included.
     // The other planning tools are optional.
     protected List<PlanningToolOption> PlanningTools {get;set;}=new(){
-        new("TASK","Tasks","Standalone tasks and one subtask level.",false,true),
-        new("BUG","Bugs","Specialized reporting, fixing and independent verification.",false,true),
+        new("TASK","Tasks","Standalone tasks and one subtask level.",true,true),
+        new("BUG","Bugs","Specialized reporting, fixing and independent verification.",true,true),
         new("EPIC","Epics","Optional high-level work grouping.",false,false),
         new("STORY","Stories","Optional user stories; an Epic is not required.",false,false)};
 

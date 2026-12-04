@@ -4,7 +4,7 @@
 <div class="wizard-stepper">
     @foreach (var step in Steps)
     {
-        <div class="wizard-step @(CurrentStep == step.Number ? "active" : CurrentStep > step.Number ? "completed" : "")">
+        <div aria-current="@(CurrentStep == step.Number ? "step" : null)" aria-label="@($"{step.Number}. {step.Label}")" class="wizard-step @(CurrentStep == step.Number ? "active" : CurrentStep > step.Number ? "completed" : "")">
             <div class="wizard-step-indicator">
                 @if (CurrentStep > step.Number)
                 {
@@ -25,6 +25,7 @@
         }
     }
 </div>
+<p class="wizard-current-step">Step @CurrentStep of @Steps.Count · @Steps.Single(s => s.Number == CurrentStep).Label</p>
 
 @code {
     [Parameter]
@@ -32,12 +33,12 @@
 
     private readonly List<WizardStep> Steps = new()
     {
-        new(1, "Basics"),
-        new(2, "Approach"),
-        new(3, "Structure"),
-        new(4, "Team"),
-        new(5, "Workspace"),
-        new(6, "Review")
+        new(1, "Project Basics"),
+        new(2, "Management Methodology"),
+        new(3, "Work Structure"),
+        new(4, "Team Members"),
+        new(5, "Review"),
+        new(6, "Views and Launch")
     };
 
     private record WizardStep(int Number, string Label);

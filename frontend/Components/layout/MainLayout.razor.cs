@@ -27,12 +27,13 @@ public partial class MainLayout
     private static string ProjectNavIcon(string label)=>label switch {
         "Overview" or "Technical Overview" or "Development Overview" or "Testing Overview"=>Icons.Material.Outlined.Dashboard,
         "Planning"=>Icons.Material.Outlined.Layers,
+        "Views"=>Icons.Material.Outlined.ViewColumn,
         "Bugs"=>Icons.Material.Outlined.BugReport,
         "Team & Access" or "Team Workload"=>Icons.Material.Outlined.Group,
-        "Milestones / Delivery"=>Icons.Material.Outlined.Flag,
-        "Workflow Configuration" or "My Preferences"=>Icons.Material.Outlined.Tune,
+        "Milestones"=>Icons.Material.Outlined.Flag,
+        "Project Configuration" or "My Preferences"=>Icons.Material.Outlined.Tune,
         "Project Settings"=>Icons.Material.Outlined.Settings,
-        "My Assigned Work" or "My Assignments"=>Icons.Material.Outlined.Assignment,
+        "My Assigned Tasks" or "My Assignments"=>Icons.Material.Outlined.Assignment,
         "Delivery Summary"=>Icons.Material.Outlined.Assessment,
         _=>Icons.Material.Outlined.FolderOpen
     };
@@ -100,6 +101,7 @@ public partial class MainLayout
             if (CurrentRoute.EndsWith("/delivery")) return "Delivery Summary";
             if (CurrentRoute.EndsWith("/milestones")) return "Milestones";
             if (CurrentRoute.EndsWith("/planning")) return "Planning";
+            if (CurrentRoute.EndsWith("/views")) return "Views";
             if (CurrentRoute.EndsWith("/list")) return "List view";
             if (CurrentRoute.EndsWith("/board")) return "Board view";
             if (CurrentRoute.Contains("/work-items/")) return "Work Item Detail";
@@ -107,14 +109,14 @@ public partial class MainLayout
             if (CurrentRoute.Contains("/bugs/")) return "Bug Detail";
             if (CurrentRoute.EndsWith("/team")) return "Team & Access";
             if (CurrentRoute.EndsWith("/reports")) return "Reports";
-            if (CurrentRoute.EndsWith("/configuration")) return "Workflow Configuration";
+            if (CurrentRoute.EndsWith("/configuration")) return "Project Configuration";
             if (CurrentRoute.EndsWith("/settings")) return "Project Settings";
             if (CurrentRoute.EndsWith("/preferences")) return "My Preferences";
             if (CurrentRoute.EndsWith("/workload")) return "Team Workload";
             if (CurrentRoute.EndsWith("/triage")) return "Bug Triage";
             if (CurrentRoute.EndsWith("/verify")) return "Fixes to Verify";
-            if (CurrentRoute.EndsWith("/my-work")) return "My Assignments";
-            if (CurrentRoute.EndsWith("/my-bugs")) return "Bugs to Fix";
+            if (CurrentRoute.EndsWith("/my-work")) return "My Assigned Tasks";
+            if (CurrentRoute.EndsWith("/my-bugs")) return "Assigned Bugs";
             if (CurrentRoute.EndsWith("/reported-bugs")) return "Bugs I Reported";
             if (CurrentRoute.EndsWith("/deliverables")) return "Milestones & Delivery";
             if (CurrentRoute.EndsWith("/progress")) return "Progress Report";
@@ -134,7 +136,7 @@ public partial class MainLayout
         await Auth.InitializeAsync();
         await Setup.InitializeAsync();
 
-        if (Auth.IsActiveUser && !Auth.IsActiveAdmin)
+        if (Auth.IsActiveUser)
         {
             var projects = await WorkspaceLoader.RefreshProjectsAsync();
             if (!projects.IsSuccess) _workspaceError = projects.ErrorMessage;
@@ -149,7 +151,7 @@ public partial class MainLayout
 
     private void HandleAuthChanged() => _ = InvokeAsync(async () =>
     {
-        if (Auth.IsActiveUser && !Auth.IsActiveAdmin)
+        if (Auth.IsActiveUser)
         {
             await Setup.InitializeAsync();
             var projects = await WorkspaceLoader.RefreshProjectsAsync();

@@ -611,3 +611,382 @@ a.ws-metric:hover { border-color:#A5B4FC; }
 .ws-preference-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:28px; }
 .ws-help { margin:20px 0; color:var(--ws-muted); font-size:13px; max-width:85ch; }
 @media(max-width:700px){.ws-preference-grid{grid-template-columns:1fr;}}
+
+/* V2 work browsing: scope and presentation are separate, keyboard-accessible controls. */
+.ws-work-controls { display:flex; align-items:end; justify-content:space-between; gap:1rem; flex-wrap:wrap; margin-bottom:1rem; }
+.ws-scope-switch { border:0; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:.375rem; }
+.ws-scope-switch legend { font-size:.8125rem; font-weight:600; color:#475569; margin-bottom:.5rem; }
+.ws-scope-switch button { border:1px solid #cbd5e1; background:#fff; color:#334155; padding:.625rem .875rem; border-radius:.5rem; cursor:pointer; }
+.ws-scope-switch button[aria-pressed="true"] { background:#eef2ff; border-color:#4f46e5; color:#3730a3; }
+.ws-scope-switch button:focus-visible, .ws-view-tabs a:focus-visible { outline:3px solid #4f46e5; outline-offset:3px; }
+.ws-view-tabs a[aria-current="page"] { color:#4338ca; border-bottom:2px solid #4f46e5; }
+.ws-page-actions { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+@media(max-width:600px) { .ws-work-controls { align-items:stretch; } .ws-scope-switch { width:100%; } .ws-scope-switch button { flex:1; } }
+
+.ws-board-column { min-height:360px; background:#fafbfd; }
+.ws-work-open { display:block; width:100%; padding:0; margin-bottom:.375rem; border:0; background:transparent; color:var(--ws-ink); text-align:left; font:inherit; font-weight:600; cursor:pointer; }
+.ws-work-open:focus-visible { outline:3px solid #4f46e5; outline-offset:3px; }
+@media(max-width:600px) { .ws-board-column { min-height:0; } }
+
+.ws-visually-hidden { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.ws-table-wrap:focus-visible, a.ws-work-open:focus-visible { outline:3px solid var(--ws-accent); outline-offset:3px; }
+
+/* V2 reviewed visual hierarchy: inherit the existing WorkSync palette. */
+.ws-detail-heading h1, .ws-detail-title { font-size: 28px; line-height: 1.25; margin: 0 0 16px; overflow-wrap: anywhere; }
+.ws-next-actions, .ws-board-status-nav { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 24px; }
+.ws-next-actions a, .ws-board-status-nav a { padding: 12px 16px; border: 1px solid var(--ws-border, #E2E8F0); border-radius: 8px; background: white; color: #4338CA; font-weight: 600; }
+.ws-board-column { scroll-margin-top: 90px; }
+a.ws-work-open, .ws-table td a { color: #4338CA; text-decoration: underline; text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid #4F46E5; outline-offset: 3px; }
+.ws-save-region { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 16px; margin-top: 24px; padding: 16px 0; border-top: 1px solid #E2E8F0; }
+.ws-help { font-size: 14px; color: #475569; }
+.ws-evidence { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-optional-brief { margin: 16px 0 24px; }
+.ws-optional-brief summary { min-height: 44px; padding: 12px 0; cursor: pointer; font-weight: 600; }
+@media (max-width: 600px) {
+ .ws-detail-heading h1, .ws-detail-title { font-size: 24px; }
+ .ws-board-status-nav { position: sticky; top: 64px; z-index: 2; background: #F6F8FC; gap: 8px; padding: 8px 0; }
+ .ws-board-status-nav a { padding: 12px 8px; font-size: 12px; }
+ .ws-save-region { justify-content: flex-start; }
+}
+
+/* Keep small semantic status labels readable on their rendered backgrounds. */
+.ws-app .mud-chip.mud-chip-color-warning { color:#713F12; background-color:#FEF3C7; }
+.ws-app .mud-chip.mud-chip-color-success { color:#166534; background-color:#DCFCE7; }
+
+.ws-planning-group { margin:24px 0; }
+.ws-planning-group h2 { font-size:20px; margin-bottom:16px; }
+.ws-planning-group h3 { font-size:17px; }
+.ws-task-progress { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.ws-task-progress button { min-height:44px; border:1px solid #c7d2fe; border-radius:8px; padding:8px; background:#eef2ff; color:#3730a3; }
+.ws-bug-board {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(260px,1fr);gap:16px;overflow:auto;padding:12px 0;}
+
+/* Planning workbench: one server-paginated dataset, never separate vertical catalogs. */
+.ws-planning-shortcuts { display:flex; gap:20px; margin:-8px 0 18px; }
+.ws-planning-shortcuts a { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:#596780; text-decoration:none; }
+.ws-plan-toolbar { display:flex; align-items:center; justify-content:space-between; gap:20px; margin:12px 0 16px; border-bottom:1px solid #dfe5ef; }
+.ws-plan-tabs { display:flex; gap:8px; align-self:stretch; overflow-x:auto; }
+.ws-plan-tabs button { white-space:nowrap; padding:16px 15px; background:none; border:0; border-bottom:3px solid transparent; font-family:inherit; font-weight:600; font-size:14px; line-height:1.5; color:#627089; cursor:pointer; }
+.ws-plan-tabs button[aria-pressed=true] { color:#5145cd; border-bottom-color:#6254dc; }
+.ws-plan-status { width:180px; margin-bottom:10px; flex-shrink:0; }
+.ws-plan-table-scroll { overflow:auto; border:1px solid #e1e6ee; border-radius:12px; background:white; }
+.ws-plan-table { width:100%; border-collapse:collapse; font-size:13px; text-align:left; }
+.ws-plan-table th { padding:14px 18px; color:#657189; background:#fafbfe; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; white-space:nowrap; }
+.ws-plan-table td { padding:15px 18px; border-top:1px solid #edf0f5; color:#4f5e76; vertical-align:middle; }
+.ws-plan-table tr:hover td { background:#fbfbff; }
+.ws-plan-table th:first-child { width:40%; }
+.ws-plan-title { display:flex; align-items:center; gap:12px; min-width:220px; }
+.ws-plan-title .ws-work-open { color:#25344d; font-weight:600; text-decoration:none; }
+.ws-plan-title .ws-work-open:hover { color:#25344d; text-decoration:none; }
+.ws-plan-type { min-width:44px; border:1px solid #dce2ed; border-radius:5px; padding:3px 5px; color:#64718a; font-size:10px; text-align:center; text-transform:capitalize; }
+.ws-plan-context { min-width:150px; font-size:12px; }
+.ws-plan-context p { margin:3px 0; }
+.ws-plan-context a { font-weight:500; }
+.ws-plan-table td:nth-child(3),.ws-plan-table td:nth-child(4) { white-space:nowrap; text-transform:capitalize; }
+.ws-plan-table .mud-chip { font-size:10px; }
+/* A spacious writing canvas with a separate, quiet properties rail. */
+.ws-work-editor { border-radius:14px!important; max-width:940px!important; width:calc(100vw - 48px)!important; }
+.ws-work-editor .mud-dialog-title { padding:22px 28px; border-bottom:1px solid #e6eaf1; }
+.ws-work-editor .mud-dialog-content { padding:0 28px; }
+.ws-create-heading { display:flex; align-items:center; gap:12px; }
+.ws-create-heading h2 { font-size:21px; font-weight:700; margin:0; color:#24334b; }
+.ws-create-symbol { display:grid; place-items:center; color:#6254dc; }
+.ws-icon-close { margin-left:auto; width:36px; height:36px; border:0; border-radius:7px; background:#f2f4f8; color:#657189; display:grid; place-items:center; cursor:pointer; }
+.ws-create-fields { border:0; padding:0; margin:0; min-width:0; display:grid; grid-template-columns:minmax(0,1.65fr) minmax(240px,1fr); }
+.ws-editor-writing { display:flex; flex-direction:column; padding:28px 28px 28px 0; gap:12px; }
+.ws-editor-writing label { color:#53627b; font-size:12px; font-weight:600; }
+.ws-editor-title { width:100%; border:1px solid #d9dfeb; border-radius:7px; padding:14px; font-family:inherit; font-weight:600; font-size:17px; line-height:1.5; color:#24334b; background:white; margin-bottom:12px; }
+.ws-editor-description { width:100%; min-height:260px; resize:vertical; border:1px solid #dfe5ef; border-radius:7px; padding:14px; color:#34435b; font-family:inherit; font-size:14px; line-height:1.7; background:#fcfdff; }
+.ws-editor-title::placeholder,.ws-editor-description::placeholder { color:#718099; font-weight:400; }
+.ws-editor-properties { border-left:1px solid #e9edf4; background:#fafbfe; padding:28px 0 28px 24px; }
+.ws-editor-properties h3 { margin:0 0 18px; color:#4a5973; font-size:12px; font-weight:600; }
+.ws-create-grid { display:flex; flex-direction:column; gap:20px; }
+.ws-editor-relationships { margin-top:26px; padding-top:24px; border-top:1px solid #e0e6f0; }
+.ws-editor-optional { font-size:11px; color:#68758a; font-weight:400; margin-left:4px; }
+.ws-create-options-body { display:flex; flex-direction:column; gap:16px; }
+.ws-create-relationship { display:flex; flex-direction:column; gap:8px; font-size:12px; color:#5e6b82; }
+.ws-create-relationship select { width:100%; min-height:44px; border:1px solid #bcc5d3; border-radius:5px; background:white; padding:10px; font:inherit; color:#2c3d57; }
+.ws-parent-pages { display:flex; align-items:center; justify-content:space-between; font-size:11px; flex-wrap:wrap; }
+.ws-create-footer { display:flex; justify-content:flex-end; gap:12px; padding:18px 0; border-top:1px solid #e6eaf1; position:sticky; bottom:0; background:white; z-index:1; }
+.ws-work-editor :focus-visible,.ws-plan-table-scroll:focus-visible,.ws-plan-toolbar :focus-visible { outline:2px solid #6254dc; outline-offset:3px; }
+.ws-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+@media(max-width:700px) {
+ .ws-plan-toolbar { flex-wrap:wrap; gap:8px; }
+ .ws-plan-tabs { width:100%; }
+ .ws-plan-status { width:100%; }
+ .ws-plan-table { min-width:740px; }
+ .ws-work-editor { width:calc(100vw - 24px)!important; margin:12px!important; }
+ .ws-work-editor .mud-dialog-title { padding:16px; }
+ .ws-work-editor .mud-dialog-content { padding:0 16px; }
+ .ws-create-fields { grid-template-columns:minmax(0,1fr); }
+ .ws-editor-writing { padding:20px 0; }
+ .ws-editor-description { min-height:140px; }
+ .ws-editor-properties { padding:20px 0; border-left:0; border-top:1px solid #e9edf4; background:white; }
+ .ws-create-footer { padding:14px 0; }
+}
+
+/* Keep Planning controls in a stable, compact shell during database-backed refresh. */
+.ws-plan-heading .ws-eyebrow { display:none; }
+.ws-plan-heading .ws-page-header { margin:0 0 12px; align-items:center; }
+.ws-plan-heading .ws-page-header h1 { margin:0; font-size:26px; line-height:1.3; }
+.ws-plan-heading .mud-button-root { min-height:38px; font-size:13px; box-shadow:none; }
+.ws-plan-heading .mud-menu .mud-button-root { color:#5e6b82; }
+.ws-plan-toolbar { margin:0 0 16px; }
+.ws-plan-tabs button { padding-top:12px; padding-bottom:12px; }
+.ws-plan-status { margin-bottom:8px; }
+.ws-plan-refresh { font-size:12px; color:#6254dc; margin:0 0 8px; }
+.ws-plan-updating { opacity:.55; pointer-events:none; }
+@media(prefers-reduced-motion:no-preference){.ws-plan-table-scroll{transition:opacity .12s ease;}}
+@media(max-width:700px){.ws-plan-heading .ws-page-header{gap:12px;}.ws-plan-heading .ws-page-header h1{font-size:24px;}}
+
+.ws-task-relationships { grid-column:1 / -1; border-top:1px solid #e3e8f0; padding:24px 0; }
+.ws-task-relationships h3 { margin:0 0 20px; font-size:15px; color:#40516b; }
+.ws-task-relationship-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px 24px; }
+.ws-task-milestone { grid-column:1 / -1; display:flex; flex-direction:column; gap:8px; }
+.ws-task-milestone label,.ws-task-subtasks label { color:#53627b; font-size:13px; font-weight:600; }
+.ws-task-milestone select { min-height:46px; padding:10px 12px; border:1px solid #d8dfeb; border-radius:6px; background:#f5f7fa; color:#66748a; }
+.ws-task-milestone p,.ws-task-subtasks p { margin:0; font-size:12px; color:#64718a; }
+.ws-task-parent-option { margin-top:16px; font-size:12px; color:#53627b; }
+.ws-task-parent-option summary { min-height:36px; cursor:pointer; }
+.ws-task-subtasks { grid-column:1 / -1; display:flex; flex-direction:column; gap:10px; padding:0 0 24px; }
+.ws-editor-subtasks { min-height:110px; resize:vertical; border:1px solid #d8dfeb; border-radius:6px; padding:12px; color:#34435b; background:white; font:inherit; }
+.ws-saved-work-note { color:#53627b; font-size:13px; margin:12px 0; }
+@media(max-width:700px){.ws-task-relationship-grid{grid-template-columns:minmax(0,1fr);}.ws-task-relationships{padding-top:20px;}}
+/* Leave room for relationships and child Tasks without an oversized writing area. */
+.ws-work-editor .ws-editor-description { min-height:150px; }
+@media(max-width:700px){.ws-work-editor .ws-editor-description{min-height:120px;}}
+
+/* One short creation form; optional associations and child work open on demand. */
+.ws-simple-work-editor { max-width:700px!important; }
+.ws-simple-work-editor .mud-dialog-title { padding:18px 24px; }
+.ws-simple-work-editor .mud-dialog-content { padding:0 24px; }
+.ws-simple-fields { border:0; padding:22px 0 12px; margin:0; min-width:0; display:flex; flex-direction:column; gap:18px; }
+.ws-simple-field { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.ws-simple-field label { color:#42526d; font-size:13px; font-weight:600; }
+.ws-simple-field label span { font-size:11px; font-weight:400; color:#6a7890; margin-left:5px; }
+.ws-simple-input { width:100%; min-height:44px; border:1px solid #d5ddea; border-radius:7px; padding:11px 12px; font-family:inherit; font-size:14px; line-height:1.5; color:#283951; background:white; }
+select.ws-simple-input { padding-right:30px; cursor:pointer; }
+.ws-simple-input::placeholder { color:#78849a; }
+.ws-simple-description { min-height:88px; resize:vertical; }
+.ws-simple-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; }
+.ws-simple-section { border-top:1px solid #e7ebf3; }
+.ws-simple-section summary { display:flex; align-items:center; gap:8px; padding:14px 0; min-height:46px; font-size:13px; font-weight:600; color:#53627b; cursor:pointer; list-style:none; }
+.ws-simple-section summary::after { content:'+'; margin-left:auto; font-size:19px; font-weight:400; }
+.ws-simple-section[open] summary::after { content:'−'; }
+.ws-simple-summary-note { font-weight:400; color:#6a7890; font-size:11px; }
+.ws-simple-subtasks { min-height:95px; resize:vertical; }
+.ws-simple-hint { margin:0; color:#6a7890; font-size:12px; }
+.ws-simple-work-editor .ws-create-footer { padding:16px 0; margin-top:6px; }
+.ws-simple-work-editor .validation-message { color:#b91c1c; font-size:12px; }
+@media(max-width:600px){.ws-simple-grid{grid-template-columns:minmax(0,1fr);}.ws-simple-work-editor .mud-dialog-content{padding:0 16px;}.ws-simple-work-editor .mud-dialog-title{padding:16px;}}
+
+/* Always-visible navigation and metadata appropriate to planning structures. */
+.ws-plan-table .ws-work-open, .ws-plan-table .ws-work-open:hover { color:#25344d; text-decoration:none; }
+.ws-plan-actions { position:sticky; right:0; width:96px; min-width:96px; text-align:right; background:white; border-left:0; }
+.ws-plan-table th.ws-plan-actions { background:#fafbfe; }
+.ws-plan-open { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:36px; padding:7px 10px; border:1px solid #d8dfe9; border-radius:6px; background:white; color:#475569; text-decoration:none; font-size:12px; font-weight:600; white-space:nowrap; opacity:1; }
+.ws-plan-open:hover { background:#f1f4f8; color:#26364d; }
+.ws-plan-open:focus-visible { outline:2px solid #6254dc; outline-offset:3px; }
+.ws-plan-context-link { display:flex; align-items:baseline; gap:7px; margin:3px 0; }
+.ws-plan-context-link>span { font-size:10px; color:#66748a; min-width:30px; }
+.ws-plan-context-link a { display:inline!important; }
+.ws-plan-description { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; max-width:45ch; text-transform:none; white-space:normal; }
+.ws-plan-date { white-space:nowrap; text-transform:none!important; }
+.ws-plan-toolbar { min-height:64px; }
+.ws-plan-title .ws-work-open { min-width:0; overflow-wrap:anywhere; }
+
+/* Details separate editing, child work and business associations. */
+.ws-detail-layout { display:grid; grid-template-columns:minmax(0,1fr) 270px; gap:24px; align-items:start; }
+.ws-detail-main { min-width:0; }
+.ws-detail-panel { border:1px solid #e1e6ef; border-radius:12px; background:white; padding:22px; margin-bottom:20px; }
+.ws-detail-panel h2 { margin:0 0 18px; font-size:17px; color:#2a3a53; }
+.ws-detail-fields { border:0; padding:0; margin:0; min-width:0; display:flex; flex-direction:column; gap:20px; }
+.ws-detail-fields textarea { min-height:130px; }
+.ws-detail-save { display:flex; justify-content:flex-end; margin-top:20px; }
+.ws-detail-kind { color:#66748a; text-transform:capitalize; font-size:12px; }
+.ws-detail-notice { color:#24724e; font-size:13px; }
+.ws-detail-empty { font-size:12px; color:#66748a; }
+.ws-detail-meta dl { margin:22px 0 0; }
+.ws-detail-meta dt { color:#66748a; font-size:11px; margin-top:18px; }
+.ws-detail-meta dd { margin:5px 0 0; font-size:13px; }
+.ws-detail-child-scroll { overflow:auto; }
+.ws-detail-child-table { width:100%; border-collapse:collapse; font-size:13px; }
+.ws-detail-child-table th { text-align:left; color:#66748a; font-weight:600; font-size:11px; padding:10px; }
+.ws-detail-child-table td { padding:12px 10px; border-top:1px solid #e9edf4; }
+.ws-detail-child-table a { color:#33435b; text-decoration:none; }
+.ws-detail-child-table a:focus-visible { outline:2px solid #6254dc; outline-offset:3px; }
+.ws-detail-page { display:flex; gap:10px; align-items:center; justify-content:space-between; font-size:12px; margin-top:12px; }
+.ws-detail-association { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 0; border-top:1px solid #edf0f5; font-size:13px; }
+.ws-detail-association>span:first-child { min-width:90px; color:#66748a; font-size:11px; }
+.ws-detail-association a { color:#33435b; text-decoration:none; font-weight:600; }
+.ws-detail-fixed { margin-left:auto; color:#66748a; font-size:11px; }
+.ws-detail-unlink { margin-left:auto; background:white; border:1px solid #d8dfe9; border-radius:6px; padding:7px 10px; color:#53627b; cursor:pointer; }
+.ws-detail-connect { border-top:1px solid #e9edf4; padding-top:10px; margin-top:12px; }
+.ws-detail-connect summary { min-height:40px; cursor:pointer; font-size:13px; color:#53627b; }
+.ws-detail-connect .ws-simple-grid { margin:12px 0; }
+@media(max-width:900px){.ws-detail-layout{grid-template-columns:minmax(0,1fr);}.ws-detail-child-table{min-width:460px;}.ws-detail-panel{padding:16px;}}
+
+/* Focused work detail workspace: same restrained controls and rhythm as Planning. */
+.ws-detail-screen { max-width:1180px; margin:0 auto; padding:0 0 32px; }
+.ws-detail-back { margin:0 0 16px -8px; }
+.ws-detail-back .mud-button-root { font-size:12px; color:#66748a; min-height:32px; text-transform:none; }
+.ws-detail-heading { display:flex; align-items:center; gap:16px; margin:0 0 28px; padding:0 0 24px; border-bottom:1px solid #e0e5ee; }
+.ws-detail-heading-content { flex:1; min-width:0; }
+.ws-detail-heading h1 { margin:10px 0 0; color:#202c42; font-size:28px; font-weight:650; line-height:1.3; letter-spacing:-.6px; overflow-wrap:anywhere; }
+.ws-detail-kind { display:inline-flex; align-items:center; gap:7px; color:#6554cb; font-size:12px; font-weight:600; }
+.ws-detail-heading .mud-chip { margin:0; font-size:11px; font-weight:600; flex-shrink:0; border-radius:6px; }
+.ws-detail-readonly { color:#66748a; font-size:11px; background:#edf0f5; padding:6px 10px; border-radius:6px; }
+.ws-detail-layout { grid-template-columns:minmax(0,1fr) 280px; gap:22px; }
+.ws-detail-panel { border-color:#e0e5ee; border-radius:10px; padding:24px; margin-bottom:18px; box-shadow:0 2px 5px #1e293b03; }
+.ws-detail-section-heading { display:flex; align-items:center; gap:9px; margin:0 0 24px; color:#8590a2; }
+.ws-detail-section-heading h2 { margin:0; color:#34425b; font-size:14px; font-weight:650; line-height:1.4; }
+.ws-detail-count { margin-left:auto; display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:22px; padding:0 6px; background:#f0f1f8; border-radius:5px; color:#65718a; font-size:11px; font-weight:600; }
+.ws-detail-fields { gap:22px; }
+.ws-detail-fields .ws-simple-field { gap:7px; }
+.ws-detail-screen .ws-simple-field label { font-size:12px; color:#58677d; }
+.ws-detail-screen .ws-simple-input { border-color:#dfe4ed; border-radius:7px; min-height:42px; font-size:13px; color:#2b3b53; background:#fff; transition:border-color .12s,box-shadow .12s; }
+.ws-detail-screen .ws-simple-input:focus-visible { border-color:#7865da; outline:none; box-shadow:0 0 0 3px #7360d914; }
+.ws-detail-screen #edit-work-title { font-size:16px; font-weight:550; }
+.ws-detail-fields textarea.ws-simple-description { min-height:160px; line-height:1.8; }
+.ws-detail-fields:disabled .ws-simple-input { background:#f8f9fc; color:#53627b; cursor:default; opacity:1; }
+.ws-detail-save { margin:24px -24px -24px; padding:16px 24px; border-top:1px solid #edf0f5; display:flex; align-items:center; justify-content:space-between; gap:16px; background:#fcfcfe; border-radius:0 0 10px 10px; }
+.ws-detail-save>span { font-size:11px; color:#7b879a; }
+.ws-detail-save .mud-button-root { min-height:37px; padding:8px 16px; font-size:12px; text-transform:none; box-shadow:none; border-radius:7px; }
+.ws-detail-meta { position:sticky; top:24px; }
+.ws-detail-meta .ws-detail-section-heading { margin-bottom:22px; }
+.ws-detail-meta .ws-simple-field { gap:8px; }
+.ws-detail-meta .ws-detail-empty { margin:0; font-size:10px; }
+.ws-detail-meta dl { border-top:1px solid #edf0f5; margin-top:22px; padding-top:4px; }
+.ws-detail-meta dt { font-size:10px; text-transform:uppercase; letter-spacing:.6px; color:#8a95a7; margin-top:20px; }
+.ws-detail-meta dd { font-size:12px; color:#4a5a72; line-height:1.6; overflow-wrap:anywhere; }
+.ws-detail-child-scroll { margin:0 -24px -4px; }
+.ws-detail-child-table th { background:#f8f9fc; font-size:10px; text-transform:uppercase; letter-spacing:.5px; padding:11px 16px; font-weight:600; }
+.ws-detail-child-table td { padding:14px 16px; font-size:12px; }
+.ws-detail-child-table td:first-child { font-weight:550; }
+.ws-detail-child-table th:last-child,.ws-detail-child-table td:last-child { text-align:right; }
+.ws-detail-child-table .ws-plan-open { min-height:30px; padding:5px 10px; font-size:11px; }
+.ws-detail-empty { font-size:12px; line-height:1.7; }
+.ws-detail-children>.ws-detail-empty { margin:0; padding:18px 0 8px; color:#8791a2; }
+.ws-detail-association { padding:14px 0; gap:12px; font-size:12px; }
+.ws-detail-association a { flex:1; min-width:80px; overflow-wrap:anywhere; }
+.ws-detail-fixed { font-size:10px; background:#f5f6fa; border-radius:4px; padding:4px 7px; }
+.ws-detail-unlink:disabled { cursor:not-allowed; color:#919bac; border-color:#e8ebf1; font-size:11px; background:#fafbfc; }
+.ws-detail-connect { margin-top:16px; padding:14px 16px 0; background:#f8f9fc; border:1px solid #e9edf4; border-radius:7px; }
+.ws-detail-connect summary { font-size:12px; font-weight:550; min-height:34px; color:#5d4cba; }
+.ws-detail-connect[open] { padding-bottom:16px; }
+.ws-detail-connect .mud-button-root { font-size:12px; text-transform:none; border-radius:6px; }
+.ws-detail-notice { padding:10px 14px; border:1px solid #d8e9df; border-radius:7px; background:#f4faf6; margin-bottom:20px; }
+@media(max-width:900px){
+ .ws-detail-layout{grid-template-columns:minmax(0,1fr);}.ws-detail-meta{position:static;}.ws-detail-heading h1{font-size:24px;}
+ .ws-detail-meta dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 16px;}.ws-detail-meta dt{grid-row:1;}.ws-detail-meta dd{grid-row:2;}
+}
+@media(max-width:600px){
+ .ws-detail-heading{gap:10px;margin-bottom:20px;padding-bottom:18px;flex-wrap:wrap;}.ws-detail-heading-content{flex-basis:100%;}.ws-detail-heading h1{font-size:22px;}
+ .ws-detail-panel{padding:18px;}.ws-detail-section-heading{margin-bottom:20px;}.ws-detail-fields textarea.ws-simple-description{min-height:130px;}
+ .ws-detail-save{margin:22px -18px -18px;padding:14px 18px;}.ws-detail-save>span{display:none;}.ws-detail-save .mud-button-root{margin-left:auto;}
+ .ws-detail-child-scroll{margin:0 -18px -4px;}.ws-detail-child-table{min-width:470px;}.ws-detail-association{gap:8px;}.ws-detail-fixed{margin-left:0;}
+ .ws-detail-meta dl{display:block;}.ws-detail-meta dd{margin-top:4px;}
+}
+@media(prefers-reduced-motion:reduce){.ws-detail-screen .ws-simple-input{transition:none;}}
+
+/* Views is an execution workspace; Planning retains its organising table. */
+.ws-tracking-screen { max-width:1500px; margin:0 auto; }
+.ws-tracking-heading { display:flex; align-items:center; justify-content:space-between; margin:0 0 24px; }
+.ws-tracking-eyebrow { display:flex; align-items:center; gap:7px; color:#6554cb; font-size:12px; font-weight:600; }
+.ws-tracking-heading h1 { margin:8px 0 6px; font-size:28px; letter-spacing:-.6px; color:#25344c; font-weight:650; }
+.ws-tracking-heading p { margin:0; color:#758198; font-size:13px; }
+.ws-tracking-kinds { display:flex; gap:8px; margin-bottom:22px; }
+.ws-tracking-kinds a { display:flex; align-items:center; gap:7px; min-height:38px; padding:8px 15px; border:1px solid transparent; border-radius:7px; color:#68758d; font-size:13px; text-decoration:none; }
+.ws-tracking-kinds a[aria-current=page] { background:#eeecfc; border-color:#e3defa; color:#604bc6; font-weight:600; }
+.ws-tracking-screen .ws-work-controls { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:10px; padding:15px 18px; border:1px solid #e1e6ef; border-radius:9px; background:white; }
+.ws-tracking-screen .ws-scope-switch { margin:0; padding:0; border:0; }
+.ws-tracking-screen .ws-scope-switch legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.ws-tracking-screen .ws-scope-switch button { min-height:36px; padding:8px 14px; font-size:12px; border:0; border-radius:6px; background:transparent; color:#718097; }
+.ws-tracking-screen .ws-scope-switch button[aria-pressed=true] { background:#f0eefb; color:#5f4ac5; font-weight:600; }
+.ws-tracking-personal { display:flex; align-items:center; gap:7px; color:#5c4ca7; font-size:13px; font-weight:600; }
+.ws-tracking-screen .ws-view-tabs { margin:0; gap:4px; border:0; }
+.ws-tracking-screen .ws-view-tabs a { min-height:34px; padding:7px 13px; border:1px solid transparent; border-radius:6px; color:#778399; font-size:12px; text-decoration:none; }
+.ws-tracking-screen .ws-view-tabs a[aria-current=page] { background:#f6f7fa; border-color:#e4e8f0; color:#384961; }
+.ws-tracking-screen .ws-section-intro { color:#7c879b; font-size:11px; margin:0 0 22px; }
+.ws-tracking-filters { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:20px; }
+.ws-tracking-filters>.mud-input-control { max-width:220px; margin:0; }
+.ws-tracking-filters>span { font-size:11px; color:#7d899c; }
+.ws-tracking-board { display:grid; grid-template-columns:repeat(4,minmax(260px,1fr)); gap:16px; overflow-x:auto; padding:2px 2px 16px; align-items:stretch; }
+.ws-tracking-lane { min-width:0; }
+.ws-tracking-board .ws-board-column { background:#eef1f6; border:1px solid #e3e7f0; border-radius:10px; padding:14px; min-height:330px; height:100%; }
+.ws-tracking-board .ws-board-column>.mud-stack:first-child { padding:0 2px 10px; border-bottom:1px solid #dfe5ee; }
+.ws-tracking-board .mud-typography-subtitle2 { font-size:11px; letter-spacing:.4px; font-weight:650; color:#53647c; }
+.ws-tracking-board .mud-chip { font-size:9px; height:22px; border-radius:5px; }
+.ws-tracking-board .ws-tracking-card { padding:15px; border:1px solid #dfe5ef; border-radius:8px; background:white; box-shadow:0 2px 3px #25344d03; }
+.ws-tracking-card .ws-work-open { display:block; margin:10px 0 7px; font-weight:600; font-size:13px; color:#2d3c53; text-decoration:none; line-height:1.5; overflow-wrap:anywhere; }
+.ws-tracking-card .ws-help { font-size:10px; line-height:1.5; color:#8190a5; margin-bottom:12px; }
+.ws-tracking-card .mud-typography-caption { font-size:11px; }
+.ws-tracking-card .ws-task-progress { margin-top:14px; padding-top:12px; border-top:1px solid #edf0f5; display:flex; flex-wrap:wrap; gap:8px; }
+.ws-tracking-card .ws-task-progress button { border:1px solid #e1e4f3; border-radius:5px; padding:6px 8px; color:#6753bc; background:#f8f7fe; font-size:10px; min-height:32px; }
+.ws-tracking-screen .ws-board-status-nav { display:flex; gap:10px; margin:0 0 12px; }
+.ws-tracking-screen .ws-board-status-nav a { font-size:10px; color:#79879e; text-decoration:none; padding:5px 8px; background:#eef1f6; border-radius:5px; }
+.ws-tracking-screen .mud-table { border-radius:10px; overflow:hidden; }
+.ws-tracking-screen .mud-table-head .mud-table-cell { background:#f6f7fb; font-size:10px; color:#7a879b; text-transform:uppercase; letter-spacing:.4px; border-color:#e6eaf1; }
+.ws-tracking-screen .mud-table-body .mud-table-cell { padding-top:18px; padding-bottom:18px; font-size:12px; border-color:#edf0f5; }
+.ws-tracking-screen .mud-table-body .ws-work-open { color:#32425b; font-weight:600; text-decoration:none; }
+.ws-tracking-screen a:focus-visible,.ws-tracking-screen button:focus-visible { outline:2px solid #7461d2; outline-offset:3px; }
+@media(max-width:700px){.ws-tracking-heading h1{font-size:24px;}.ws-tracking-screen .ws-work-controls{padding:12px;flex-wrap:wrap;}.ws-tracking-board{grid-template-columns:repeat(4,280px);}.ws-tracking-filters{gap:12px;}.ws-tracking-filters>.mud-input-control{max-width:180px;}.ws-tracking-filters>span{white-space:nowrap;}.ws-tracking-screen .ws-scope-switch button{padding:8px 10px;font-size:11px;}}
+
+.ws-tracking-context { margin-top:5px; color:#8a95a6; font-size:10px; font-weight:400; max-width:36ch; overflow-wrap:anywhere; }
+.ws-tracking-screen .mud-table-body .mud-chip { height:24px; font-size:10px; border-radius:5px; }
+
+.ws-tracking-filters>.mud-select { flex:0 1 220px; max-width:220px; }
+.ws-tracking-card .ws-help .ws-work-open { margin:0; font-size:11px; font-weight:400; line-height:1.5; }
+.ws-tracking-card .ws-plan-context-link { gap:6px; margin:5px 0; }
+.ws-tracking-card .ws-plan-context-link>span { min-width:28px; font-size:9px; }
+.ws-tracking-page-note { color:#8190a5; font-size:10px; margin:0 0 10px; }
+@media(max-width:700px){.ws-tracking-filters>.mud-select{max-width:180px;}}
+
+/* One dedicated quality workspace, with shared visual language and Bug lifecycle. */
+.ws-bugs-screen .ws-tracking-heading { gap:20px; align-items:center; }
+.ws-bugs-screen .ws-tracking-heading .mud-button-root { font-size:12px; text-transform:none; min-height:38px; box-shadow:none; border-radius:7px; }
+.ws-bug-toolbar { display:flex; align-items:end; flex-wrap:wrap; gap:18px; padding:18px; margin-bottom:10px; background:white; border:1px solid #e1e6ef; border-radius:9px; }
+.ws-bug-toolbar>.ws-simple-field { flex:0 1 235px; }
+.ws-bug-status { flex:0 1 220px; }
+.ws-bug-status .mud-input-control { margin:0; }
+.ws-bug-toolbar .ws-view-tabs { margin-left:auto; align-self:center; }
+.ws-bug-queue-note { font-size:11px; color:#8290a4; margin:0 0 22px; }
+.ws-bug-board { grid-auto-columns:280px; padding-top:0; padding-bottom:20px; }
+.ws-bug-lane { border:1px solid #e2e7f0; border-radius:10px; background:#eef1f6; padding:14px; min-height:300px; }
+.ws-bug-lane>h2 { font-size:11px; font-weight:650; color:#52637c; letter-spacing:.3px; margin:2px 0 6px; }
+.ws-bug-lane>p { color:#8190a5; font-size:10px; margin:0 0 18px; }
+.ws-bug-card { background:white; border:1px solid #dfe5ef; border-radius:8px; padding:15px; margin-bottom:12px; }
+.ws-bug-card>.ws-work-open { display:block; color:#30415a; font-size:13px; font-weight:600; line-height:1.5; margin-bottom:14px; text-decoration:none; overflow-wrap:anywhere; }
+.ws-bug-card>p { font-size:11px; color:#7a879b; margin:6px 0; }
+.ws-bug-card>a:last-child { display:inline-flex; margin-top:12px; padding:6px 9px; border:1px solid #e0e4ef; border-radius:5px; font-size:11px; color:#6955bd; text-decoration:none; }
+@media(max-width:600px){.ws-bug-toolbar{padding:14px;gap:15px;}.ws-bug-toolbar>.ws-simple-field,.ws-bug-status{flex:1 1 100%;}.ws-bug-toolbar .ws-view-tabs{margin-left:0;}.ws-bugs-screen .ws-tracking-heading{align-items:start;flex-wrap:wrap;}.ws-bug-board{grid-auto-columns:270px;}}
+
+/* Queue and status share one compact, labelled native filter treatment. */
+.ws-bug-toolbar { padding:14px 16px; gap:12px; align-items:end; }
+.ws-bug-toolbar>.ws-simple-field,.ws-bug-toolbar>.ws-bug-status { flex:0 1 210px; gap:6px; }
+.ws-bug-toolbar .ws-simple-field label { font-size:11px; font-weight:600; line-height:1.4; color:#748096; }
+.ws-bug-toolbar select.ws-simple-input { appearance:none; -webkit-appearance:none; height:38px; min-height:38px; margin:0; padding:8px 34px 8px 12px; border:1px solid #e0e5ef; border-radius:6px; background-color:#f9fafc; font-size:13px; line-height:20px; color:#394961; cursor:pointer; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23778499' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 11px center; }
+.ws-bug-toolbar select.ws-simple-input:hover { background-color:#f3f5f9; border-color:#cbd3e2; }
+.ws-bug-toolbar select.ws-simple-input:focus-visible { outline:2px solid #7965d3; outline-offset:2px; border-color:#b4a7e6; background-color:white; }
+.ws-bug-toolbar .ws-view-tabs { align-self:end; margin-bottom:1px; }
+@media(max-width:600px){.ws-bug-toolbar>.ws-simple-field,.ws-bug-toolbar>.ws-bug-status{flex:1 1 calc(50% - 12px);min-width:130px;}.ws-bug-toolbar .ws-view-tabs{flex-basis:100%;}.ws-bug-toolbar{padding:12px;}}
+
+/* Planning and Views share the compact filter treatment used by Bugs. */
+.ws-compact-filter { display:flex; flex-direction:column; gap:6px; width:210px; max-width:100%; flex:0 1 210px; }
+.ws-compact-filter label { color:#748096; font-size:11px; font-weight:600; line-height:1.4; }
+.ws-compact-select { appearance:none; -webkit-appearance:none; box-sizing:border-box; width:100%; height:38px; padding:8px 34px 8px 12px; border:1px solid #e0e5ef; border-radius:6px; background-color:#f9fafc; color:#394961; font-family:inherit; font-size:13px; line-height:20px; cursor:pointer; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23778499' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 11px center; }
+.ws-compact-select:hover { background-color:#f3f5f9; border-color:#cbd3e2; }
+.ws-compact-select:focus-visible { outline:2px solid #7965d3; outline-offset:2px; border-color:#b4a7e6; background-color:white; }
+.ws-plan-toolbar { align-items:end; gap:16px; }
+.ws-plan-status.ws-compact-filter { min-width:180px; margin:0 0 12px auto; }
+.ws-tracking-filters { align-items:end; }
+.ws-tracking-filters>span { padding-bottom:10px; }
+@media(max-width:600px){.ws-plan-status.ws-compact-filter{width:100%;min-width:0;margin:8px 0 12px;flex-basis:100%;}.ws-tracking-filters .ws-compact-filter{width:180px;flex-basis:180px;}.ws-plan-toolbar{flex-wrap:wrap;}}
+
+/* Task titles are the single visible detail entry in the Views list. */
+.ws-tracking-screen .mud-table-body .ws-tracking-title-link { color:#6250bd; text-decoration:underline; text-decoration-color:#c5bde4; text-underline-offset:3px; }
+.ws-tracking-screen .mud-table-body .ws-tracking-title-link:hover { color:#4e3ba3; text-decoration-color:currentColor; }
+
+/* Views presents work without navigating into planning/edit forms. */
+.ws-tracking-screen .ws-tracking-title,.ws-tracking-screen .ws-plan-context-link .ws-work-open { color:#32425b; text-decoration:none; cursor:default; }
+.ws-tracking-screen .ws-tracking-title { font-weight:600; }

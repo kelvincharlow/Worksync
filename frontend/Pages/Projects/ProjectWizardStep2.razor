@@ -8,12 +8,11 @@
     </p>
 
     <h2 class="form-title">
-        How does your team prefer to work?
+        Management Methodology
     </h2>
 
     <p class="form-subtitle">
-        This describes your preferred approach; it does not enable optional project features.
-        Planning remains available.
+        Choose how this project is managed. Simple Tasking is the supported methodology and is saved when your project is created.
     </p>
 
     <div class="approach-grid">
@@ -28,7 +27,7 @@
 
             <button type="button"
                     class="@classes"
-                    disabled="@option.Disabled"
+                    disabled="@(option.Disabled || ReadOnly)"
                     aria-pressed="@isSelected"
                     @onclick="() => SelectApproachAsync(option)">
 
@@ -115,8 +114,7 @@
     </div>
 
     <div class="info-banner">
-        Both available approaches use the same work records.
-        The board is a view, not a separate task database.
+        Methodology is read-only after creation. List and Board are project views, configured in Step 6.
     </div>
 
 </div>

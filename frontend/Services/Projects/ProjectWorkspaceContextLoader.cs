@@ -43,7 +43,7 @@ public class ProjectWorkspaceContextLoader
         _projectContext.ActivePermissions?.Role == ProjectRole.MEMBER
         && _projectContext.ActivePermissions?.Responsibility == ProjectResponsibility.QA_TESTER;
 
-    public bool CanCreateWorkItem => !IsArchived && new[]{ProjectAction.CREATE_TASK,ProjectAction.CREATE_EPIC,ProjectAction.CREATE_STORY}.Any(_projectContext.Can);
+    public bool CanCreateWorkItem => IsManagerOrLead && !IsArchived && new[]{ProjectAction.CREATE_TASK,ProjectAction.CREATE_EPIC,ProjectAction.CREATE_STORY}.Any(_projectContext.Can);
     public bool CanReportBug => _projectContext.CanMutate(ProjectAction.REPORT_BUG);
 
     public bool ListViewEnabled => _projectContext.ActiveConfiguration?.ListViewEnabled ?? false;
@@ -85,6 +85,7 @@ public class ProjectWorkspaceContextLoader
         var detail = new ProjectDetail
         {
             Id = project.Id,
+            Methodology = project.Methodology,
             Name = project.Name,
             Description = project.Description ?? string.Empty,
             Requirements = project.Requirements,

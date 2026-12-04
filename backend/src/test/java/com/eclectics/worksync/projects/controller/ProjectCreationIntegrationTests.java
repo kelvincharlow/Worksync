@@ -85,6 +85,7 @@ class ProjectCreationIntegrationTests {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.ownerUserId").value(actor.id().toString()))
                 .andExpect(jsonPath("$.creatorUserId").value(actor.id().toString()))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.methodology").value("SIMPLE_TASKING"))
                 .andExpect(jsonPath("$.permissions.role").value("MANAGER"))
                 .andExpect(jsonPath("$.permissions.isOwner").value(true))
                 .andExpect(jsonPath("$.permissions.responsibility").hasJsonPath())
@@ -165,7 +166,7 @@ class ProjectCreationIntegrationTests {
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         Map<String, Object> response = tools.jackson.databind.json.JsonMapper.builder().build().readValue(json, Map.class);
         assertThat(response.keySet()).containsExactlyInAnyOrder("id", "creatorUserId", "ownerUserId", "name", "description",
-                "requirements", "scope", "deliverables", "successCriteria", "startDate", "dueDate", "status", "permissions", "createdAt", "updatedAt");
+                "requirements", "scope", "deliverables", "successCriteria", "startDate", "dueDate", "status", "permissions", "createdAt", "updatedAt", "methodology");
         assertThat(UUID.fromString((String) response.get("id"))).isNotNull();
         assertThat(response.get("creatorUserId")).isEqualTo(actor.id().toString());
         assertThat(response.get("ownerUserId")).isEqualTo(actor.id().toString());
@@ -183,6 +184,24 @@ class ProjectCreationIntegrationTests {
         assertThat((Map<String, Object>) permissions.get("configuration"))
                 .containsOnlyKeys("enabledViews", "enabledWorkTypes")
                 .containsEntry("enabledViews", List.of()).containsEntry("enabledWorkTypes", List.of("BUG","TASK"));
+    }
+    @ParameterizedTest
+    @ValueSource(strings={"null", "0", "true", "false", "[]", "{}", "[\"SIMPLE_TASKING\"]",
+            "\"AGILE_PLANNING\"", "\"UNKNOWN\"", "\"simple_tasking\"", "\" SIMPLE_TASKING\"", "\"\""})
+    void invalidMethodologyNeverCreatesProjectOrMembership(String methodology) throws Exception {
+        var actor=fixture(SystemRole.USER,AccountStatus.ACTIVE); grant(actor.id());
+        mvc.perform(post("/api/v1/projects").header("Authorization",bearer(actor)).contentType("application/json")
+                .content("{\"name\":\"Strict\",\"methodology\":"+methodology+"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PROJECT_REQUEST"))
+                .andExpect(jsonPath("$.message").value("Invalid project request"));
+        assertThat(count("projects")).isZero(); assertThat(count("project_members")).isZero();
+    }
+    @Test void explicitSimpleTaskingIsPersistedAndReturned() throws Exception {
+        var actor=fixture(SystemRole.USER,AccountStatus.ACTIVE); grant(actor.id());
+        mvc.perform(post("/api/v1/projects").header("Authorization",bearer(actor)).contentType("application/json")
+                .content("{\"name\":\"Simple\",\"methodology\":\"SIMPLE_TASKING\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.methodology").value("SIMPLE_TASKING"));
+        assertThat(jdbc.queryForObject("SELECT methodology FROM projects",String.class)).isEqualTo("SIMPLE_TASKING");
     }
     @Test void deferredOwnerConstraintFailureAtCommitRollsBackBothInserts() throws Exception {
         var actor = fixture(SystemRole.USER, AccountStatus.ACTIVE); grant(actor.id());

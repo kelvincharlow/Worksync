@@ -2,9 +2,9 @@
 /* =========================================
    WORKSYNC DESIGN TOKENS
    ========================================= */
-:host {
-    --accent: #3F51B5;
-    --accent-hover: #303F9F;
+.form-card {
+    --accent: var(--ws-accent, #4F46E5);
+    --accent-hover: #4338CA;
     --accent-pale: #E8EAF6;
 
     --navy: #1B2A4A;
@@ -20,8 +20,7 @@
     --radius: 8px;
     --radius-sm: 6px;
 
-    font-family: -apple-system, 'Inter', 'Segoe UI',
-        Helvetica, Arial, sans-serif;
+    font-family: Roboto, Arial, sans-serif;
 
     color: var(--text-dark);
 }
@@ -386,3 +385,8 @@
     }
 }
 }
+.form-card { font-family: Roboto, Arial, sans-serif; }
+button, input, select, textarea { font: inherit; }
+button, select, input:not([type="checkbox"]) { min-height: 44px; }
+.form-title { font-size: 28px; }
+@media (max-width:600px) { .form-title { font-size:24px; } .form-card { padding:16px; } }

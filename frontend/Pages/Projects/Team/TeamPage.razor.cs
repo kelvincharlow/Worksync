@@ -5,11 +5,14 @@ namespace Worksync.Frontend.Pages.Projects.Team;
 
 public partial class TeamPage
 {
+    private static string Initials(string name)=>string.Concat(name.Split(' ',StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part=>part[0])).ToUpperInvariant();
+    private static string TeamLabel(string? value)=>value switch {"QA_TESTER"=>"QA Tester","TECHNICAL_LEAD"=>"Technical Lead",null or ""=>"—",_=>System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace("_"," ").ToLowerInvariant())};
     private List<ProjectMemberApiResponse> Members=new();
     private List<ApprovedEmployeeOption> Eligible=new();
     private List<ProjectWizardTeamMember> Recent=new();
     private const int Size=20;
-    private int Page,EligiblePage;
+    private int Page,EligiblePage,EligibleRevision,EligibleRequestVersion;
+    private bool EligibleLoading;
     private long Total,EligibleTotal;
     private string Search="";
     private string? EligibleError;
@@ -33,11 +36,20 @@ public partial class TeamPage
     }
     private async Task LoadEligibleAsync()
     {
-        EligibleError=null;
-        var result=await Api.GetEligibleUsersAsync(ProjectId,EligiblePage,Size,Search);
-        if(!result.IsSuccess||result.Data is null){Eligible.Clear();EligibleError=result.ErrorMessage??"Unable to load eligible users.";return;}
-        Eligible=result.Data.Content.Select(u=>new ApprovedEmployeeOption{EmployeeId=u.Id,Name=u.DisplayName}).ToList();
-        EligibleTotal=result.Data.TotalElements;
+        var request=++EligibleRequestVersion;
+        var projectId=ProjectId;
+        EligibleLoading=true;EligibleError=null;
+        try
+        {
+            var result=await Api.GetEligibleUsersAsync(projectId,EligiblePage,Size,Search);
+            if(request!=EligibleRequestVersion||projectId!=ProjectId)return;
+            if(!result.IsSuccess||result.Data is null){Eligible.Clear();EligibleError=result.ErrorMessage??"Unable to load eligible users.";return;}
+            Eligible=result.Data.Content.Select(u=>new ApprovedEmployeeOption{EmployeeId=u.Id,Name=u.DisplayName}).ToList();
+            EligibleTotal=result.Data.TotalElements;
+            // Recreate the chooser after its option set changes; do not retain a stale selection.
+            EligibleRevision++;
+        }
+        finally{if(request==EligibleRequestVersion)EligibleLoading=false;}
     }
     private async Task AddedAsync(List<ProjectWizardTeamMember> members)
     {

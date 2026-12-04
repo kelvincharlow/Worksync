@@ -705,7 +705,7 @@ paths:
         Text properties require actual JSON strings; numeric/boolean coercion and explicit null text values are rejected.
         Optional text fields may be omitted; dates may be omitted or null.
         Initial permissions have role MANAGER, responsibility null, isOwner true and the thirteen currently implemented Owner actions.
-        V8 persists optional enabledViews and enabledWorkTypes, initially empty; Overview/Planning remain mandatory.
+        V8 persists enabledViews and enabledWorkTypes; V13 requires TASK/BUG and SIMPLE_TASKING. Optional views start empty; Overview/Planning remain mandatory.
         These response-only defaults do not enable work functionality. Configurable-feature policy requires later review.'
       security:
       - BearerAuth: []
@@ -1166,9 +1166,10 @@ paths:
       summary: Update project-wide configuration
       x-implementation-status: implemented
       description: ACTIVE Owner/MANAGER only; archived mutations return 409. Writable READ_COMMITTED, lifecycle then
-        Project lock and refreshed membership. Support LIST/BOARD and EPIC/STORY/TASK/BUG; omission preserves, empty
-        arrays clear, null/duplicates/unknown/scalar/empty patch return safe 400. Disabling types prevents new creation
-        only and never deletes or blocks authorized completion of existing work.
+        Project lock and refreshed membership. Omission preserves collections; empty enabledViews clears optional views.
+        Supplied enabledWorkTypes must contain TASK and BUG; EPIC/STORY are optional. Missing core values,
+        null/duplicates/unknown/scalar/empty patch return safe 400. Disabling optional types prevents new creation
+        only and never deletes or blocks authorized completion of existing work. Methodology is create-time/read-only.
       security:
       - BearerAuth: []
       x-authorization: Owner or additional MANAGER; not ordinary MEMBER/VIEWER.
@@ -1517,14 +1518,12 @@ paths:
       operationId: createWorkItem
       summary: Create epic, story or task
       x-implementation-status: implemented
-      description: 'Current ACTIVE Manager/Technical Lead may create enabled EPIC, STORY or TASK; Developer may create
-        an enabled self-assigned TASK. BUG is rejected here: use specialized POST /bugs with required evidence. Optional
+      description: 'Current ACTIVE Owner/Manager/Technical Lead may create enabled EPIC, STORY or TASK; Developers cannot create official Tasks or subtasks. BUG is rejected here: use specialized POST /bugs with required evidence. Optional
         hierarchy; standalone Tasks and Stories allowed. Creation checks enabled type under the Project write lock.
         Disabled type returns 409 PROJECT_WORK_TYPE_DISABLED. No type setting grants role authority.'
       security:
       - BearerAuth: []
-      x-authorization: MANAGER or MEMBER/TECHNICAL_LEAD; not DEVELOPER, QA_TESTER or VIEWER. DEVELOPER may create
-        TASK assigned automatically to self only; QA/Viewer denied.
+      x-authorization: MANAGER or MEMBER/TECHNICAL_LEAD; not DEVELOPER, QA_TESTER or VIEWER. Developers execute assigned Tasks; QA/Viewer denied ordinary creation.
       responses:
         '201':
           description: Successful operation.
@@ -1657,10 +1656,11 @@ paths:
       description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
         per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
         non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
-        returns 403. Authorization: Assigned actor for own permitted progress; MANAGER/TECHNICAL_LEAD for permitted
-        planning fields; QA testing scope only, not ordinary development edits; never VIEWER. BUG mutation via this
-        route is 409; specialized bug operations only. Reporter alone grants no unrestricted edit. Actor/field/status
-        matrix pending review.'
+        returns 403. TASK status changes require the current assignee, including when the caller is Owner,
+        MANAGER, TECHNICAL_LEAD or the creator. Management planning-field edits remain supported; repeating the
+        current status does not bypass mutation authorization. QA cannot make ordinary development edits; never VIEWER.
+        BUG mutation uses specialized operations; this generic route rejects it with 400. Existing Task transitions
+        remain unchanged, including rejection of TODO directly to IN_REVIEW. No management progress override is implemented.'
       security:
       - BearerAuth: []
       x-authorization: Assigned actor for own permitted progress; MANAGER/TECHNICAL_LEAD for permitted planning fields;
@@ -1702,7 +1702,9 @@ paths:
         per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
         non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
         returns 403. Authorization: MANAGER or MEMBER/TECHNICAL_LEAD; not DEVELOPER, QA_TESTER or VIEWER. BUG must
-        use bug assignee route (409 here). No assignment state bypass or falsified completion history.'
+        use the specialized bug assignee route (400 here). Only TASK supports ordinary assignment; EPIC/STORY
+        assignment requests return 400 INVALID_ASSIGNEE. Legacy structure assignments remain stored unchanged.
+        No assignment state bypass or falsified completion history.'
       security:
       - BearerAuth: []
       x-authorization: MANAGER or MEMBER/TECHNICAL_LEAD; not DEVELOPER, QA_TESTER or VIEWER.
@@ -1742,12 +1744,10 @@ paths:
       description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
         per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
         non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
-        returns 403. Authorization: MANAGER or MEMBER/TECHNICAL_LEAD; not DEVELOPER, QA_TESTER or VIEWER. DEVELOPER
-        may create self-assigned child TASK only; QA/Viewer denied. '
+        returns 403. Authorization: MANAGER or MEMBER/TECHNICAL_LEAD; not DEVELOPER, QA_TESTER or VIEWER. Developers cannot create child Tasks; QA/Viewer denied. '
       security:
       - BearerAuth: []
-      x-authorization: MANAGER or MEMBER/TECHNICAL_LEAD; not DEVELOPER, QA_TESTER or VIEWER. DEVELOPER may create
-        self-assigned child TASK only; QA/Viewer denied.
+      x-authorization: MANAGER or MEMBER/TECHNICAL_LEAD; not DEVELOPER, QA_TESTER or VIEWER. Developers cannot create child Tasks; QA/Viewer denied.
       responses:
         '201':
           description: Successful operation.
@@ -2350,6 +2350,43 @@ paths:
       - $ref: '#/components/parameters/BugId'
       - $ref: '#/components/parameters/M2M3Page'
       - $ref: '#/components/parameters/M2M3Size'
+  /projects/{projectId}/task-progress:
+    get:
+      tags: [Work Items]
+      operationId: getProjectTaskProgress
+      summary: Read task-only project completion counts
+      x-implementation-status: implemented
+      description: >-
+        Requires a currently ACTIVE internal participant and VIEW_INTERNAL_WORK access.
+        ADMIN or PROJECT_CREATE alone grants no access; VIEWER is denied. Archived reads are allowed.
+        Counts TASK records from all creators, including unassigned Tasks and Tasks parented by a Story.
+        Excludes Tasks parented by another Task. Only DONE counts as complete. Counts are computed in
+        one database aggregate and are independent of pagination. No task titles or identities are returned.
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Canonical 8-4-4-4-12 hexadecimal UUID; uppercase and lowercase accepted.
+      responses:
+        '200':
+          description: Current task counts; zero tasks returns zero for both counts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskProgressResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /projects/{projectId}/work-summary:
     get:
       tags:
@@ -2581,6 +2618,20 @@ components:
             $ref: '#/components/schemas/ApiError'
 
   schemas:
+    TaskProgressResponse:
+      type: object
+      additionalProperties: false
+      required: [totalTasks, doneTasks]
+      properties:
+        totalTasks:
+          type: integer
+          format: int64
+          minimum: 0
+        doneTasks:
+          type: integer
+          format: int64
+          minimum: 0
+          description: DONE main Tasks; never greater than totalTasks.
     PersonalWorkSummary:
       type: object
       additionalProperties: false
@@ -3224,10 +3275,46 @@ components:
       - PLANNING
       - LIST
       - BOARD
+    ProjectMethodology:
+      type: string
+      enum: [SIMPLE_TASKING]
+      default: SIMPLE_TASKING
+      description: Only SIMPLE_TASKING is currently supported. AGILE_PLANNING is reserved for future implementation and rejected with 400, as are explicit null and non-string request values.
+    CoreProjectWorkTypes:
+      type: array
+      uniqueItems: true
+      minItems: 2
+      maxItems: 4
+      items:
+        $ref: '#/components/schemas/WorkItemType'
+      description: TASK and BUG are always present; EPIC and STORY are optional. The alternatives enforce both mandatory values without relying on unsupported OpenAPI 3.1 contains keywords.
+      oneOf:
+      - minItems: 2
+        maxItems: 2
+        items:
+          type: string
+          enum: [TASK, BUG]
+      - minItems: 3
+        maxItems: 3
+        items:
+          type: string
+          enum: [TASK, BUG, EPIC]
+      - minItems: 3
+        maxItems: 3
+        items:
+          type: string
+          enum: [TASK, BUG, STORY]
+      - minItems: 4
+        maxItems: 4
+        items:
+          type: string
+          enum: [TASK, BUG, EPIC, STORY]
     CreateProjectRequest:
       type: object
       additionalProperties: false
       properties:
+        methodology:
+          $ref: '#/components/schemas/ProjectMethodology'
         name:
           type: string
           maxLength: 200
@@ -3256,7 +3343,7 @@ components:
       description: Private project. Owner/creator come from authenticated principal, never request data. Brief/dates
         may be completed later; startDate <= dueDate when both supplied. Proposed name limit 200 pending review. Core
         Overview/Planning are always enabled. Optional views are configured separately. Initial project lifecycle is
-        ACTIVE; only explicit Owner archive changes it.
+        ACTIVE; only explicit Owner archive changes it. Methodology may be omitted for SIMPLE_TASKING; explicit null, non-string, unknown and AGILE_PLANNING values return safe 400.
       x-contract-decision: proposed-pending-review
     UpdateProjectRequest:
       type: object
@@ -3452,17 +3539,14 @@ components:
             - BOARD
           uniqueItems: true
         enabledWorkTypes:
-          type: array
-          items:
-            $ref: '#/components/schemas/WorkItemType'
-          uniqueItems: true
+          $ref: '#/components/schemas/CoreProjectWorkTypes'
       required:
       - enabledViews
       - enabledWorkTypes
-      description: Persisted feature settings. Existing projects receive EPIC/STORY/TASK/BUG through additive V12; new
-        projects default TASK/BUG. LIST/BOARD are optional views. Overview/Planning are mandatory. Empty type collections
-        disable all new work creation, can be re-enabled, and never delete records. Configuration never grants role
-        permissions.
+      description: V13 persists SIMPLE_TASKING and backfills only missing TASK/BUG for existing projects, including archived projects.
+        TASK and BUG are mandatory; EPIC/STORY are optional. Optional views and existing work/history are preserved.
+        Omitted collections remain unchanged on PATCH. Supplied work types must contain both core values; empty or incomplete arrays return safe 400.
+        Empty enabledViews clears optional views. Configuration never grants role permissions or enables Agile. Methodology cannot be patched.
     UpdateProjectConfigurationRequest:
       type: object
       additionalProperties: false
@@ -3476,14 +3560,11 @@ components:
             - BOARD
           uniqueItems: true
         enabledWorkTypes:
-          type: array
-          items:
-            $ref: '#/components/schemas/WorkItemType'
-          uniqueItems: true
-      description: Persisted feature settings. Existing projects receive EPIC/STORY/TASK/BUG through additive V12; new
-        projects default TASK/BUG. LIST/BOARD are optional views. Overview/Planning are mandatory. Empty type collections
-        disable all new work creation, can be re-enabled, and never delete records. Configuration never grants role
-        permissions.
+          $ref: '#/components/schemas/CoreProjectWorkTypes'
+      description: V13 persists SIMPLE_TASKING and backfills only missing TASK/BUG for existing projects, including archived projects.
+        TASK and BUG are mandatory; EPIC/STORY are optional. Optional views and existing work/history are preserved.
+        Omitted collections remain unchanged on PATCH. Supplied work types must contain both core values; empty or incomplete arrays return safe 400.
+        Empty enabledViews clears optional views. Configuration never grants role permissions or enables Agile. Methodology cannot be patched.
       minProperties: 1
     EffectiveProjectPermissionsResponse:
       oneOf:
@@ -3534,6 +3615,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        methodology:
+          $ref: '#/components/schemas/ProjectMethodology'
         name:
           type: string
           maxLength: 200
@@ -3577,6 +3660,7 @@ components:
           type: string
           format: date-time
       required:
+      - methodology
       - id
       - name
       - creatorUserId
@@ -3586,7 +3670,7 @@ components:
       - createdAt
       - updatedAt
       description: Internal Manager/Member projection. Never returned to Viewer. Owner designation is distinct from
-        project role.
+        project role. Methodology is persisted, create-time/read-only, and never included in Viewer-safe responses.
     ProjectLandingPage:
       type: string
       enum:
@@ -3921,8 +4005,8 @@ components:
       required:
       - type
       - title
-      description: 'Manager/Technical Lead may create enabled types and select eligible assignee. Developer TASK only:
-        assignee is actor automatically; a different supplied assignee is forbidden. QA cannot create ordinary work.
+      description: 'Manager/Technical Lead may create enabled types. EPIC/STORY must be unassigned; a supplied
+        non-null assignee is rejected with 400 INVALID_ASSIGNEE. TASK may select an eligible assignee. Only Owner/Manager/Technical Lead may create official Tasks; Developer/QA cannot create ordinary work.
         No BUG creation here. Proposed hierarchy EPIC -> STORY -> TASK -> TASK subtask (one subtask level), standalone
         tasks allowed; same-project parents/milestones, no cycles/self references, startDate <= dueDate. Hierarchy,
         optional milestone association and numeric limits pending review. Initial ordinary status TODO and omitted priority
@@ -3969,8 +4053,9 @@ components:
           format: uuid
       required:
       - assigneeId
-      description: ACTIVE eligible project MEMBER/MANAGER, never VIEWER; capability/state compatibility checked through
-        Projects service and M3. Responsibility/type assignment matrix remains a review gate.
+      description: TASK assignment only, to an ACTIVE eligible project MEMBER/MANAGER, never VIEWER.
+        EPIC/STORY assignment is rejected; existing assignments are not cleared automatically. BUG uses specialized
+        assignment. Capability/state compatibility is checked through Projects and M3.
     CreateSubtaskRequest:
       type: object
       additionalProperties: false
@@ -3991,7 +4076,7 @@ components:
       required:
       - title
       description: Type is always TASK; parent comes from path. One TASK-subtask level only; same-project parent
-        TASK, no nesting under an existing subtask. Developer child assigned to self; QA denied ordinary creation.
+        TASK, no nesting under an existing subtask. Only Owner/Manager/Technical Lead may create child Tasks; Developer/QA denied ordinary creation.
     CreateWorkItemLinkRequest:
       type: object
       additionalProperties: false

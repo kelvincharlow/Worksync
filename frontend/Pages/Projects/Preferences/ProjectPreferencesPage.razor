@@ -3,36 +3,85 @@
 @inherits ProjectPageBase
 @using Worksync.Frontend.Models.Projects
 @using Worksync.Frontend.Models.Projects.Api
-<h1>My Preferences</h1>
-@if(Loading){<p role="status">Loading personal preferences…</p>}
-else if(Error is not null){<MudAlert Severity="Severity.Error">@Error</MudAlert><MudButton OnClick="LoadAsync">Retry</MudButton>}
-else if(Saved is not null){
- <p>Personal display settings only. These do not change project configuration or permissions.</p>
- @if(Notice is not null){<MudAlert Severity="Severity.Success">@Notice</MudAlert>}
- <fieldset disabled="@(!CanWrite(ProjectAction.UPDATE_PROJECT_PREFERENCES)||Saving)" class="ws-panel ws-preference-grid pa-5">
-  <label>Preferred view <select aria-label="Preferred view" @bind="View">@foreach(var v in new[]{"PLANNING","LIST","BOARD"}){<option>@v</option>}</select></label>
-  <label>Project landing <select aria-label="Project landing" @bind="Landing">@foreach(var v in new[]{"TECHNICAL_OVERVIEW","DEVELOPMENT_OVERVIEW","TESTING_OVERVIEW","PLANNING","LIST","BOARD"}){<option>@v</option>}</select></label>
-  <label>Work type <select aria-label="Preference type" @bind="Type"><option value="">Any</option>@foreach(var v in new[]{"EPIC","STORY","TASK","BUG"}){<option>@v</option>}</select></label>
-  <label>Status <select aria-label="Preference status" @bind="Status"><option value="">Any</option>@foreach(var v in new[]{"TODO","IN_PROGRESS","IN_REVIEW","DONE"}){<option>@v</option>}</select></label>
-  <label>Bug status <select aria-label="Preference bug status" @bind="BugStatus"><option value="">Any</option>@foreach(var v in new[]{"REPORTED","TRIAGE","ASSIGNED","IN_PROGRESS","READY_FOR_VERIFICATION","REOPENED","CLOSED"}){<option>@v</option>}</select></label>
-  <label>Priority <select aria-label="Preference priority" @bind="Priority"><option value="">Any</option>@foreach(var v in new[]{"LOW","MEDIUM","HIGH"}){<option>@v</option>}</select></label>
-  <label><input type="checkbox" @bind="Mine" /> Assigned to me</label>
-  <label>Sort <select aria-label="Preference sort" @bind="Sort">@foreach(var v in new[]{"CREATED_AT_DESC","DUE_DATE_ASC","PRIORITY_DESC"}){<option>@v</option>}</select></label>
-  <label>Group <select aria-label="Preference group" @bind="Group">@foreach(var v in new[]{"NONE","STATUS","ASSIGNEE","TYPE"}){<option>@v</option>}</select></label>
- </fieldset>
- <p>Effective view: @Saved.EffectiveView · Effective landing: @Saved.EffectiveLandingPage</p>
- <details class="ws-details ws-help"><summary>How saved preferences work</summary><p>Unavailable views fall back to Planning. Saved type, status and assigned-to-me filters apply to Planning, List and Board. Priority filtering, advanced sorting and grouping are saved but not yet applied. Personal queues keep their own filters.</p></details>
- @if(CanWrite(ProjectAction.UPDATE_PROJECT_PREFERENCES)){<MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@Saving" OnClick="SaveAsync">Save my preferences</MudButton>}
+<Worksync.Frontend.Components.Workspace.WorkspacePageHeader Title="My Preferences" Description="Personal display choices for your Member workspace. These never change project permissions." />
+@if (Loading) { <p role="status">Loading personal preferences…</p> }
+else if (Error is not null)
+{
+    <div role="alert"><MudAlert Severity="Severity.Error">@Error</MudAlert></div>
+    <MudButton OnClick="LoadAsync">Retry preferences</MudButton>
+}
+else if (Saved is not null)
+{
+    @if (Notice is not null) { <p role="status">@Notice</p> }
+    @if (SaveError is not null || Input.ValidationError is not null)
+    { <div role="alert"><MudAlert Severity="Severity.Error">@(Input.ValidationError ?? SaveError)</MudAlert></div> }
+    @if (Loader.IsArchived) { <p>Archived project: preferences are read-only.</p> }
+    <fieldset disabled="@(!CanWrite(ProjectAction.UPDATE_PROJECT_PREFERENCES)||Saving)" class="ws-panel ws-preference-grid pa-5">
+        <legend>Workspace and filters</legend>
+        <label>Preferred view <select aria-label="Preferred view" @bind="Input.View" @bind:after="SelectionChanged">@foreach (var v in new[]{"PLANNING","LIST","BOARD"}) { <option value="@v">@ChoiceLabel(v)</option> }</select></label>
+        <label>Project landing <select aria-label="Project landing" @bind="Input.Landing" @bind:after="SelectionChanged">@foreach (var v in new[]{"TECHNICAL_OVERVIEW","DEVELOPMENT_OVERVIEW","TESTING_OVERVIEW","PLANNING","LIST","BOARD"}) { <option value="@v">@ChoiceLabel(v)</option> }</select></label>
+        <p>Unavailable choices may be saved, but do not activate a feature. The backend's effective choices are shown below.</p>
+        <label>Work type <select aria-label="Preference type" @bind="Input.Type" @bind:after="SelectionChanged"><option value="">Any</option>@foreach (var v in new[]{"EPIC","STORY","TASK","BUG"}) { <option value="@v">@Friendly(v)</option> }</select></label>
+        <label>Ordinary status <select aria-label="Preference status" @bind="Input.Status" @bind:after="SelectionChanged"><option value="">Any</option>@foreach (var v in new[]{"TODO","IN_PROGRESS","IN_REVIEW","DONE"}) { <option value="@v">@Friendly(v)</option> }</select></label>
+        <label>Bug status <select aria-label="Preference bug status" @bind="Input.BugStatus" @bind:after="SelectionChanged"><option value="">Any</option>@foreach (var v in new[]{"REPORTED","TRIAGE","ASSIGNED","IN_PROGRESS","READY_FOR_VERIFICATION","REOPENED","CLOSED"}) { <option value="@v">@Friendly(v)</option> }</select></label>
+        <p>Use ordinary status for Epics, Stories and Tasks. Bug status requires Any or Bug as the work type.</p>
+        <label><input type="checkbox" @bind="Input.Mine" @bind:after="SelectionChanged" /> Assigned to me</label>
+    </fieldset>
+    <fieldset disabled class="ws-panel ws-preference-grid pa-5 mt-4">
+        <legend>Saved only · not applied by current work screens</legend>
+        <p>These existing values are preserved when you save. Priority filtering, advanced sorting and grouping are not activated here.</p>
+        <label>Priority <select aria-label="Preference priority" @bind="Input.Priority"><option value="">Any</option>@foreach (var v in new[]{"LOW","MEDIUM","HIGH"}) { <option value="@v">@Friendly(v)</option> }</select></label>
+        <label>Sort <select aria-label="Preference sort" @bind="Input.Sort">@foreach (var v in new[]{"CREATED_AT_DESC","DUE_DATE_ASC","PRIORITY_DESC"}) { <option value="@v">@Friendly(v)</option> }</select></label>
+        <label>Group <select aria-label="Preference group" @bind="Input.Group">@foreach (var v in new[]{"NONE","STATUS","ASSIGNEE","TYPE"}) { <option value="@v">@Friendly(v)</option> }</select></label>
+    </fieldset>
+    <p>Saved effective view: @Friendly(Saved.EffectiveView) · Effective landing: @Friendly(Saved.EffectiveLandingPage)</p>
+    <p>Type, status and assigned-to-me filters apply to Planning and Views. Personal task and Bug queues retain their own filters.</p>
+    @if (CanWrite(ProjectAction.UPDATE_PROJECT_PREFERENCES))
+    { <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@Saving" OnClick="SaveAsync">@(Saving ? "Saving preferences…" : "Save my preferences")</MudButton> }
 }
 @code {
- private ProjectPreferenceApiResponse? Saved;private string View="PLANNING",Landing="PLANNING",Type="",Status="",BugStatus="",Priority="",Sort="CREATED_AT_DESC",Group="NONE";private bool Mine;
- protected override Task OnParametersSetAsync()=>LoadAsync();
- private void Apply(ProjectPreferenceApiResponse response){Saved=response;var p=response.Preferences;View=p.PreferredView;Landing=p.LandingPage;Type=p.Filters.Type??"";Status=p.Filters.Status??"";BugStatus=p.Filters.BugStatus??"";Priority=p.Filters.Priority??"";Mine=p.Filters.AssignedToMe??false;Sort=p.Sort;Group=p.GroupBy;}
- private async Task LoadAsync(){Loading=true;try{if(!await OpenAsync(ProjectAction.VIEW_PROJECT_PREFERENCES))return;var result=await Api.GetPreferencesAsync(ProjectId);if(!result.IsSuccess||result.Data is null){Error=result.ErrorMessage;return;}Apply(result.Data);}finally{Loading=false;}}
- private async Task SaveAsync(){if(Saving)return;Saving=true;try{
-  if(!await RecheckWriteAsync(ProjectAction.UPDATE_PROJECT_PREFERENCES))return;
-  var filters=new Dictionary<string,object>();if(Type!="")filters["type"]=Type;if(Status!="")filters["status"]=Status;if(BugStatus!="")filters["bugStatus"]=BugStatus;if(Priority!="")filters["priority"]=Priority;if(Mine)filters["assignedToMe"]=true;
-  var result=await Api.UpdatePreferencesAsync(ProjectId,new {preferredView=View,landingPage=Landing,filters,sort=Sort,groupBy=Group});
-  if(!result.IsSuccess||result.Data is null){Error=result.ErrorMessage;return;}Apply(result.Data);Notice="Personal preferences saved; effective choices are shown below.";
- }finally{Saving=false;}}
+    private ProjectPreferenceApiResponse? Saved;
+    private ProjectPreferenceInput Input=new();
+    private string? SaveError;
+    private int version;
+    protected override Task OnParametersSetAsync()=>LoadAsync();
+    private void SelectionChanged(){SaveError=Notice=null;}
+    private static string Friendly(string value)=>value switch { "TODO"=>"To do","CREATED_AT_DESC"=>"Created date (newest first)","DUE_DATE_ASC"=>"Due date (earliest first)","PRIORITY_DESC"=>"Priority (highest first)",_=>System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace("_"," ").ToLowerInvariant()) };
+    private string ChoiceLabel(string value)
+    {
+        var available=value switch { "LIST"=>Loader.ListViewEnabled,"BOARD"=>Loader.BoardViewEnabled,
+            "TECHNICAL_OVERVIEW"=>Loader.IsManagerOrLead,"DEVELOPMENT_OVERVIEW"=>Loader.IsDeveloper,"TESTING_OVERVIEW"=>Loader.IsQaTester,_=>true };
+        return Friendly(value)+(available?"":" — unavailable; saved choice only");
+    }
+    private async Task LoadAsync()
+    {
+        var request=++version;var id=ProjectId;Loading=true;Saved=null;SaveError=Notice=null;
+        try {
+            if(!await OpenAsync(ProjectAction.VIEW_PROJECT_PREFERENCES)||request!=version)return;
+            var result=await Api.GetPreferencesAsync(id);
+            if(request!=version||id!=ProjectId)return;
+            if(!result.IsSuccess||result.Data is null){Error=result.ErrorMessage??"Unable to load preferences.";return;}
+            Saved=result.Data;Input=ProjectPreferenceInput.From(result.Data);
+        } catch(Exception){if(request==version)Error="Preferences could not be loaded. Retry to check your current access.";}
+        finally{if(request==version)Loading=false;}
+    }
+    private async Task SaveAsync()
+    {
+        if(Saving||Loading||Saved is null)return;
+        Notice=SaveError=null;
+        if(Input.ValidationError is { } validation){SaveError=validation;return;}
+        var request=version;var id=ProjectId;var patch=Input.ToPatch();Saving=true;
+        try {
+            if(!await RecheckWriteAsync(ProjectAction.UPDATE_PROJECT_PREFERENCES)||request!=version)return;
+            var result=await Api.UpdatePreferencesAsync(id,patch);
+            if(request!=version||id!=ProjectId)return;
+            if(!result.IsSuccess||result.Data is null){
+                if(result.StatusCode is 401 or 403 or 404){Saved=null;Error=result.ErrorMessage??"Preference access is no longer available.";}
+                else SaveError=result.ErrorMessage??"Preferences could not be saved. Your selections are retained; retry saving.";
+                return;
+            }
+            Saved=result.Data;Input=ProjectPreferenceInput.From(result.Data);Notice="Personal preferences saved; effective choices are shown below.";
+        } catch(Exception){if(request==version)SaveError="The save could not be confirmed. Your selections are retained; reload to check the saved values before retrying.";}
+        finally{Saving=false;}
+    }
 }

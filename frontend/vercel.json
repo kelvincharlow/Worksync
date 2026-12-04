@@ -11,7 +11,8 @@
   "git": {
     "deploymentEnabled": {
       "feature/vercel-production-build": false,
-      "integration/projects-workspaces-stage1": false
+      "integration/projects-workspaces-stage1": false,
+      "integration/v2-latest": false
     }
   }
 }

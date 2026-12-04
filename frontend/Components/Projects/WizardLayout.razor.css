@@ -81,14 +81,14 @@
 }
 
 .wizard-primary-button {
-    background-color: #3F51B5;
-    border: 1px solid #3F51B5;
+    background-color: var(--ws-accent, #4F46E5);
+    border: 1px solid var(--ws-accent, #4F46E5);
     color: #FFFFFF;
 }
 
 .wizard-primary-button:hover {
-    background-color: #303F9F;
-    border-color: #303F9F;
+    background-color: #4338CA;
+    border-color: #4338CA;
 }
 
 button:focus-visible {
@@ -118,3 +118,8 @@ button:focus-visible {
         justify-content: flex-end;
     }
 }
+
+.wizard-page { font-family: Roboto, Arial, sans-serif; background:var(--ws-bg,#F6F8FC); padding:24px; }
+.wizard-footer { padding:16px 0; border-top:1px solid #E2E8F0; }
+.wizard-primary-button, .wizard-secondary-button, .wizard-cancel-button { min-height:44px; }
+@media(max-width:600px) { .wizard-page {padding:16px;} }

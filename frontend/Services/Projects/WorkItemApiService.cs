@@ -15,6 +15,10 @@ public class WorkItemApiService
         _logger = logger;
     }
 
+    public Task<ApiResult<TaskProgressResponse>> GetTaskProgressAsync(string projectId)
+        => SendAsync<TaskProgressResponse>(HttpMethod.Get,
+            $"projects/{Uri.EscapeDataString(projectId)}/task-progress");
+
     // 1. POST /api/v1/projects/{projectId}/work-items
     public Task<ApiResult<WorkItemResponse>> CreateWorkItemAsync(
         string projectId,

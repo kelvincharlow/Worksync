@@ -50,6 +50,7 @@ class ConfigurationWorkQueuesIntegrationTests {
     @MockitoBean JavaMailSender sender;
     UserResponse owner;
     UUID project;
+    private ExecutorService workers;
     TransactionTemplate tx(){var t=new TransactionTemplate(manager);t.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);return t;}
     @BeforeEach void setup(){
         cleanup();owner=fixture(SystemRole.USER,AccountStatus.ACTIVE);
@@ -57,7 +58,23 @@ class ConfigurationWorkQueuesIntegrationTests {
         users.updatePermissions(admin.id(),owner.id(),new UpdatePermissionsRequest(List.of(OrganizationPermission.PROJECT_CREATE)));
         project=creation.createProject(owner.id(),new CreateProjectRequest("Transfer",null,null,null,null,null,null,null)).id();
     }
-    @AfterEach void cleanup(){tx().executeWithoutResult(t->{for(String table:List.of("work_item_history","bug_verifications","bug_details","work_item_links","work_items","organization_permissions","project_members","projects","refresh_tokens","password_reset_tokens","users"))jdbc.update("DELETE FROM "+table);});}
+    @AfterEach void cleanup(){terminateWorkers();tx().executeWithoutResult(t->{for(String table:List.of("work_item_history","bug_verifications","bug_details","work_item_links","work_items","organization_permissions","project_members","projects","refresh_tokens","password_reset_tokens","users"))jdbc.update("DELETE FROM "+table);});}
+    /** Never let fixture deletion race a transaction, including after a failed assertion. */
+    private void terminateWorkers() {
+        if(workers==null)return;
+        workers.shutdown();
+        try {
+            if(!workers.awaitTermination(15,TimeUnit.SECONDS)) {
+                workers.shutdownNow();
+                if(!workers.awaitTermination(5,TimeUnit.SECONDS))
+                    throw new IllegalStateException("Test workers still active; refusing database cleanup");
+            }
+        } catch(InterruptedException interrupted) {
+            workers.shutdownNow();Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted awaiting test workers; refusing database cleanup",interrupted);
+        }
+        workers=null;
+    }
     UserResponse fixture(SystemRole role,AccountStatus status){
         var u=users.createPendingUser(new CreateUserCommand("Test","Person",UUID.randomUUID()+"@example.com","+254712345678","fixture-hash"));
         jdbc.update("UPDATE users SET role=?,status=? WHERE id=?",role.name(),status.name(),u.id());return users.getUserById(u.id());
@@ -76,27 +93,95 @@ class ConfigurationWorkQueuesIntegrationTests {
     }
     void types(String... values){var req=new UpdateProjectConfigurationRequest();req.setEnabledWorkTypes(tools.jackson.databind.json.JsonMapper.builder().build().readTree(new java.io.StringReader("["+java.util.Arrays.stream(values).map(v->"\""+v+"\"").collect(java.util.stream.Collectors.joining(","))+"]")));configuration.update(project,owner.id(),req);}
     @ParameterizedTest @ValueSource(strings={"EPIC","STORY","TASK"})
-    void enabledOrdinaryTypesCreateAndDisabledTypesConflict(String type) throws Exception {
-        types(type);create(owner,type).andExpect(status().isCreated());
-        types();create(owner,type).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROJECT_WORK_TYPE_DISABLED"));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM work_items WHERE project_id=?",Long.class,project)).isEqualTo(1);
+    void ordinaryCreationHonorsCoreAndOptionalTypePolicy(String type) throws Exception {
+        if(type.equals("TASK"))types("TASK","BUG");else types("TASK","BUG",type);
+        String created=create(owner,type).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String id=tools.jackson.databind.json.JsonMapper.builder().build().readTree(new java.io.StringReader(created)).get("id").asString();
+        if(type.equals("TASK")) {
+            var before=configuration.get(project,owner.id());
+            mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json")
+                    .content("{\"enabledWorkTypes\":[\"BUG\"]}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PROJECT_REQUEST"))
+                    .andExpect(jsonPath("$.message").value("Invalid project request"));
+            assertThat(configuration.get(project,owner.id())).isEqualTo(before);
+            create(owner,"TASK").andExpect(status().isCreated());
+        } else {
+            types("TASK","BUG");
+            create(owner,type).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROJECT_WORK_TYPE_DISABLED"));
+        }
+        mvc.perform(get(workPath()+"/"+id).header("Authorization",token(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.type").value(type)).andExpect(jsonPath("$.status").value("TODO"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM work_items WHERE project_id=?",Long.class,project))
+                .isEqualTo(type.equals("TASK")?2L:1L);
     }
     @Test void genericBugCreationIsRejectedAndSpecializedReportingIsGuarded() throws Exception {
         create(owner,"BUG").andExpect(status().isBadRequest());
+        String bugs="/api/v1/projects/"+project+"/bugs";
         String payload="{\"title\":\"Evidence bug\",\"severity\":\"LOW\",\"affectedArea\":\"UI\",\"reproductionSteps\":\"Steps\",\"expectedResult\":\"Expected\",\"actualResult\":\"Actual\"}";
-        mvc.perform(post("/api/v1/projects/"+project+"/bugs").header("Authorization",token(owner)).contentType("application/json").content(payload)).andExpect(status().isCreated());
-        types();mvc.perform(post("/api/v1/projects/"+project+"/bugs").header("Authorization",token(owner)).contentType("application/json").content(payload)).andExpect(status().isConflict());
+        String created=mvc.perform(post(bugs).header("Authorization",token(owner)).contentType("application/json").content(payload))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        UUID id=UUID.fromString(tools.jackson.databind.json.JsonMapper.builder().build().readTree(new java.io.StringReader(created)).get("id").asString());
+        var reportBefore=jdbc.queryForMap("SELECT * FROM work_items WHERE id=?",id);
+        var evidenceBefore=jdbc.queryForMap("SELECT * FROM bug_details WHERE work_item_id=?",id);
+        var configurationBefore=configuration.get(project,owner.id());
+        mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json")
+                .content("{\"enabledWorkTypes\":[\"TASK\"]}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PROJECT_REQUEST"))
+                .andExpect(jsonPath("$.message").value("Invalid project request"));
+        assertThat(configuration.get(project,owner.id())).isEqualTo(configurationBefore);
+        mvc.perform(get(bugs+"/"+id).header("Authorization",token(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Evidence bug"))
+                .andExpect(jsonPath("$.reproductionSteps").value("Steps"))
+                .andExpect(jsonPath("$.expectedResult").value("Expected"))
+                .andExpect(jsonPath("$.actualResult").value("Actual"));
+        mvc.perform(post(bugs).header("Authorization",token(owner)).contentType("application/json").content(payload))
+                .andExpect(status().isCreated());
+        create(owner,"BUG").andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForMap("SELECT * FROM work_items WHERE id=?",id)).isEqualTo(reportBefore);
+        assertThat(jdbc.queryForMap("SELECT * FROM bug_details WHERE work_item_id=?",id)).isEqualTo(evidenceBefore);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM work_items WHERE project_id=? AND type='BUG'",Long.class,project)).isEqualTo(2);
     }
-    @Test void disabledTypeDoesNotPreventAuthorizedCompletion() throws Exception {
-        String json=create(owner,"TASK").andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+    @Test void disabledOptionalStoryRemainsReadableAndCanBeCompleted() throws Exception {
+        types("TASK","BUG","STORY");
+        String json=create(owner,"STORY").andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String id=tools.jackson.databind.json.JsonMapper.builder().build().readTree(new java.io.StringReader(json)).get("id").asString();
-        types();mvc.perform(patch(workPath()+"/"+id).header("Authorization",token(owner)).contentType("application/json").content("{\"status\":\"IN_PROGRESS\"}"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+        types("TASK","BUG");
+        mvc.perform(get(workPath()+"/"+id).header("Authorization",token(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.type").value("STORY"))
+                .andExpect(jsonPath("$.parentId").isEmpty()).andExpect(jsonPath("$.status").value("TODO"));
+        for(String next:List.of("IN_PROGRESS","IN_REVIEW","DONE"))
+            mvc.perform(patch(workPath()+"/"+id).header("Authorization",token(owner)).contentType("application/json")
+                    .content("{\"status\":\""+next+"\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(next));
+        create(owner,"STORY").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROJECT_WORK_TYPE_DISABLED"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM work_items WHERE project_id=?",Long.class,project)).isEqualTo(1);
+    }
+    @ParameterizedTest @ValueSource(strings={"[\"BUG\"]","[\"TASK\"]","[]"})
+    void rejectedCoreRemovalPreservesConfigurationAndExistingWork(String invalidTypes) throws Exception {
+        types("TASK","BUG","EPIC","STORY");
+        mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json")
+                .content("{\"enabledViews\":[\"LIST\"]}")).andExpect(status().isOk());
+        create(owner,"TASK").andExpect(status().isCreated());
+        var beforeConfiguration=configuration.get(project,owner.id());
+        var beforeProject=jdbc.queryForMap("SELECT * FROM projects WHERE id=?",project);
+        var beforeWork=jdbc.queryForList("SELECT * FROM work_items WHERE project_id=? ORDER BY id",project);
+        mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json")
+                .content("{\"enabledViews\":[\"BOARD\"],\"enabledWorkTypes\":"+invalidTypes+"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PROJECT_REQUEST"))
+                .andExpect(jsonPath("$.message").value("Invalid project request"));
+        assertThat(configuration.get(project,owner.id())).isEqualTo(beforeConfiguration);
+        assertThat(jdbc.queryForMap("SELECT * FROM projects WHERE id=?",project)).isEqualTo(beforeProject);
+        assertThat(jdbc.queryForList("SELECT * FROM work_items WHERE project_id=? ORDER BY id",project)).isEqualTo(beforeWork);
+    }
+    org.springframework.test.web.servlet.ResultActions createAssignedTask(UserResponse assignee) throws Exception {
+        return mvc.perform(post(workPath()).header("Authorization",token(owner)).contentType("application/json")
+            .content("{\"type\":\"TASK\",\"title\":\"Delegated queue fixture\",\"assigneeId\":\""+assignee.id()+"\"}"));
     }
     @Test void databasePersonalFilteringCountsAllPagesAndSeparatesUsers() throws Exception {
         var dev=participant(ProjectRole.MEMBER);var other=participant(ProjectRole.MEMBER);
-        for(int i=0;i<23;i++)create(dev,"TASK").andExpect(status().isCreated());
-        for(int i=0;i<4;i++)create(other,"TASK").andExpect(status().isCreated());
+        for(int i=0;i<23;i++)createAssignedTask(dev).andExpect(status().isCreated());
+        for(int i=0;i<4;i++)createAssignedTask(other).andExpect(status().isCreated());
         mvc.perform(get(workPath()).param("assignedToMe","true").param("size","10").param("page","1").header("Authorization",token(dev)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(23)).andExpect(jsonPath("$.content.length()").value(10))
             .andExpect(jsonPath("$.content[*].assigneeId").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(dev.id().toString()))));
@@ -124,18 +209,37 @@ class ConfigurationWorkQueuesIntegrationTests {
         assertThatThrownBy(()->access.lockForMutation(project,owner.id(),ProjectAction.CREATE_TASK,"TASK")).isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
         assertThatThrownBy(()->{var wrong=tx();wrong.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);wrong.executeWithoutResult(t->access.lockForMutation(project,owner.id(),ProjectAction.CREATE_TASK,"TASK"));}).isInstanceOf(RuntimeException.class);
     }
-    @ParameterizedTest @ValueSource(booleans={false,true}) void competingCreationWaitsThenRechecksChangedProject(boolean archive) throws Exception {
-        var locked=new CountDownLatch(1);var release=new CountDownLatch(1);var pool=Executors.newFixedThreadPool(2);
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void competingCreationWaitsThenRechecksChangedProject(boolean archive) throws Exception {
+        if(!archive)types("TASK","BUG","EPIC");
+        var type=archive?com.eclectics.worksync.workitems.entity.WorkItemType.TASK
+                :com.eclectics.worksync.workitems.entity.WorkItemType.EPIC;
+        var locked=new CountDownLatch(1);var release=new CountDownLatch(1);
+        workers=Executors.newFixedThreadPool(2);
         try {
-            var holder=pool.submit(()->tx().executeWithoutResult(t->{access.lockForMutation(project,owner.id(),ProjectAction.VIEW_INTERNAL_WORK,null);locked.countDown();try{if(!release.await(10,TimeUnit.SECONDS))throw new IllegalStateException("Test latch timeout");}catch(InterruptedException e){throw new RuntimeException(e);}if(archive)archives.archive(project,owner.id());else types();}));
+            var holder=workers.submit(()->tx().executeWithoutResult(t->{
+                access.lockForMutation(project,owner.id(),ProjectAction.VIEW_INTERNAL_WORK,null);locked.countDown();
+                try {if(!release.await(10,TimeUnit.SECONDS))throw new IllegalStateException("Test latch timeout");}
+                catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new RuntimeException(interrupted);}
+                if(archive)archives.archive(project,owner.id());else types("TASK","BUG");
+            }));
             assertThat(locked.await(10,TimeUnit.SECONDS)).isTrue();
-            var creator=pool.submit(()->work.createWorkItem(project,owner.id(),new com.eclectics.worksync.workitems.dto.CreateWorkItemRequest(com.eclectics.worksync.workitems.entity.WorkItemType.TASK,"Racing task",null,null,null,null,null)));
+            var creator=workers.submit(()->work.createWorkItem(project,owner.id(),
+                    new com.eclectics.worksync.workitems.dto.CreateWorkItemRequest(type,"Racing work",null,null,null,null,null)));
             long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);boolean blocked=false;
-            while(System.nanoTime()<deadline){if(jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND pid<>pg_backend_pid()",Integer.class)>0){blocked=true;break;}Thread.onSpinWait();}
-            assertThat(blocked).isTrue();assertThat(creator.isDone()).isFalse();release.countDown();holder.get(10,TimeUnit.SECONDS);
-            assertThatThrownBy(()->creator.get(10,TimeUnit.SECONDS)).hasCauseInstanceOf(archive?ProjectArchivedException.class:ProjectFeatureDisabledException.class);
+            while(System.nanoTime()<deadline){
+                if(jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND pid<>pg_backend_pid()",Integer.class)>0){blocked=true;break;}
+                Thread.onSpinWait();
+            }
+            assertThat(blocked).isTrue();assertThat(creator.isDone()).isFalse();
+            release.countDown();holder.get(10,TimeUnit.SECONDS);
+            assertThatThrownBy(()->creator.get(10,TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(archive?ProjectArchivedException.class:ProjectFeatureDisabledException.class);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM work_items WHERE project_id=?",Long.class,project)).isZero();
-        }finally{release.countDown();pool.shutdownNow();}
+            assertThat(configuration.get(project,owner.id()).enabledWorkTypes()).containsExactly("BUG","TASK");
+            assertThat(jdbc.queryForObject("SELECT status FROM projects WHERE id=?",String.class,project))
+                    .isEqualTo(archive?"ARCHIVED":"ACTIVE");
+        } finally {release.countDown();terminateWorkers();}
     }
     @Test void personalBugQueriesUseActualFixerReporterAndDesignatedVerifier() throws Exception {
         var dev=participant(ProjectRole.MEMBER);var qa=fixture(SystemRole.USER,AccountStatus.ACTIVE);

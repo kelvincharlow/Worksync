@@ -40,8 +40,8 @@
 }
 
 .wizard-step.active .wizard-step-indicator {
-    background-color: #3F51B5;
-    border-color: #3F51B5;
+    background-color: var(--ws-primary, #4F46E5);
+    border-color: var(--ws-primary, #4F46E5);
     color: #FFFFFF;
 }
 
@@ -87,4 +87,15 @@
         margin-left: 2px;
         margin-right: 2px;
     }
+}
+
+/* Long, explicit step names wrap without overflowing narrow screens. */
+.wizard-step { flex: 1 1 0; }
+.wizard-step-label { white-space: normal; overflow-wrap: anywhere; }
+
+.wizard-current-step { display: none; }
+@media (max-width: 600px) {
+    .wizard-step-label { display: none; }
+    .wizard-stepper { margin-bottom: 12px; }
+    .wizard-current-step { display: block; font-size: 14px; font-weight: 600; margin: 0 0 24px; }
 }

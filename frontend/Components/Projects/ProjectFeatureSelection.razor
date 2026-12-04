@@ -1,17 +1,44 @@
 <div class="ws-feature-selection">
- <fieldset disabled="@Disabled" class="ws-feature-group"><legend>Work types</legend><div class="ws-feature-options">
- @foreach(var option in new[]{("TASK","Tasks","Independent pieces of work and subtasks."),("BUG","Bugs","Report, fix and independently verify issues."),("EPIC","Epics","Optional high-level work structures."),("STORY","User stories","Optional stories, with or without an Epic.")}){
-  <label class="ws-feature-choice"><input type="checkbox" aria-label="@($"Enable {option.Item1}")" checked="@Types.Contains(option.Item1)" @onchange="e=>ToggleAsync(Types,option.Item1,e)" /><span><strong>@option.Item2</strong><small>@option.Item3</small></span></label>
- }
- </div>@if(Types.Count==0){<p role="status">New work creation is disabled. Existing work remains available; you can re-enable types here.</p>}</fieldset>
- <fieldset disabled="@Disabled" class="ws-feature-group"><legend>Additional views</legend><div class="ws-feature-options">
- @foreach(var option in new[]{("LIST","List","Browse the same Planning records in a list."),("BOARD","Board","Organize work by its current status.")}){
-  <label class="ws-feature-choice"><input type="checkbox" aria-label="@($"Enable {option.Item1}")" checked="@Views.Contains(option.Item1)" @onchange="e=>ToggleAsync(Views,option.Item1,e)" /><span><strong>@option.Item2</strong><small>@option.Item3</small></span></label>
- }
- </div></fieldset>
+    <section class="ws-feature-group" aria-label="Core work types">
+        <h3>Core work types</h3>
+        <p>Tasks and Bugs are always enabled. Configuration never grants additional role permissions.</p>
+        <div class="ws-feature-options">
+            <div class="ws-feature-choice" data-core-type="TASK"><span><strong>Tasks <span class="ws-pill">Core</span></strong><small>Independent work and subtasks · always enabled</small></span></div>
+            <div class="ws-feature-choice" data-core-type="BUG"><span><strong>Bugs <span class="ws-pill">Core</span></strong><small>Specialized reporting, fixing and independent verification · always enabled</small></span></div>
+        </div>
+    </section>
+    <fieldset disabled="@Disabled" class="ws-feature-group">
+        <legend>Optional work structures</legend>
+        <p>Disabling an optional type prevents new creation. Existing records remain available for authorized reading and completion.</p>
+        <div class="ws-feature-options">
+            @foreach(var option in new[]{("EPIC","Epics","Optional high-level work structures."),("STORY","User stories","Optional stories, with or without an Epic.")})
+            {
+                <label class="ws-feature-choice"><input type="checkbox" aria-label="@($"Enable {option.Item1}")" checked="@Types.Contains(option.Item1)" @onchange="e=>ToggleAsync(Types,option.Item1,e)" /><span><strong>@option.Item2</strong><small>@option.Item3</small></span></label>
+            }
+        </div>
+    </fieldset>
+    <fieldset disabled="@Disabled" class="ws-feature-group">
+        <legend>Views</legend>
+        <p>Enable either or both presentations of the same persisted work. Planning organizes work; Views tracks its progress.</p>
+        <div class="ws-feature-options">
+            @foreach(var option in new[]{("LIST","List","Browse existing work in a list."),("BOARD","Board","Track work using its valid lifecycle statuses.")})
+            {
+                <label class="ws-feature-choice"><input type="checkbox" aria-label="@($"Enable {option.Item1}")" checked="@Views.Contains(option.Item1)" @onchange="e=>ToggleAsync(Views,option.Item1,e)" /><span><strong>@option.Item2</strong><small>@option.Item3</small></span></label>
+            }
+        </div>
+        <p>Overview and Planning remain available. Calendar and Gantt/Timeline are future features.</p>
+    </fieldset>
 </div>
 @code {
- [Parameter]public List<string> Types {get;set;}=new();[Parameter]public List<string> Views {get;set;}=new();
- [Parameter]public bool Disabled {get;set;}[Parameter]public EventCallback Changed {get;set;}
- private async Task ToggleAsync(List<string> list,string value,ChangeEventArgs e){if(e.Value is true){if(!list.Contains(value))list.Add(value);}else list.Remove(value);await Changed.InvokeAsync();}
+    [Parameter] public List<string> Types { get; set; } = new();
+    [Parameter] public List<string> Views { get; set; } = new();
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    private async Task ToggleAsync(List<string> list,string value,ChangeEventArgs e)
+    {
+        if (Disabled) return;
+        if (e.Value is true) { if (!list.Contains(value)) list.Add(value); }
+        else list.Remove(value);
+        await Changed.InvokeAsync();
+    }
 }

@@ -4,8 +4,8 @@
    ========================================= */
 
 .form-card{
-    --accent: #3F51B5;
-    --accent-hover: #303F9F;
+    --accent: var(--ws-accent, #4F46E5);
+    --accent-hover: #4338CA;
     --accent-pale: #EEF0FB;
 
     --bg: #F4F5F7;
@@ -16,14 +16,14 @@
     --text-placeholder: #9CA3AF;
 
     --border: #E0E2E7;
-    --border-focus: #3F51B5;
+    --border-focus: var(--ws-accent, #4F46E5);
 
     --error: #C62828;
 
     --radius: 8px;
     --radius-sm: 6px;
 
-    font-family: 'Segoe UI', Arial, sans-serif;
+    font-family: Roboto, Arial, sans-serif;
     color: var(--text-dark);
 }
 
@@ -171,3 +171,9 @@ textarea.input {
         padding: 20px 16px;
     }
 }
+
+.form-card { font-family: Roboto, Arial, sans-serif; }
+button, input, select, textarea { font: inherit; }
+button, select, input:not([type="checkbox"]) { min-height: 44px; }
+.form-title { font-size: 28px; }
+@media (max-width:600px) { .form-title { font-size:24px; } .form-card { padding:16px; } }

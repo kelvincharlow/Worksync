@@ -1,5 +1,6 @@
 package com.eclectics.worksync.projects.dto;
 import jakarta.validation.constraints.*;
+import com.eclectics.worksync.projects.entity.ProjectMethodology;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import java.time.LocalDate;
@@ -11,7 +12,17 @@ public record CreateProjectRequest(
         @JsonDeserialize(using = StrictProjectStringDeserializer.class) String scope,
         @JsonDeserialize(using = StrictProjectStringDeserializer.class) String deliverables,
         @JsonDeserialize(using = StrictProjectStringDeserializer.class) String successCriteria,
-        LocalDate startDate, LocalDate dueDate) {
+        LocalDate startDate, LocalDate dueDate,
+        @NotNull @JsonDeserialize(using = StrictProjectMethodologyDeserializer.class) ProjectMethodology methodology) {
+    /** Source compatibility for existing module callers; HTTP uses the canonical record constructor. */
+    public CreateProjectRequest(String name, String description, String requirements, String scope,
+            String deliverables, String successCriteria, LocalDate startDate, LocalDate dueDate) {
+        this(name, description, requirements, scope, deliverables, successCriteria, startDate, dueDate,
+                ProjectMethodology.SIMPLE_TASKING);
+    }
+    @AssertTrue(message = "Unsupported project methodology")
+    public boolean isMethodologySupported() { return methodology != null && methodology.isSupported(); }
+
     @JsonAnySetter
     public void rejectUnknownField(String field, Object value) {
         throw new IllegalArgumentException("Unsupported project request field");

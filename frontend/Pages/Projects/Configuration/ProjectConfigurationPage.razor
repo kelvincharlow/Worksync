@@ -2,19 +2,39 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy="ActiveUser")]
 @inherits ProjectPageBase
 @using Worksync.Frontend.Models.Projects
-<PageTitle>Workflow Configuration · WorkSync</PageTitle>
-<h1>Workflow Configuration</h1>
-@if(Loading){<p role="status">Loading persisted configuration…</p>}
-else if(Error is not null){<MudAlert Severity="Severity.Error">@Error</MudAlert><MudButton OnClick="ReloadAsync">Retry</MudButton>}
+<PageTitle>Project Configuration · WorkSync</PageTitle>
+<div class="ws-config-screen">
+<header class="ws-config-heading"><span class="ws-config-eyebrow"><MudIcon Icon="@Icons.Material.Outlined.Tune" Size="Size.Small" /> Project settings</span><h1>Project Configuration</h1><p>Choose your work structures and views.</p></header>
+@if(Loading){<p role="status">Loading configuration…</p>}
+else if(Error is not null){<div role="alert"><MudAlert Severity="Severity.Error">@Error</MudAlert></div><MudButton OnClick="ReloadAsync">Retry configuration</MudButton>}
 else if(Configuration is not null)
 {
-    <section class="ws-panel pa-5">
-        <h2>@Context.ActiveProject?.Name</h2>
-        @if(Notice is not null){<MudAlert Severity="Severity.Success">@Notice</MudAlert>}
-        <p class="ws-section-intro">Choose the work types and views available to this project. Overview and Planning are always available. Your choices do not change team permissions.</p>
-        <Worksync.Frontend.Components.Projects.ProjectFeatureSelection Types="Types" Views="Views" Disabled="@(!CanWrite(ProjectAction.UPDATE_PROJECT_CONFIGURATION)||Saving)" />
-        @if(Loader.IsArchived){<p>Archived project: configuration is read-only.</p>}
-        @if(CanWrite(ProjectAction.UPDATE_PROJECT_CONFIGURATION)){<MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@Saving" OnClick="ClearAsync">Save configuration</MudButton>}
-
+    <section aria-label="Project configuration settings" aria-busy="@(Saving?"true":"false")">
+        @if(Notice is not null){<p class="ws-config-success" role="status">@Notice</p>}
+        @if(SaveError is not null){<div role="alert"><MudAlert Severity="Severity.Error">@SaveError</MudAlert></div>}
+        @if(Loader.IsArchived){<p class="ws-config-readonly" role="status">Archived project: configuration is read-only.</p>}
+        else if(!CanEdit){<p class="ws-config-readonly">Read only · Owners and Managers can change these settings.</p>}
+        <section class="ws-config-method" aria-label="Management approach"><span class="ws-config-method-icon"><MudIcon Icon="@Icons.Material.Outlined.AccountTree" Size="Size.Small" /></span><div><span class="ws-config-label">Management approach</span><p data-testid="project-methodology"><strong>Simple Tasking</strong></p></div><span class="ws-config-fixed">Fixed</span></section>
+        <div class="ws-config-grid">
+            <section class="ws-config-card" aria-label="Work types"><header><h2>Work types</h2><p>Tasks and Bugs are core. Add structures as needed.</p></header>
+                @foreach(var core in new[]{("TASK","Tasks","Independent work and subtasks"),("BUG","Bugs","Reporting, fixing and verification")}){
+                    <div class="ws-config-row ws-config-core" data-core-type="@core.Item1"><div class="ws-config-row-text"><strong>@core.Item2 <span class="ws-config-core-label">Core</span></strong><small>@core.Item3</small></div><span class="ws-config-always"><MudIcon Icon="@Icons.Material.Outlined.Check" Size="Size.Small" />Always on</span></div>
+                }
+                <fieldset disabled="@(!CanEdit||Saving)"><legend class="ws-config-visually-hidden">Optional work structures</legend>
+                @foreach(var option in new[]{("EPIC","Epics","Group a larger area of work"),("STORY","User stories","Describe a user need")}){
+                    <label class="ws-config-row"><span class="ws-config-row-text"><strong>@option.Item2</strong><small>@option.Item3</small></span><span class="ws-config-switch"><input type="checkbox" role="switch" aria-label="@($"Enable {option.Item1}")" checked="@Input.Types.Contains(option.Item1)" @onchange="e=>ToggleOption(Input.Types,option.Item1,e)" /><span class="ws-config-track" aria-hidden="true"></span></span></label>
+                }
+                </fieldset><p class="ws-config-note">Turning off a structure stops new creation. Existing work stays.</p>
+            </section>
+            <section class="ws-config-card" aria-label="Views"><header><h2>Views</h2><p>Choose one or both ways to track progress.</p></header>
+                <fieldset disabled="@(!CanEdit||Saving)"><legend class="ws-config-visually-hidden">Enabled views</legend>
+                @foreach(var option in new[]{("LIST","List","Scan work, assignments and status"),("BOARD","Board","Follow work through status columns")}){
+                    <label class="ws-config-row"><span class="ws-config-row-text"><strong>@option.Item2</strong><small>@option.Item3</small></span><span class="ws-config-switch"><input type="checkbox" role="switch" aria-label="@($"Enable {option.Item1}")" checked="@Input.Views.Contains(option.Item1)" @onchange="e=>ToggleOption(Input.Views,option.Item1,e)" /><span class="ws-config-track" aria-hidden="true"></span></span></label>
+                }
+                </fieldset><p class="ws-config-note">Overview and Planning remain available.</p>
+            </section>
+        </div>
+        @if(CanEdit){<div class="ws-config-save"><span role="status" class="@(IsDirty?"ws-config-unsaved":null)">@(IsDirty?"Unsaved changes":"All changes saved")</span><div><MudButton aria-label="Discard unsaved changes" Disabled="@(!IsDirty||Saving)" OnClick="DiscardChanges">Discard</MudButton><MudButton aria-label="@(Saving?"Saving configuration…":"Save configuration")" Variant="Variant.Filled" Color="Color.Primary" Disabled="@Saving" OnClick="SaveAsync">@(Saving?"Saving…":"Save changes")</MudButton></div></div>}
     </section>
 }
+</div>

@@ -65,12 +65,11 @@ class ProjectConfigurationIntegrationTests {
     String body(UUID target){return "{\"newOwnerUserId\":\""+target+"\"}";}
     UUID currentOwner(){return jdbc.queryForObject("SELECT owner_user_id FROM projects WHERE id=?",UUID.class,project);}
 
-    @Test void defaultsAreTaskAndBugThenExplicitlyClearAcrossTransactions() throws Exception {
+    @Test void defaultsAreTaskAndBugAndCannotBeCleared() throws Exception {
         assertThat(configuration.get(project,owner.id())).isEqualTo(new ProjectConfigurationResponse(List.of(),List.of("BUG","TASK")));
         mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json").content("{\"enabledViews\":[],\"enabledWorkTypes\":[]}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.enabledViews").isEmpty()).andExpect(jsonPath("$.enabledWorkTypes").isEmpty());
-        assertThat(configuration.get(project,owner.id()).enabledViews()).isEmpty();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM project_enabled_views",Integer.class)).isZero();
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PROJECT_REQUEST"));
+        assertThat(configuration.get(project,owner.id())).isEqualTo(new ProjectConfigurationResponse(List.of(),List.of("BUG","TASK")));
     }
     @ParameterizedTest @EnumSource(ProjectRole.class)
     void roleAuthorization(ProjectRole role) throws Exception {
@@ -83,7 +82,7 @@ class ProjectConfigurationIntegrationTests {
         "{\"enabledViews\":[null]}","{\"enabledViews\":[\"LIST\",\"LIST\"]}","{\"enabledViews\":[1]}",
         "{\"enabledViews\":[true]}","{\"enabledViews\":\"LIST\"}","{\"enabledViews\":{}}",
         "{\"enabledViews\":false}","{\"enabledWorkTypes\":[\"UNKNOWN\"]}","{\"enabledViews\":[\"PLANNING\"]}",
-        "{\"ownerUserId\":null}","{\"enabledWorkTypes\":[\"TASK\",\"TASK\"]}"})
+        "{\"ownerUserId\":null}","{\"enabledWorkTypes\":[]}","{\"enabledWorkTypes\":[\"TASK\"]}","{\"enabledWorkTypes\":[\"BUG\"]}","{\"enabledWorkTypes\":[\"EPIC\",\"STORY\"]}","{\"enabledWorkTypes\":[\"TASK\",\"TASK\"]}"})
     void invalidRequestsNeverPersist(String body) throws Exception {
         var before=jdbc.queryForMap("SELECT * FROM projects WHERE id=?",project);
         mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json").content(body))
@@ -100,15 +99,17 @@ class ProjectConfigurationIntegrationTests {
           .andExpect(status().isOk()).andExpect(jsonPath("$.enabledViews[0]").value(view));
         assertThat(configuration.get(project,owner.id()).enabledWorkTypes()).containsExactly("BUG","TASK");
     }
-    @ParameterizedTest @EnumSource(ProjectWorkType.class)
-    void eachWorkTypeCanBeEnabledAndDisabledWithoutDeletingWork(ProjectWorkType type) throws Exception {
+    @ParameterizedTest @EnumSource(value=ProjectWorkType.class,names={"EPIC","STORY"})
+    void optionalWorkTypeCanBeEnabledAndDisabledPreservingCore(ProjectWorkType type) throws Exception {
+        jdbc.update("INSERT INTO project_enabled_views VALUES (?, 'BOARD')",project);
         mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json")
-          .content("{\"enabledWorkTypes\":[\""+type.name()+"\"]}"))
-          .andExpect(status().isOk()).andExpect(jsonPath("$.enabledWorkTypes[0]").value(type.name()));
-        assertThat(configuration.get(project,owner.id()).enabledWorkTypes()).containsExactly(type.name());
-        mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json").content("{\"enabledWorkTypes\":[]}"))
-          .andExpect(status().isOk()).andExpect(jsonPath("$.enabledWorkTypes").isEmpty());
+          .content("{\"enabledWorkTypes\":[\"TASK\",\"BUG\",\""+type.name()+"\"]}"))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.enabledWorkTypes").value(org.hamcrest.Matchers.containsInAnyOrder("TASK","BUG",type.name())));
+        assertThat(configuration.get(project,owner.id()).enabledViews()).containsExactly("BOARD");
+        mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json").content("{\"enabledWorkTypes\":[\"TASK\",\"BUG\"]}"))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.enabledWorkTypes").value(org.hamcrest.Matchers.contains("BUG","TASK")));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM projects WHERE id=?",Long.class,project)).isEqualTo(1);
+        assertThat(configuration.get(project,owner.id()).enabledViews()).containsExactly("BOARD");
     }
     @ParameterizedTest @EnumSource(SystemRole.class)
     void outsidersCannotUseRoleOrCreateGrant(SystemRole role) throws Exception {
@@ -132,41 +133,60 @@ class ProjectConfigurationIntegrationTests {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROJECT_ARCHIVED"));
     }
     @Test void persistedSettingsAreReadAndOmittedCollectionsSurviveClearingOtherCollection() throws Exception {
-        // SQL fixture only: public APIs must never activate these unavailable features.
+        // Persisted configuration remains consistent across reads and partial updates.
         jdbc.update("INSERT INTO project_enabled_views VALUES (?, 'LIST')",project);
         jdbc.update("DELETE FROM project_enabled_work_types WHERE project_id=?",project);
-        jdbc.update("INSERT INTO project_enabled_work_types VALUES (?, 'TASK')",project);
+        jdbc.update("INSERT INTO project_enabled_work_types VALUES (?, 'TASK'), (?, 'BUG'), (?, 'STORY')",project,project,project);
         mvc.perform(get(path()).header("Authorization",token(owner))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.enabledViews[0]").value("LIST")).andExpect(jsonPath("$.enabledWorkTypes[0]").value("TASK"));
+                .andExpect(jsonPath("$.enabledViews[0]").value("LIST")).andExpect(jsonPath("$.enabledWorkTypes").value(org.hamcrest.Matchers.contains("BUG","STORY","TASK")));
         for(String endpoint:List.of("/api/v1/projects/"+project,"/api/v1/projects/"+project+"/permissions/me")) {
             String prefix=endpoint.endsWith("/me")?"$":"$.permissions";
             mvc.perform(get(endpoint).header("Authorization",token(owner))).andExpect(status().isOk())
                     .andExpect(jsonPath(prefix+".configuration.enabledViews[0]").value("LIST"));
         }
         mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json").content("{\"enabledViews\":[]}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.enabledViews").isEmpty()).andExpect(jsonPath("$.enabledWorkTypes[0]").value("TASK"));
-        mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json").content("{\"enabledWorkTypes\":[]}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.enabledWorkTypes").isEmpty());
-        assertThat(configuration.get(project,owner.id()).enabledWorkTypes()).isEmpty();
+                .andExpect(status().isOk()).andExpect(jsonPath("$.enabledViews").isEmpty()).andExpect(jsonPath("$.enabledWorkTypes").value(org.hamcrest.Matchers.contains("BUG","STORY","TASK")));
+        mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json").content("{\"enabledWorkTypes\":[\"TASK\",\"BUG\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.enabledWorkTypes").value(org.hamcrest.Matchers.contains("BUG","TASK")));
+        assertThat(configuration.get(project,owner.id()).enabledWorkTypes()).containsExactly("BUG","TASK");
+    }
+    @ParameterizedTest @ValueSource(strings={"", "/configuration"})
+    void methodologyCannotBePatched(String suffix) throws Exception {
+        mvc.perform(patch("/api/v1/projects/"+project+suffix).header("Authorization",token(owner))
+                .contentType("application/json").content("{\"methodology\":\"SIMPLE_TASKING\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PROJECT_REQUEST"));
+        assertThat(jdbc.queryForObject("SELECT methodology FROM projects WHERE id=?",String.class,project)).isEqualTo("SIMPLE_TASKING");
+        mvc.perform(get("/api/v1/projects/"+project).header("Authorization",token(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.methodology").value("SIMPLE_TASKING"));
+    }
+    @Test void bothOptionalTypesPersistAndCapabilitiesRemainRoleScoped() throws Exception {
+        var dev=participant(ProjectRole.MEMBER);
+        mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json")
+            .content("{\"enabledWorkTypes\":[\"BUG\",\"TASK\",\"EPIC\",\"STORY\"]}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.enabledWorkTypes").value(org.hamcrest.Matchers.contains("BUG","EPIC","STORY","TASK")));
+        mvc.perform(get("/api/v1/projects/"+project+"/permissions/me").header("Authorization",token(dev)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.actions").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("CREATE_TASK"))))
+            .andExpect(jsonPath("$.actions").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("CREATE_EPIC"))))
+            .andExpect(jsonPath("$.actions").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("CREATE_STORY"))));
     }
     @Test void viewerCannotSeePersistedInternalConfiguration() throws Exception {
         var viewer=participant(ProjectRole.VIEWER);
         jdbc.update("INSERT INTO project_enabled_views VALUES (?, 'BOARD')",project);
         mvc.perform(get("/api/v1/projects/"+project+"/permissions/me").header("Authorization",token(viewer)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.configuration").doesNotExist())
+                .andExpect(status().isOk()).andExpect(jsonPath("$.configuration").doesNotExist()).andExpect(jsonPath("$.methodology").doesNotExist())
                 .andExpect(jsonPath("$.actions").value(org.hamcrest.Matchers.contains("VIEW_PROJECT")));
     }
-    @Test void concurrentPartialClearsDoNotLoseOtherChanges() throws Exception {
+    @Test void concurrentPartialUpdatesDoNotLoseOtherChanges() throws Exception {
         jdbc.update("INSERT INTO project_enabled_views VALUES (?, 'LIST')",project);
         jdbc.update("DELETE FROM project_enabled_work_types WHERE project_id=?",project);
-        jdbc.update("INSERT INTO project_enabled_work_types VALUES (?, 'TASK')",project);
+        jdbc.update("INSERT INTO project_enabled_work_types VALUES (?, 'TASK'), (?, 'BUG'), (?, 'STORY')",project,project,project);
         var start=new CountDownLatch(1);
         try(var pool=Executors.newFixedThreadPool(2)) {
             var a=pool.submit(()->{start.await();return mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json").content("{\"enabledViews\":[]}")).andReturn().getResponse().getStatus();});
-            var b=pool.submit(()->{start.await();return mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json").content("{\"enabledWorkTypes\":[]}")).andReturn().getResponse().getStatus();});
+            var b=pool.submit(()->{start.await();return mvc.perform(patch(path()).header("Authorization",token(owner)).contentType("application/json").content("{\"enabledWorkTypes\":[\"TASK\",\"BUG\",\"EPIC\"]}")).andReturn().getResponse().getStatus();});
             start.countDown();assertThat(a.get(15,TimeUnit.SECONDS)).isEqualTo(200);assertThat(b.get(15,TimeUnit.SECONDS)).isEqualTo(200);
         }
-        assertThat(configuration.get(project,owner.id())).isEqualTo(new ProjectConfigurationResponse(List.of(),List.of()));
+        assertThat(configuration.get(project,owner.id())).isEqualTo(new ProjectConfigurationResponse(List.of(),List.of("BUG","EPIC","TASK")));
     }
     @Test void missingMalformedAndUnauthenticatedRequestsAreSafe() throws Exception {
         mvc.perform(get(path())).andExpect(status().isUnauthorized());
@@ -287,7 +307,7 @@ class ProjectConfigurationIntegrationTests {
             }
             java.util.Map<String,java.util.List<java.util.Map<String,Object>>> snapshots=new java.util.HashMap<>();
             for(String table:List.of("users","projects","project_members","project_enabled_views","project_milestones","work_items","work_item_history"))snapshots.put(table,jdbc.queryForList("SELECT * FROM "+schema+"."+table));
-            var after=org.flywaydb.core.Flyway.configure().dataSource(dbUrl,dbUser,dbPassword).schemas(schema).defaultSchema(schema).load();
+            var after=org.flywaydb.core.Flyway.configure().dataSource(dbUrl,dbUser,dbPassword).schemas(schema).defaultSchema(schema).target("12").load();
             assertThat(after.migrate().migrationsExecuted).isEqualTo(1);after.validate();
             snapshots.forEach((table,rows)->assertThat(jdbc.queryForList("SELECT * FROM "+schema+"."+table)).isEqualTo(rows));
             assertThat(jdbc.queryForList("SELECT work_type FROM "+schema+".project_enabled_work_types ORDER BY work_type",String.class)).containsExactly("BUG","EPIC","STORY","TASK");

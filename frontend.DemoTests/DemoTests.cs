@@ -114,7 +114,12 @@ foreach(var responsibility in Enum.GetValues<ProjectResponsibility>()){
  var labels=ProjectNavigation.Groups(context).SelectMany(g=>g.Items).Select(i=>i.Label).ToList();
  Check(labels.Contains(responsibility switch{ProjectResponsibility.TECHNICAL_LEAD=>"Technical Overview",ProjectResponsibility.DEVELOPER=>"Development Overview",_=>"Testing Overview"})&&labels.Contains("My Preferences"),responsibility+" has its actual workspace and MEMBER preferences");
 }
-// Navigation contains one destination per purpose; view controls live within Planning.
+// A stale creation hint cannot re-enable Developer planning controls.
+foreach(var responsibility in new[]{ProjectResponsibility.DEVELOPER,ProjectResponsibility.QA_TESTER,ProjectResponsibility.TECHNICAL_LEAD}) {
+ context.SetActiveProject(new(){Id=FakeHttp.Id,Status=ProjectStatus.ACTIVE},new(){Role=ProjectRole.MEMBER,Responsibility=responsibility,AllowedActions=new(){ProjectAction.CREATE_TASK}},new());
+ Check(loader.CanCreateWorkItem==(responsibility==ProjectResponsibility.TECHNICAL_LEAD),responsibility+" creation controls require the approved planning role as well as capability");
+}
+// Navigation keeps Planning and Views distinct without duplicate presentation links.
 foreach(var role in new[]{ProjectRole.MANAGER,ProjectRole.MEMBER,ProjectRole.VIEWER}){
  foreach(var archived in new[]{false,true}){
   var granted=new HashSet<ProjectAction>{ProjectAction.VIEW_PROJECT};
@@ -123,8 +128,8 @@ foreach(var role in new[]{ProjectRole.MANAGER,ProjectRole.MEMBER,ProjectRole.VIE
   context.SetActiveProject(new(){Id=FakeHttp.Id,Status=archived?ProjectStatus.ARCHIVED:ProjectStatus.ACTIVE},new(){Role=role,IsOwner=role==ProjectRole.MANAGER,Responsibility=role==ProjectRole.MEMBER?ProjectResponsibility.DEVELOPER:null,AllowedActions=granted},new(){ListViewEnabled=true,BoardViewEnabled=true});
   var items=ProjectNavigation.Groups(context).SelectMany(g=>g.Items).ToList();
   Check(items.Select(i=>i.Route).Distinct().Count()==items.Count,role+" navigation has no repeated destinations (archived="+archived+")");
-  Check(items.All(i=>!i.Route!.EndsWith("/list")&&!i.Route.EndsWith("/board")),role+" uses Planning-local view tabs instead of duplicate sidebar views");
-  Check(role==ProjectRole.VIEWER ? items.Count==1&&items[0].Label=="Delivery Summary" : items.Count(i=>i.Label=="Planning")==1,role+" keeps one authorized work entry without exposing Viewer internals");
+  Check(items.All(i=>!i.Route!.EndsWith("/list")&&!i.Route.EndsWith("/board")),role+" uses one Views entry instead of duplicate List/Board sidebar links");
+  Check(role==ProjectRole.VIEWER ? items.Count==1&&items[0].Label=="Delivery Summary" : items.Any(i=>i.Label=="Planning")== (role==ProjectRole.MANAGER),role+" keeps one authorized work entry without exposing Viewer internals");
  }
 }
 context.SetSetupProject(null);
@@ -170,18 +175,133 @@ Check(PlanningParentPolicy.IsEligible(Worksync.Frontend.Models.WorkItems.Api.Wor
 Check(!PlanningParentPolicy.IsEligible(Worksync.Frontend.Models.WorkItems.Api.WorkItemType.TASK,subtaskParent,types),"A subtask cannot own another subtask");
 Check(!PlanningParentPolicy.IsEligible(Worksync.Frontend.Models.WorkItems.Api.WorkItemType.EPIC,epicParent,types),"Epic creation has no parent");
 Check(!PlanningParentPolicy.IsEligible(Worksync.Frontend.Models.WorkItems.Api.WorkItemType.TASK,underStory,new Dictionary<Guid,Worksync.Frontend.Models.WorkItems.Api.WorkItemType>()),"Unknown ancestor fails closed until checked");
+// V2 groundwork: role destinations and configuration navigation match existing authority.
+foreach (var role in new[]{ProjectRole.MANAGER,ProjectRole.MEMBER,ProjectRole.VIEWER})
+foreach (var responsibility in new ProjectResponsibility?[]{null,ProjectResponsibility.TECHNICAL_LEAD,ProjectResponsibility.DEVELOPER,ProjectResponsibility.QA_TESTER})
+{
+ if(role==ProjectRole.MEMBER&&responsibility is null||role!=ProjectRole.MEMBER&&responsibility is not null)continue;
+ context.SetActiveProject(new(){Id=FakeHttp.Id},new(){Role=role,Responsibility=responsibility,AllowedActions=new(){ProjectAction.VIEW_PROJECT,ProjectAction.VIEW_INTERNAL_WORK,ProjectAction.VIEW_PROJECT_CONFIGURATION}},new(){ListViewEnabled=true});
+ var entries=ProjectNavigation.Groups(context).SelectMany(g=>g.Items).ToList();
+ Check(entries.Any(x=>x.Label=="Project Configuration")== (role==ProjectRole.MANAGER),$"{role}/{responsibility}: configuration navigation is Manager-only");
+ Check(entries.Any(x=>x.Label=="Views")== (role!=ProjectRole.VIEWER && responsibility!=ProjectResponsibility.QA_TESTER),$"{role}/{responsibility}: Task Views exclude Viewer and QA");
+ Check(entries.Any(x=>x.Label=="Planning")== (role==ProjectRole.MANAGER||responsibility==ProjectResponsibility.TECHNICAL_LEAD),$"{role}/{responsibility}: Planning is limited to project planners");
+ Check(entries.Any(x=>x.Label=="My Assigned Tasks")== (role==ProjectRole.MANAGER||responsibility is ProjectResponsibility.TECHNICAL_LEAD or ProjectResponsibility.DEVELOPER),$"{role}/{responsibility}: executable task queues are discoverable");
+}
+context.SetActiveProject(new(){Id=FakeHttp.Id},new(){Role=ProjectRole.MANAGER,IsOwner=true,AllowedActions=new(){ProjectAction.VIEW_PROJECT,ProjectAction.VIEW_INTERNAL_WORK}},new());
+Check(!ProjectNavigation.Groups(context).SelectMany(g=>g.Items).Any(x=>x.Label=="Views"),"Disabled presentations do not appear as usable Views");
+Check(ProjectNavigation.Groups(context).SelectMany(g=>g.Items).Any(x=>x.Label=="My Assigned Tasks"),"Owner has personal task access without optional Views");
+await workClient.GetWorkItemsAsync(FakeHttp.Id,type:Worksync.Frontend.Models.WorkItems.Api.WorkItemType.TASK,assignedToMe:true);
+Check(transport.LastPath.Contains("type=TASK")&&transport.LastPath.Contains("assignedToMe=true")&&!transport.LastPath.Contains("creator"),"My Assigned Tasks query uses type and authenticated assignee, never creator");
+await auth.SetSessionAsync("test-access","test-refresh",900,new UserRecord{Id="actor",Role="ADMIN",Status="ACTIVE",Permissions=new(){"PROJECT_CREATE"}});
+Check(context.CanCreateProjects,"Explicit PROJECT_CREATE remains usable for an ACTIVE ADMIN");
+await auth.SetSessionAsync("test-access","test-refresh",900,new UserRecord{Id="actor",Role="ADMIN",Status="ACTIVE"});
+Check(!context.CanCreateProjects,"ADMIN alone still grants no project creation permission");
+// V2 six-step wizard contract and checkpoint regressions.
+transport.Owner=true;
+transport.Bodies.Clear();
+await api.CreateProjectAsync(new(){Name="V2"});
+using(var payload=JsonDocument.Parse(transport.Bodies.Single()))Check(payload.RootElement.GetProperty("methodology").GetString()=="SIMPLE_TASKING","Wizard creation explicitly persists SIMPLE_TASKING");
+transport.Bodies.Clear();await api.UpdateWorkTypesAsync(FakeHttp.Id,new[]{"TASK","BUG","EPIC"});
+using(var payload=JsonDocument.Parse(transport.Bodies.Single()))Check(payload.RootElement.TryGetProperty("enabledWorkTypes",out _)&&!payload.RootElement.TryGetProperty("enabledViews",out _),"Work structure PATCH preserves omitted views");
+transport.Bodies.Clear();await api.UpdateViewsAsync(FakeHttp.Id,new[]{"LIST","BOARD"});
+using(var payload=JsonDocument.Parse(transport.Bodies.Single()))Check(payload.RootElement.TryGetProperty("enabledViews",out _)&&!payload.RootElement.TryGetProperty("enabledWorkTypes",out _),"Views PATCH preserves omitted work types");
+await auth.SetSessionAsync("test-access","test-refresh",900,new UserRecord{Id="actor",Status="ACTIVE",Permissions=new(){"PROJECT_CREATE"}});
+transport.ServerViews=new[]{"BOARD"};transport.ServerTypes=new[]{"TASK","BUG","EPIC"};
+foreach(var oldStep in new[]{5,6}) {
+ storage.Data["worksync.project.setup.actor"]=JsonSerializer.Serialize(new ProjectSetupCheckpoint("actor",FakeHttp.Id,oldStep,new(),"visual-board",new(){"BUG"},new(){"list-view"}));
+ var legacy=new ProjectSetupState(storage,auth,context);transport.Bodies.Clear();var count=transport.Creates;
+ var recovering=new Wizard{Api=api,Loader=loader,Nav=new TestNav(),SetupService=legacy,ProjectContext=context};await recovering.Initialize();
+ Check(recovering.Step==5&&!recovering.RecoveryDenied,$"Legacy step {oldStep} resumes at Review");
+ Check(recovering.MembersCount==1,$"Legacy step {oldStep} refreshes the saved team from the API, not cached members");
+ Check(recovering.Methodology=="SIMPLE_TASKING"&&recovering.Types.SequenceEqual(transport.ServerTypes)&&recovering.Views.SequenceEqual(new[]{"board-view"}),$"Legacy step {oldStep} uses authoritative methodology/types/views");
+ Check(transport.Bodies.Count==0&&transport.Creates==count,$"Legacy step {oldStep} recovery never writes configuration or creates a project");
+}
+var versioned=new ProjectSetupState(storage,auth,context);await versioned.SaveAsync(FakeHttp.Id,6,new List<ProjectWizardTeamMember>());
+var versionedRestored=new ProjectSetupState(storage,auth,context);await versionedRestored.InitializeAsync();
+Check(versionedRestored.Checkpoint?.Step==6&&versionedRestored.Checkpoint.Version==2,"V2 checkpoint preserves Views and Launch step");
+transport.ServerViews=Array.Empty<string>();transport.ServerTypes=new[]{"TASK","BUG"};
+transport.Bodies.Clear();transport.Creates=0;
+var fullWizard=new Wizard{Api=api,Loader=loader,Nav=new TestNav(),SetupService=versionedRestored,ProjectContext=context};
+await fullWizard.Next();await fullWizard.Next();Check(fullWizard.Step==5,"Team continues to Review");
+var writes=transport.Bodies.Count;await fullWizard.Next();Check(fullWizard.Step==6&&transport.Bodies.Count==writes,"Review advances to Views without configuration writes");
+await fullWizard.Next();Check(transport.Creates==1&&versionedRestored.Checkpoint is null,"Launch completes the same saved project exactly once");
+// V2 configuration keeps authoritative selections and never fabricates core backfills.
+var configSource=new ProjectConfigurationApiResponse{EnabledWorkTypes=new(){"TASK","BUG","EPIC"},EnabledViews=new(){"BOARD"}};
+var configInput=ProjectConfigurationInput.From(configSource);
+Check(configInput.ValidationError is null&&configInput.Views.SequenceEqual(new[]{"BOARD"}),"Configuration reads persisted optional selections and views");
+configInput.Types.Remove("EPIC");Check(configInput.Types.SequenceEqual(new[]{"TASK","BUG"})&&configSource.EnabledWorkTypes.Contains("EPIC"),"Optional edits preserve core types and do not mutate the loaded response");
+foreach(var invalid in new[]{new[]{"BUG"},new[]{"TASK"},Array.Empty<string>(),new[]{"TASK","BUG","BUG"},new[]{"TASK","BUG","UNKNOWN"}}){
+ var bad=ProjectConfigurationInput.From(new(){EnabledWorkTypes=invalid.ToList()});
+ Check(bad.ValidationError is not null&&bad.Types.SequenceEqual(invalid),"Invalid server selections rejected without silent core repair: "+string.Join(",",invalid));
+}
+foreach(var invalid in new[]{new[]{"CALENDAR"},new[]{"TIMELINE"},new[]{"LIST","LIST"}})
+ Check(ProjectConfigurationInput.From(new(){EnabledWorkTypes=new(){"TASK","BUG"},EnabledViews=invalid.ToList()}).ValidationError is not null,"Unavailable or duplicate views rejected: "+string.Join(",",invalid));
+transport.Owner=true;transport.ServerViews=new[]{"LIST"};transport.ServerTypes=new[]{"TASK","BUG"};await setup.CompleteAsync();
+await loader.LoadAsync(FakeHttp.Id,true,true);Check(context.ActiveProject?.Methodology=="SIMPLE_TASKING","Workspace context carries authoritative methodology for configuration");
+// Usability regression: navigation hints cannot escape their current project or carry arbitrary queries.
+var navProject=FakeHttp.Id;var navItem=Guid.NewGuid();
+foreach(var screen in new[]{"planning","views","list","board","my-work"}){
+ var origin=$"/projects/{navProject}/{screen}?page=2";
+ Check(ProjectWorkNavigation.Normalize(navProject,origin)==origin,"Same-project return preserves "+screen+" page");
+ Check(ProjectWorkNavigation.DetailLink(navProject,navItem,origin).Contains("returnTo="),"Detail links carry a safe "+screen+" origin");
+}
+var scopedOrigin=$"/projects/{navProject}/board?scope=mine&type=TASK&status=IN_PROGRESS&page=1";
+Check(ProjectWorkNavigation.Normalize(navProject,scopedOrigin)==scopedOrigin,"Return preserves presentation, My Work scope, filters and page");
+foreach(var bad in new[]{"https://example.invalid/","//example.invalid/","javascript:alert(1)",$"/projects/22222222-2222-4222-8222-222222222222/planning",$"/projects/{navProject}/settings",$"/projects/{navProject}/../planning",$"/projects/{navProject}/board?scope=mine&scope=all",$"/projects/{navProject}/list?redirect=https://example.invalid",$"/projects/{navProject}/board?type=1",$"/projects/{navProject}/board?page=2147483647",$"/projects/{navProject}/list?status=UNKNOWN",$"/projects/{navProject}/list#private",$"/projects/{navProject}/list?scope=mine%0d%0a"})
+ Check(ProjectWorkNavigation.Normalize(navProject,bad) is null&&ProjectWorkNavigation.ReturnPath(navProject,bad)==$"/projects/{navProject}/planning","Unsafe or unsupported return context rejected: "+bad);
+Check(ProjectWorkNavigation.ReturnLabel(navProject,null)=="Back to Planning","Direct task links retain a safe fallback");
+var prefSaved=new ProjectPreferenceApiResponse{Preferences=new(){PreferredView="BOARD",LandingPage="DEVELOPMENT_OVERVIEW",Filters=new(){Type="TASK",Priority="HIGH"},Sort="DUE_DATE_ASC",GroupBy="TYPE"}};
+var prefEdit=ProjectPreferenceInput.From(prefSaved);
+using(var p=JsonDocument.Parse(JsonSerializer.Serialize(prefEdit.ToPatch(),new JsonSerializerOptions(JsonSerializerDefaults.Web))))
+ Check(p.RootElement.GetProperty("filters").GetProperty("priority").GetString()=="HIGH"&&p.RootElement.GetProperty("sort").GetString()=="DUE_DATE_ASC"&&p.RootElement.GetProperty("groupBy").GetString()=="TYPE","Read-only inactive preference values are preserved in PATCH");
+foreach(var invalid in new[]{new ProjectPreferenceInput{Type="BUG",Status="TODO"},new ProjectPreferenceInput{Type="TASK",BugStatus="REPORTED"},new ProjectPreferenceInput{Status="TODO",BugStatus="REPORTED"}})
+ Check(invalid.ValidationError is not null,"Invalid preference combination receives inline validation");
+Check(prefEdit.View=="BOARD"&&prefSaved.Preferences.Filters.Type=="TASK","Preference edit state preserves saved unavailable choices without mutating the response");
+var correction = new Wizard(); correction.BeginBasics(); correction.Name = "";
+await correction.Next(); Check(correction.NameMessage == "Project name is required." && correction.Step == 1, "Blank wizard name stays on Basics with required error");
+correction.Name = "   "; Check(correction.NameMessage is not null, "Whitespace correction remains invalid");
+correction.Name = new string('x', 201); Check(correction.NameMessage?.Contains("200") == true, "Overlong correction remains invalid");
+correction.Name = "Corrected project"; Check(correction.NameMessage is null && correction.Step == 1, "Valid correction clears name error without advancing");
+Check(correction.Brief == "Brief", "Name correction preserves other user-entered fields");
+var actorId = Guid.NewGuid();
+var ownTask = new Worksync.Frontend.Models.WorkItems.Api.WorkItemResponse { Type = Worksync.Frontend.Models.WorkItems.Api.WorkItemType.TASK, AssigneeId = actorId, CreatorId = Guid.NewGuid() };
+Check(Worksync.Frontend.Models.WorkItems.TaskProgressControls.CanProgress(ownTask,actorId,true,true),"My Work permits current assignee progression");
+Check(!Worksync.Frontend.Models.WorkItems.TaskProgressControls.CanProgress(ownTask,actorId,false,true),"All Project Work remains monitoring even for owned tasks");
+Check(!Worksync.Frontend.Models.WorkItems.TaskProgressControls.CanProgress(ownTask,ownTask.CreatorId,true,true),"Creator alone has no Task progress controls");
+Check(!Worksync.Frontend.Models.WorkItems.TaskProgressControls.CanProgress(ownTask,actorId,true,false),"Archived or revoked capability denies progress controls");
+ownTask.Type=Worksync.Frontend.Models.WorkItems.Api.WorkItemType.BUG;
+Check(!Worksync.Frontend.Models.WorkItems.TaskProgressControls.CanProgress(ownTask,actorId,true,true),"Generic controls never progress specialized Bugs");
+Check(Worksync.Frontend.Models.WorkItems.TaskProgressControls.Forward(Worksync.Frontend.Models.WorkItems.Api.WorkItemStatus.TODO)==Worksync.Frontend.Models.WorkItems.Api.WorkItemStatus.IN_PROGRESS,"Forward starts at In Progress without skipping review rules");
+Check(Worksync.Frontend.Models.WorkItems.TaskProgressControls.Forward(Worksync.Frontend.Models.WorkItems.Api.WorkItemStatus.DONE) is null,"Done has no forward action");
+Check(Worksync.Frontend.Models.WorkItems.TaskProgressControls.Backward(Worksync.Frontend.Models.WorkItems.Api.WorkItemStatus.DONE)==Worksync.Frontend.Models.WorkItems.Api.WorkItemStatus.IN_PROGRESS,"Reopen uses supported Done to In Progress transition");
+context.SetActiveProject(new(){Id=FakeHttp.Id},new(){Role=ProjectRole.MEMBER,Responsibility=ProjectResponsibility.QA_TESTER,AllowedActions=new(){ProjectAction.VIEW_PROJECT,ProjectAction.VIEW_INTERNAL_WORK}},new(){ListViewEnabled=true,BoardViewEnabled=true});
+var qaRoutes=ProjectNavigation.Groups(context).SelectMany(g=>g.Items).ToList();
+Check(qaRoutes.All(i=>i.Label!="Planning")&&qaRoutes.All(i=>i.Label!="Views")&&qaRoutes.Any(i=>i.Label=="Bugs"),"QA navigation has one Bugs destination without Planning or Task Views");
+Check(ProjectWorkNavigation.Normalize(FakeHttp.Id,$"/projects/{FakeHttp.Id}/board?kind=tasks&scope=mine") is not null,"Tracking kind survives safe same-project return validation");
+Check(ProjectWorkNavigation.Normalize(FakeHttp.Id,$"/projects/{FakeHttp.Id}/board?kind=unknown") is null,"Unknown tracking kinds fail closed");
+Check(ProjectWorkNavigation.Normalize(FakeHttp.Id,$"/projects/{FakeHttp.Id}/bugs?view=board&queue=reported&status=REPORTED&page=1") is not null,"Bug navigation preserves safe same-project board filters");
+Check(ProjectWorkNavigation.Normalize(FakeHttp.Id,$"/projects/{FakeHttp.Id}/bugs?view=calendar") is null,"Unsupported Bug presentation rejected in return navigation");
+Check(ProjectWorkNavigation.Normalize(FakeHttp.Id,$"/projects/{Guid.NewGuid()}/bugs?view=list") is null,"Bug return navigation rejects another project");
+var taskProgress = new Worksync.Frontend.Models.WorkItems.Api.TaskProgressResponse(24,18);
+Check(taskProgress.IsValid && taskProgress.Percentage==75,"Task-only completion uses done divided by all main tasks");
+Check(new Worksync.Frontend.Models.WorkItems.Api.TaskProgressResponse(0,0).Percentage==0,"No tasks is not represented as complete");
+Check(!new Worksync.Frontend.Models.WorkItems.Api.TaskProgressResponse(1,2).IsValid,"Invalid progress cannot inflate completion");
+Check(!new Worksync.Frontend.Models.WorkItems.Api.TaskProgressResponse(-1,0).IsValid,"Negative task counts rejected");
 Console.WriteLine($"RESULT: {passed} passed, 0 failed");
 
 sealed class Wizard:NewProject{
  public ProjectApiService Api{set=>ProjectApi=value;}public ProjectWorkspaceContextLoader Loader{set=>WorkspaceLoader=value;}public NavigationManager Nav{set=>Navigation=value;}
  public ProjectSetupState SetupService{set=>Setup=value;} public ProjectContextState ProjectContext{set=>Context=value;}
  public Task Initialize()=>OnInitializedAsync();public bool RecoveryDenied=>RecoveryFailed;public int MembersCount=>TeamMembers.Count;
+ public string? Methodology=>SelectedApproachId;public List<string> Types=>SelectedPlanningToolIds;public List<string> Views=>EnabledModuleIds;
  public int Step=>CurrentStep;public string? ProjectId=>CreatedProjectId;public int Available=>ApprovedEmployees.Count;
+ public void BeginBasics()=>CurrentStep=1; public string Name {set=>ProjectName=value;} public string? NameMessage=>NameError; public string Brief=>ProjectGoal;
  public Wizard(){CurrentStep=3;ProjectName="Project";ProjectGoal="Brief";}public Task Next()=>HandleContinue();public Task Retry()=>RetryEligibleUsersAsync();public Task Back()=>HandleBack();
 }
 sealed class FakeHttp:HttpMessageHandler{
  public const string Id="11111111-1111-4111-8111-111111111111";
  public HttpMethod? LastMethod;public string LastPath="";public bool LastHasContent;public Func<HttpRequestMessage,HttpResponseMessage>? Override;
+ public string[] ServerViews=Array.Empty<string>();public string[] ServerTypes=new[]{"TASK","BUG"};
  public List<string> Bodies=new();public int Creates,Failure;public bool Owner=true;public bool FailEligible,FailPermissions,InvalidCreation;
  protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r,CancellationToken ct){
   LastMethod=r.Method;LastPath=r.RequestUri!.PathAndQuery;LastHasContent=r.Content is not null;
@@ -191,13 +311,14 @@ sealed class FakeHttp:HttpMessageHandler{
   if(Failure>0)return new((HttpStatusCode)Failure){Content=new StringContent("{}")};
   if(FailEligible&&path.Contains("eligible-users")||FailPermissions&&path.Contains("permissions/me"))return new(HttpStatusCode.ServiceUnavailable);
   if(creating&&InvalidCreation)return new(HttpStatusCode.Created){Content=new StringContent("invalid-json")};
-  var perm=new{role="MANAGER",isOwner=Owner,actions=Enum.GetNames<ProjectAction>(),configuration=new{enabledViews=Array.Empty<string>(),enabledWorkTypes=Array.Empty<string>()}};
+  var perm=new{role="MANAGER",isOwner=Owner,actions=Enum.GetNames<ProjectAction>(),configuration=new{enabledViews=ServerViews,enabledWorkTypes=ServerTypes}};
   object data;
   if(path.Contains("permissions/me"))data=perm;
   else if(path.Contains("eligible-users"))data=new{content=new[]{new{id="member",displayName="Member"}},totalElements=1};
   else if(path.Contains("members"))data=new{content=new[]{new{userId="member",displayName="Member",role="MEMBER"}},totalElements=1};
   else if(r.Method==HttpMethod.Get&&r.RequestUri.AbsolutePath.EndsWith("/projects"))data=new{content=new[]{new{id=Id,name="Project",role="MANAGER",status="ACTIVE"}},totalElements=path.Contains("page=0")?2:1};
-  else data=new{id=Id,name="Project",status="ACTIVE",permissions=perm};
+  else if(path.Contains("/configuration"))data=new{enabledViews=ServerViews,enabledWorkTypes=ServerTypes};
+  else data=new{id=Id,name="Project",methodology="SIMPLE_TASKING",status="ACTIVE",permissions=perm};
   return new(creating?HttpStatusCode.Created:HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(data))};
  }
 }

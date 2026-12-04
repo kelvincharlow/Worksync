@@ -1,12 +1,13 @@
 
 using Microsoft.AspNetCore.Components;
+using Worksync.Frontend.Models.Projects;
 
 namespace Worksync.Frontend.Components.Projects;
 
 public partial class ProjectWizardStep6 : ComponentBase
 {
     [Parameter]
-    public int CurrentStep { get; set; } = 6;
+    public int CurrentStep { get; set; } = 5;
 
     [Parameter]
     public int TotalSteps { get; set; } = 6;
@@ -42,6 +43,8 @@ public partial class ProjectWizardStep6 : ComponentBase
     [Parameter] public DateOnly? StartDate {get;set;}
     [Parameter] public DateOnly? DueDate {get;set;}
 
+    [Parameter] public List<ProjectWizardTeamMember> Members { get; set; } = new();
+
     // Build the review cards from the supplied project details.
 
     protected List<ReviewItem> ReviewItems => new()
@@ -58,7 +61,7 @@ public partial class ProjectWizardStep6 : ComponentBase
         new("Start Date", StartDate?.ToString("yyyy-MM-dd") ?? "Not set"),
         new("Target Completion Date", DueDate?.ToString("yyyy-MM-dd") ?? "Not set"),
         new ReviewItem(
-            "Work approach (presentation only)",
+            "Management Methodology",
             DisplayValue(WorkApproach, "Not selected")),
 
         new ReviewItem(
@@ -70,12 +73,12 @@ public partial class ProjectWizardStep6 : ComponentBase
             FormatMemberCount(TeamMemberCount)),
 
         new ReviewItem(
-            "Planning (core)",
+            "Enabled work types",
             FormatToolList(PlanningTools)),
 
         new ReviewItem(
-            "Optional workspace features",
-            FormatToolList(WorkspaceTools)),
+            "Views configured next",
+            WorkspaceTools is { Count: > 0 } ? string.Join(", ", WorkspaceTools) : "Choose List and Board in Step 6"),
 
         new ReviewItem(
             "Open after setup",

@@ -28,13 +28,14 @@ else if (_isViewerBlocked)
         Viewers do not have access to internal bug tracking.
     </MudAlert>
     <MudButton Variant="Variant.Outlined"
-               OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/overview"))">
+               OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/delivery"))">
         Go to Delivery Summary
     </MudButton>
 }
 else if (!string.IsNullOrWhiteSpace(_errorMessage))
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+    <div role="alert"><MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert></div>
+    <MudButton OnClick="RetryBugsAsync">Retry bugs</MudButton><MudButton Href="@($"/projects/{ProjectId}/bugs")">Open Bugs list</MudButton>
 }
 else
 {
@@ -45,78 +46,55 @@ else
         </MudAlert>
     }
 
-    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4" Wrap="Wrap.Wrap">
-        <div>
-            <MudText Typo="Typo.h5">@PageTitleHeading</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary">
-                @ProjectContext.ActiveProject?.Name
-            </MudText>
-        </div>
-
-        @if (WorkspaceLoader.CanReportBug)
-        {
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Primary"
-                       StartIcon="@Icons.Material.Outlined.BugReport"
-                       OnClick="OpenReportBugDialogAsync">
-                Report Bug
-            </MudButton>
-        }
-    </MudStack>
-
-    <MudPaper Class="pa-4 mb-4" Elevation="0" Outlined="true">
-        <MudGrid Spacing="2" AlignItems="AlignItems.Center">
-            <MudItem xs="12" sm="4">
-                <MudSelect T="WorkItemStatus?"
-                           Label="Bug Status"
-                           Value="_filterStatus"
-                           ValueChanged="OnStatusFilterChangedAsync"
-                           Variant="Variant.Outlined"
-                           Dense="true"
-                           Clearable="true">
-                    @foreach (var s in WorkItemStatusGroups.BugStatuses)
-                    {
-                        <MudSelectItem T="WorkItemStatus?" Value="@((WorkItemStatus?)s)">@s</MudSelectItem>
+    <div class="ws-bugs-screen ws-tracking-screen">
+    <header class="ws-tracking-heading"><div><span class="ws-tracking-eyebrow"><MudIcon Icon="@Icons.Material.Outlined.BugReport" Size="Size.Small" /> Quality workspace</span><h1>Bugs</h1><p>Report, investigate and verify fixes.</p></div>
+        @if(WorkspaceLoader.CanReportBug){<MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" OnClick="OpenReportBugDialogAsync">Report Bug</MudButton>}
+    </header>
+    <div class="ws-bug-toolbar">
+        <div class="ws-simple-field"><label for="bug-scope">Queue</label><select id="bug-scope" aria-label="Bug scope" class="ws-simple-input" value="@BugScope" @onchange="ChangeBugScopeAsync">
+            @if(WorkspaceLoader.IsManagerOrLead){<option value="all">All project bugs</option>}
+            @if(!WorkspaceLoader.IsQaTester){<option value="assigned">My Fixes</option>}
+            @if(WorkspaceLoader.IsQaTester){<option value="verification">My Verification</option>}
+            <option value="reported">Reported by me</option>
+        </select></div>
+        <div class="ws-simple-field ws-bug-status"><label for="bug-status">Status</label><select id="bug-status" aria-label="Bug Status" class="ws-simple-input" value="@(_filterStatus?.ToString()??"ALL")" @onchange="ChangeBugStatusAsync">
+            <option value="ALL">All statuses</option>
+            @foreach(var status in WorkItemStatusGroups.BugStatuses){<option value="@status">@System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(status.ToString().Replace("_"," ").ToLowerInvariant())</option>}
+        </select></div>
+        <nav class="ws-view-tabs" aria-label="Bug Views presentation"><a href="@BugRoute("list",_page)" aria-current="@(!EffectiveBoard?"page":null)">List</a>@if(WorkspaceLoader.BoardViewEnabled){<a href="@BugRoute("board",_page)" aria-current="@(EffectiveBoard?"page":null)">Board</a>}</nav>
+    </div>
+    <p class="ws-bug-queue-note">@(BugScope=="assigned"?"Bugs assigned to you to fix.":BugScope=="verification"?"Fixes designated to you for independent verification.":BugScope=="reported"?"Reports submitted by you.":"Project reports and their current progress.")</p>
+    @if (EffectiveBoard) {
+        <div class="ws-bug-board" role="region" tabindex="0" aria-label="Bug lifecycle board; scroll horizontally for all statuses">
+            @foreach (var status in WorkItemStatusGroups.BugStatuses) {
+                <section class="ws-bug-lane"><h2>@status.ToString().Replace("_"," ")</h2><p>@_bugs.Count(b=>b.Status==status) on this page</p>
+                    @foreach(var bug in _bugs.Where(b=>b.Status==status)) {
+                        <article class="ws-bug-card"><a class="ws-work-open" href="@BugLink(bug.Id)">@bug.Title</a><p>Fixer: @WorkItemUiHelpers.ResolveUserName(bug.FixerId,_members)</p><p>Verifier: @WorkItemUiHelpers.ResolveUserName(bug.VerifierId,_members)</p><p>@bug.Severity · @bug.Priority</p><a href="@BugLink(bug.Id)">Open report</a></article>
                     }
-                </MudSelect>
-            </MudItem>
-            <MudItem xs="12" sm="4">
-                <MudSwitch T="bool"
-                           @bind-Value="_onlyAssignedToMeToFix"
-                           Color="Color.Primary"
-                           Label="Assigned to me (Fixer)" />
-            </MudItem>
-            <MudItem xs="12" sm="4">
-                <MudSwitch T="bool"
-                           @bind-Value="_onlyReportedByMe"
-                           Color="Color.Secondary"
-                           Label="Reported by me" />
-            </MudItem>
-        </MudGrid>
-    </MudPaper>
-
+                </section>
+            }
+        </div>
+    } else {
     <MudPaper Elevation="0" Outlined="true">
         <MudTable Items="VisibleBugs"
                   T="BugResponse"
                   Hover="true"
                   Dense="true"
-                  Elevation="0"
-                  OnRowClick="OnBugRowClick">
+                  Elevation="0">
             <HeaderContent>
                 <MudTh>Title</MudTh>
-                <MudTh>Affected Area</MudTh>
+
                 <MudTh>Severity</MudTh>
                 <MudTh>Priority</MudTh>
                 <MudTh>Status</MudTh>
                 <MudTh>Fixer</MudTh>
                 <MudTh>Verifier</MudTh>
-                <MudTh>Updated</MudTh>
+                <MudTh>Updated</MudTh><MudTh>Actions</MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="Title">
-                    <MudText Typo="Typo.body2" Class="font-weight-medium">@context.Title</MudText>
+                    <a href="@BugLink(context.Id)" class="ws-work-open">@context.Title</a><div class="ws-tracking-context">@context.AffectedArea</div>
                 </MudTd>
-                <MudTd DataLabel="Affected Area">@context.AffectedArea</MudTd>
                 <MudTd DataLabel="Severity">
                     <MudChip T="string" Size="Size.Small" Color="@WorkItemUiHelpers.SeverityColor(context.Severity)" Variant="Variant.Outlined">
                         @context.Severity
@@ -137,14 +115,14 @@ else
                 </MudTd>
                 <MudTd DataLabel="Fixer">@WorkItemUiHelpers.ResolveUserName(context.FixerId, _members)</MudTd>
                 <MudTd DataLabel="Verifier">@WorkItemUiHelpers.ResolveUserName(context.VerifierId, _members)</MudTd>
-                <MudTd DataLabel="Updated">@context.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy")</MudTd>
+                <MudTd DataLabel="Updated">@context.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy")</MudTd><MudTd DataLabel="Actions"><a class="ws-plan-open" href="@BugLink(context.Id)" aria-label="@($"Open {context.Title}")">Open</a></MudTd>
             </RowTemplate>
             <NoRecordsContent>
                 <MudText Class="pa-4" Color="Color.Secondary">No bugs match the current filters.</MudText>
             </NoRecordsContent>
         </MudTable>
     </MudPaper>
-
+    }
     <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mt-4">
         <MudText Typo="Typo.caption" Color="Color.Secondary">
             Showing page @(_page + 1) of @Math.Max(1, _totalPages) (@_totalElements total bugs)
@@ -164,10 +142,25 @@ else
             </MudButton>
         </MudStack>
     </MudStack>
+    </div>
 }
 
 @code {
     [Parameter] public string ProjectId { get; set; } = string.Empty;
+    [Parameter] public bool ViewsMode { get; set; }
+    [Parameter] public bool BoardMode { get; set; }
+    [Parameter] public bool InitialAssignedToMe { get; set; }
+    [Parameter] public string? InitialQueue { get; set; }
+    [Parameter] public int InitialPage { get; set; }
+    [Parameter] public WorkItemStatus? InitialStatus { get; set; }
+    [SupplyParameterFromQuery(Name="view")] public string? Presentation {get;set;}
+    [SupplyParameterFromQuery(Name="queue")] public string? QueueQuery {get;set;}
+    [SupplyParameterFromQuery(Name="status")] public string? StatusQuery {get;set;}
+    [SupplyParameterFromQuery(Name="page")] public int? PageQuery {get;set;}
+    private bool EffectiveBoard=>ViewsMode?BoardMode:Presentation=="board";
+    private string BugRoute(string presentation,int page=0,string? queue=null)=>$"/projects/{ProjectId}/bugs?view={presentation}&queue={queue??BugScope}&status={_filterStatus?.ToString()??"ALL"}&page={page}";
+    private string BugLink(Guid id)=>$"/projects/{ProjectId}/bugs/{id}?returnTo="+Uri.EscapeDataString(BugRoute(EffectiveBoard?"board":"list",_page));
+
 
     private List<BugResponse> _bugs = new();
     private List<ProjectMemberApiResponse> _members = new();
@@ -187,7 +180,7 @@ else
     private bool _isLastPage = true;
     private string _activeRoute = string.Empty;
 
-    private string PageTitleHeading => _activeRoute switch
+    private string PageTitleHeading => ViewsMode ? "Bug Views" : _activeRoute switch
     {
         var r when r.Contains("/triage") => "Bug Triage Queue",
         var r when r.Contains("/my-bugs") => "Bugs to Fix",
@@ -196,19 +189,29 @@ else
         _ => "Bugs Queue"
     };
 
-    private IEnumerable<BugResponse> VisibleBugs => _bugs.Where(b =>
-        (!_onlyAssignedToMeToFix || b.FixerId == WorkspaceLoader.CurrentUserId)
-        && (!_onlyReportedByMe || b.ReporterId == WorkspaceLoader.CurrentUserId)
-        && (!_onlyAssignedToMeToVerify || b.VerifierId == WorkspaceLoader.CurrentUserId));
+    private IEnumerable<BugResponse> VisibleBugs => _bugs;
+    private int _requestVersion;
+    private string BugScope=>_onlyAssignedToMeToVerify?"verification":_onlyAssignedToMeToFix?"assigned":_onlyReportedByMe?"reported":"all";
+    private Task ChangeBugScopeAsync(ChangeEventArgs e){
+        var queue=e.Value?.ToString();
+        if(queue is not ("all" or "assigned" or "reported" or "verification"))return Task.CompletedTask;
+        if(WorkspaceLoader.IsQaTester && queue is not ("verification" or "reported"))return Task.CompletedTask;
+        if(WorkspaceLoader.IsDeveloper && queue is not ("assigned" or "reported"))return Task.CompletedTask;
+        Navigation.NavigateTo(BugRoute(EffectiveBoard?"board":"list",0,queue));return Task.CompletedTask;
+    }
+    private Task RetryBugsAsync()=>OnParametersSetAsync();
 
     protected override async Task OnParametersSetAsync()
     {
+        var request=++_requestVersion;
         _isLoading = true;
         _errorMessage = null;
         _isViewerBlocked = false;
+        _page=ViewsMode?InitialPage:PageQuery??0;
+        if(_page<0 || (long)_page*PageSize>int.MaxValue){_errorMessage="Unsupported page offset.";_isLoading=false;return;}
 
         _activeRoute = Navigation.ToBaseRelativePath(Navigation.Uri).ToLowerInvariant();
-        _onlyAssignedToMeToFix = _activeRoute.Contains("/my-bugs");
+        _onlyAssignedToMeToFix = ViewsMode && InitialAssignedToMe || _activeRoute.Contains("/my-bugs");
         _onlyReportedByMe = _activeRoute.Contains("/reported-bugs");
         _onlyAssignedToMeToVerify = _activeRoute.Contains("/verify");
 
@@ -219,7 +222,8 @@ else
         else
             _filterStatus = null;
 
-        var loadResult = await WorkspaceLoader.LoadAsync(ProjectId);
+        var loadResult = await WorkspaceLoader.LoadAsync(ProjectId,forceRefresh:true);
+        if(request!=_requestVersion)return;
         if (!loadResult.IsSuccess)
         {
             _errorMessage = loadResult.ErrorMessage ?? "Unable to load project.";
@@ -234,21 +238,40 @@ else
             return;
         }
 
+        if(Presentation is not null and not ("list" or "board")){_errorMessage="Unsupported Bug presentation.";_isLoading=false;return;}
+        if(EffectiveBoard && !WorkspaceLoader.BoardViewEnabled){_errorMessage="Board is not enabled for this project. Open the Bugs list instead.";_isLoading=false;return;}
+        if(ViewsMode)_filterStatus=InitialStatus;
+        if(StatusQuery is not null){
+            if(StatusQuery=="ALL")_filterStatus=null;
+            else if(Enum.TryParse<WorkItemStatus>(StatusQuery,out var status)&&WorkItemStatusGroups.BugStatuses.Contains(status))_filterStatus=status;
+            else{_errorMessage="Unsupported Bug status.";_isLoading=false;return;}
+        }
+        var queue=ViewsMode?InitialQueue:QueueQuery;
+        if(queue is not null){
+            if(queue is not ("all" or "assigned" or "reported" or "verification")){_errorMessage="Unsupported Bug scope.";_isLoading=false;return;}
+            _onlyAssignedToMeToFix=queue=="assigned";_onlyReportedByMe=queue=="reported";_onlyAssignedToMeToVerify=queue=="verification";
+        }
+        if(WorkspaceLoader.IsQaTester){_onlyAssignedToMeToFix=false;_onlyAssignedToMeToVerify=!_onlyReportedByMe;}
+        if(WorkspaceLoader.IsDeveloper){_onlyAssignedToMeToFix=!_onlyReportedByMe;_onlyAssignedToMeToVerify=false;}
         _members = await WorkspaceLoader.LoadEligibleAssigneesAsync(ProjectId);
+        if(request!=_requestVersion)return;
         await LoadBugsAsync();
     }
 
     private async Task LoadBugsAsync()
     {
+        var request=++_requestVersion;
         _isLoading = true;
+        _errorMessage=null;
         try
         {
             var result = await BugApi.GetBugsAsync(
                 ProjectId,
                 status: _filterStatus,
                 page: _page,
-                size: PageSize);
+                size: PageSize,assignedToMe:_onlyAssignedToMeToFix,reportedByMe:_onlyReportedByMe,verificationAssignedToMe:_onlyAssignedToMeToVerify);
 
+            if(request!=_requestVersion)return;
             if (!result.IsSuccess || result.Data is null)
             {
                 _errorMessage = result.ErrorMessage ?? "Unable to load bugs.";
@@ -262,28 +285,16 @@ else
         }
         finally
         {
-            _isLoading = false;
+            if(request==_requestVersion)_isLoading = false;
         }
     }
 
-    private Task OnStatusFilterChangedAsync(WorkItemStatus? status)
-    {
-        _filterStatus = status;
-        _page = 0;
-        return LoadBugsAsync();
+    private Task ChangeBugStatusAsync(ChangeEventArgs args){
+        if(args.Value?.ToString()=="ALL")return OnStatusFilterChangedAsync(null);
+        return Enum.TryParse<WorkItemStatus>(args.Value?.ToString(),out var status)&&WorkItemStatusGroups.BugStatuses.Contains(status)?OnStatusFilterChangedAsync(status):Task.CompletedTask;
     }
-
-    private Task ChangePageAsync(int newPage)
-    {
-        _page = Math.Max(0, newPage);
-        return LoadBugsAsync();
-    }
-
-    private void OnBugRowClick(TableRowClickEventArgs<BugResponse> args)
-    {
-        if (args.Item is not null)
-            Navigation.NavigateTo($"/projects/{ProjectId}/bugs/{args.Item.Id}");
-    }
+    private Task OnStatusFilterChangedAsync(WorkItemStatus? status){_filterStatus=status;Navigation.NavigateTo(BugRoute(EffectiveBoard?"board":"list"));return Task.CompletedTask;}
+    private Task ChangePageAsync(int page){Navigation.NavigateTo(BugRoute(EffectiveBoard?"board":"list",Math.Max(0,page)));return Task.CompletedTask;}
 
     private async Task OpenReportBugDialogAsync()
     {

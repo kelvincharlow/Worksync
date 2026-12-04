@@ -28,7 +28,7 @@ public sealed class ProjectSetupState(IJSRuntime js, AuthState auth, ProjectCont
             var saved = string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<ProjectSetupCheckpoint>(json);
             if (saved is not null && accountId is not null && saved.AccountId == accountId && auth.User?.Id == accountId && Guid.TryParse(saved.ProjectId, out _))
             {
-                Checkpoint = saved with { Step = Math.Clamp(saved.Step, 1, 6) };
+                Checkpoint = saved with { Step = saved.Version < 2 && saved.Step >= 5 ? 5 : Math.Clamp(saved.Step, 1, 6) };
                 context.SetSetupProject(saved.ProjectId);
             }
         }
@@ -43,7 +43,7 @@ public sealed class ProjectSetupState(IJSRuntime js, AuthState auth, ProjectCont
         try
         {
             if (auth.User is null || expectedAccountId is not null && auth.User.Id != expectedAccountId) return;
-            Checkpoint = new(auth.User.Id, projectId, Math.Clamp(step, 1, 6), members.ToList(), approachId, types, views);
+            Checkpoint = new(auth.User.Id, projectId, Math.Clamp(step, 1, 6), members.ToList(), approachId, types, views, 2);
             context.SetSetupProject(projectId);
             try { await js.InvokeVoidAsync("sessionStorage.setItem", Key!, JsonSerializer.Serialize(Checkpoint)); }
             catch (JSException) { StorageUnavailable = true; }
@@ -68,4 +68,4 @@ public sealed class ProjectSetupState(IJSRuntime js, AuthState auth, ProjectCont
     }
 }
 
-public sealed record ProjectSetupCheckpoint(string AccountId, string ProjectId, int Step, List<ProjectWizardTeamMember> Members, string? ApproachId = null,List<string>? Types = null,List<string>? Views = null);
+public sealed record ProjectSetupCheckpoint(string AccountId, string ProjectId, int Step, List<ProjectWizardTeamMember> Members, string? ApproachId = null,List<string>? Types = null,List<string>? Views = null, int Version = 1);

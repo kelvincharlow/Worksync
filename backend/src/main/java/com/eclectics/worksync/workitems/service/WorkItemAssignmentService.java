@@ -53,6 +53,11 @@ public class WorkItemAssignmentService {
 
         if(item.getType()==com.eclectics.worksync.workitems.entity.WorkItemType.BUG)
             throw new IllegalArgumentException("Use specialized Bug assignment");
+        if (item.getType() != com.eclectics.worksync.workitems.entity.WorkItemType.TASK) {
+            throw new com.eclectics.worksync.workitems.exception.InvalidAssigneeException(
+                    "Only Tasks can receive ordinary work assignments");
+        }
+        // Preserve legacy structure assignments; never silently clear or migrate them.
         // 5. Update assignment and audit timestamps
         item.assignTo(request.assigneeId());
 

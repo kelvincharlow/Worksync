@@ -7,7 +7,7 @@
     {
     <p class="eyebrow">Step @CurrentStep of @TotalSteps</p>
 
-    <h2 class="form-title">Bring your team together</h2>
+    <h2 class="form-title">Team Members</h2>
 
     <p class="form-subtitle">
         Add approved WorkSync employees now, or invite them later from Team.
@@ -106,14 +106,14 @@
         <div class="field">
 
             <label for="memberResponsibility">
-                Member responsibility
+                Member responsibility (required)
             </label>
 
             <select id="memberResponsibility"
                     class="input"
                     @bind="SelectedResponsibility">
 
-                <option value="">Choose later</option>
+                <option value="">Choose a responsibility (required)</option>
 
                 @foreach (var responsibility in ResponsibilityOptions)
                 {
