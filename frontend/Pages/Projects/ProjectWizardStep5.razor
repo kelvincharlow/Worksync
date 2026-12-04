@@ -5,14 +5,14 @@
 
     <p class="eyebrow">Step @CurrentStep of @TotalSteps</p>
 
-    <h2 class="form-title">Choose additional tools</h2>
+    <h2 class="form-title">Views and Launch</h2>
 
     <p class="form-subtitle">
         Your core workspace is ready automatically. Choose only the optional
         views to enable for this project.
     </p>
 
-    <p class="section-label">Optional workspace modules</p>
+    <p class="section-label">Views · choose either or both</p>
 
     <div class="module-grid">
 
@@ -82,23 +82,9 @@
     </div>
 
     <div class="info-banner">
-        Overview and Planning remain available. Optional List, Board, Reports and Activity are not enabled by this wizard.
+        List and Board show the same persisted work. Overview and Planning remain available. Calendar and Gantt/Timeline are coming later.
     </div>
 
-    <div class="field">
-        <label for="defaultPage">Open after setup</label>
-
-        <select id="defaultPage"
-                class="input"
-                value="@DefaultProjectPage"
-                @onchange="HandleDefaultPageChanged">
-
-            @foreach (var pageName in DefaultPageOptions)
-            {
-                <option value="@pageName">@pageName</option>
-            }
-
-        </select>
-    </div>
+    <p class="hint-text">Launch opens your Owner overview after the views are saved and your permissions are refreshed.</p>
 
 </div>

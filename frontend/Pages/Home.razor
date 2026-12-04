@@ -1,33 +1,54 @@
 @page "/home"
 @page "/projects"
-@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "ActiveUser")]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy="ActiveUser")]
 <PageTitle>My Projects · WorkSync</PageTitle>
-<div class="ws-projects-page">
-    <header class="ws-page-header">
-        <div><p class="ws-eyebrow">Your workspace</p><h1>My Projects</h1><p>Choose a project to open your workspace and assigned work.</p></div>
-        @if (!_isLoading && _errorMessage is null && ProjectContext.CanCreateProjects)
-        { <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" Href="/projects/new">New project</MudButton> }
+<div class="ws-project-launcher">
+    <header class="ws-launcher-heading"><div><p class="ws-launcher-greeting">@(string.IsNullOrWhiteSpace(Auth.User?.FirstName)?"Your work starts here.":$"Welcome back, {Auth.User.FirstName}.")</p><h1>My Projects</h1></div>
+        @if(!_isLoading&&_errorMessage is null&&ProjectContext.CanCreateProjects){<MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" Href="/projects/new">New project</MudButton>}
     </header>
-    @if (_isLoading) { <div class="ws-panel ws-loading" role="status"><MudProgressCircular Indeterminate="true" Size="Size.Small" /> Loading your projects…</div> }
-    else if (!string.IsNullOrWhiteSpace(_errorMessage))
-    { <MudAlert Severity="Severity.Error">@_errorMessage</MudAlert><MudButton OnClick="LoadHomeDataAsync">Try again</MudButton> }
-    else if (Projects.Count > 0)
+    @if(_isLoading){<p class="ws-launcher-loading" role="status">Loading your projects…</p>}
+    else if(_errorMessage is not null){<MudAlert Severity="Severity.Error" role="alert">@_errorMessage</MudAlert><MudButton OnClick="LoadHomeDataAsync">Try again</MudButton>}
+    else if(Projects.Count>0)
     {
-        <section class="ws-panel">
-            <div class="ws-panel-header"><div><h2>Projects you belong to</h2><p>Your access is specific to each project.</p></div><span class="ws-pill">@Projects.Count projects</span></div>
-            <div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Project</th><th>Your role</th><th>Status</th></tr></thead><tbody>
-            @foreach (var project in Projects)
-            {
-                <tr @key="project.Id"><td><button type="button" class="ws-project-open" data-project-id="@project.Id" @onclick="() => OpenProjectAsync(project.Id)"><span class="ws-project-avatar" aria-hidden="true">@ProjectMonogram(project.Name)</span><span>@project.Name @if(ProjectContext.IsSetupProject(project.Id)){<small>Resume setup</small>}</span><MudIcon Icon="@Icons.Material.Outlined.ArrowForward" Size="Size.Small" /></button></td><td>@(project.IsCurrentUserOwner ? "Owner" : ParticipantLabel(project))</td><td><span class="ws-pill">@project.Status</span></td></tr>
+        <div class="ws-launcher-summary" role="group" aria-label="Project membership filters">
+            <button type="button" class="ws-summary-tile ws-summary-all" aria-label="Show all projects" aria-pressed="@(_membershipScope=="all"?"true":"false")" aria-describedby="project-total-count" @onclick="@(()=>SetMembershipScope("all"))"><span class="ws-summary-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.FolderOpen" /></span><span class="ws-summary-copy"><strong>My Projects</strong><span class="ws-summary-number ws-launcher-count" id="project-total-count">@Projects.Count</span><small>Projects you can access</small></span></button>
+            <button type="button" class="ws-summary-tile ws-summary-owned" aria-label="Show projects I own" aria-pressed="@(_membershipScope=="owned"?"true":"false")" aria-describedby="project-owned-count" @onclick="@(()=>SetMembershipScope("owned"))"><span class="ws-summary-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.VerifiedUser" /></span><span class="ws-summary-copy"><strong>Owned by Me</strong><span class="ws-summary-number" id="project-owned-count">@OwnedProjectCount</span><small>Projects you own</small></span></button>
+            <button type="button" class="ws-summary-tile ws-summary-joined" aria-label="Show projects I have joined" aria-pressed="@(_membershipScope=="joined"?"true":"false")" aria-describedby="project-joined-count" @onclick="@(()=>SetMembershipScope("joined"))"><span class="ws-summary-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.Groups" /></span><span class="ws-summary-copy"><strong>Member Of</strong><span class="ws-summary-number" id="project-joined-count">@JoinedProjectCount</span><small>Projects you have joined</small></span></button>
+        </div>
+        <div class="ws-launcher-toolbar"><h2>Your projects</h2><div class="ws-launcher-search"><MudIcon Icon="@Icons.Material.Outlined.Search" Size="Size.Small" /><input aria-label="Find a project" placeholder="Find a project" maxlength="150" @bind="_projectSearch" @bind:event="oninput" @bind:after="ResetProjectPage" /></div><label class="ws-launcher-status"><span class="ws-launcher-sr">Project status</span><select aria-label="Project status" @bind="_statusSelection" @bind:after="ResetProjectPage"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="ARCHIVED">Archived</option></select></label><div class="ws-launcher-presentation" role="group" aria-label="Project presentation"><button type="button" aria-label="Grid view" aria-pressed="@(!_listPresentation?"true":"false")" @onclick="()=>_listPresentation=false"><MudIcon Icon="@Icons.Material.Outlined.GridView" Size="Size.Small" /></button><button type="button" aria-label="List view" aria-pressed="@(_listPresentation?"true":"false")" @onclick="()=>_listPresentation=true"><MudIcon Icon="@Icons.Material.Outlined.ViewList" Size="Size.Small" /></button></div></div>
+        @if(FilteredProjects.Count==0){<section class="ws-launcher-empty"><MudIcon Icon="@Icons.Material.Outlined.SearchOff" Size="Size.Large" /><h2>No matching projects</h2><p>Try another name or status.</p><MudButton OnClick="ClearProjectFilters">Clear filters</MudButton></section>}
+        else
+        {
+            <div class="@(_listPresentation?"ws-launcher-grid ws-launcher-list":"ws-launcher-grid")" aria-label="Your projects" aria-busy="@(_openingProjectId is not null?"true":"false")">
+            @foreach(var project in PageProjects){
+                <article class="ws-launcher-card @(project.Status==Worksync.Frontend.Models.Projects.ProjectStatus.ARCHIVED?"ws-launcher-card-archived":null)" @key="project.Id" data-project-id="@project.Id">
+                    <div class="ws-launcher-card-body"><div class="ws-launcher-card-top"><span class="ws-project-avatar ws-launcher-avatar" aria-hidden="true">@ProjectMonogram(project.Name)</span><span class="ws-launcher-project-status @(project.Status==Worksync.Frontend.Models.Projects.ProjectStatus.ACTIVE?"ws-launcher-active":null)"><span aria-hidden="true"></span>@(project.Status==Worksync.Frontend.Models.Projects.ProjectStatus.ACTIVE?"Active":"Archived")</span></div>
+                    <h2>@project.Name</h2><p class="ws-launcher-role"><span class="ws-launcher-role-label">Your role</span><span class="ws-launcher-role-badge"><MudIcon Icon="@(project.IsCurrentUserOwner?Icons.Material.Outlined.VerifiedUser:Icons.Material.Outlined.PersonOutline)" Size="Size.Small" />@(project.IsCurrentUserOwner?"Owner":ParticipantLabel(project))</span></p>
+                    @if(project.CurrentUserRole != Worksync.Frontend.Models.Projects.ProjectRole.VIEWER)
+                    {
+                        <div class="ws-launcher-progress" data-task-progress="@project.Id">
+                        @if(_progress.TryGetValue(project.Id,out var progress))
+                        {
+                            @if(progress is not null)
+                            {
+                                <span class="ws-progress-ring" style="@($"--progress:{progress.Percentage}%;")" role="img" aria-label="@($"{progress.DoneTasks} of {progress.TotalTasks} main tasks done")"><span>@(progress.TotalTasks==0?"—":$"{progress.Percentage}%")</span></span>
+                                <span class="ws-progress-caption"><span>@(progress.TotalTasks==0?"No tasks yet":$"{progress.DoneTasks} of {progress.TotalTasks} tasks done")</span><small>Main tasks · excludes subtasks</small></span>
+                            }
+                            else {<span class="ws-progress-unavailable">Task progress unavailable</span>}
+                        }
+                        else {<span class="ws-progress-unavailable" role="status">Loading task progress…</span>}
+                        </div>
+                    }
+                    </div>
+                    <div class="ws-launcher-card-footer"><button type="button" class="ws-project-open" data-project-id="@project.Id" aria-label="@($"{(ProjectContext.IsSetupProject(project.Id)?"Resume setup":"Open workspace")}: {project.Name}")" disabled="@(_openingProjectId is not null)" @onclick="()=>OpenProjectAsync(project.Id)">@(_openingProjectId==project.Id?"Opening…":ProjectContext.IsSetupProject(project.Id)?"Resume setup":"Open workspace")<MudIcon Icon="@Icons.Material.Outlined.ArrowForward" Size="Size.Small" /></button></div>
+                </article>
             }
-            </tbody></table></div>
-        </section>
+            </div>
+            <div class="ws-launcher-pagination"><span role="status">@FilteredProjects.Count @(FilteredProjects.Count==1?"project":"projects")@(HasProjectFilters?" match":"") · Page @(CurrentProjectPage+1) of @ProjectPageCount</span>@if(ProjectPageCount>1){<div><MudButton Disabled="@(CurrentProjectPage==0||_openingProjectId is not null)" OnClick="PreviousProjectPage">Previous projects</MudButton><MudButton Disabled="@(CurrentProjectPage+1>=ProjectPageCount||_openingProjectId is not null)" OnClick="NextProjectPage">Next projects</MudButton></div>}</div>
+        }
     }
     else
     {
-        <section class="ws-panel ws-empty-state"><MudIcon Icon="@Icons.Material.Outlined.FolderOpen" Size="Size.Large" />
-        <h2>@(ProjectContext.CanCreateProjects ? "Start your first project" : "No projects yet")</h2>
-        <p>@(ProjectContext.CanCreateProjects ? "You have project creation access. Use New project to set up your project and invite its team." : "Your account is active. A project Owner or Manager can add you to a project; it will then appear here.")</p>
-        </section>
+        <section class="ws-launcher-empty"><span class="ws-launcher-empty-icon"><MudIcon Icon="@Icons.Material.Outlined.FolderOpen" Size="Size.Large" /></span><h2>@(ProjectContext.CanCreateProjects?"Start your first project":"No projects yet")</h2><p>@(ProjectContext.CanCreateProjects?"Create a project and bring your team together.":"Projects appear here when an Owner or Manager adds you.")</p></section>
     }
 </div>

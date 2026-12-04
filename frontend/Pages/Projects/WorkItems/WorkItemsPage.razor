@@ -1,3 +1,4 @@
+@page "/projects/{ProjectId}/views"
 @page "/projects/{ProjectId}/list"
 @page "/projects/{ProjectId}/board"
 @page "/projects/{ProjectId}/planning"
@@ -16,7 +17,13 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 
-<PageTitle>Work Items · WorkSync</PageTitle>
+<PageTitle>@PageHeading · WorkSync</PageTitle>
+<div class="@(IsPlanning?"ws-work-planning":"ws-tracking-screen")">
+@if (!_isLoading && !_isViewerBlocked && _errorMessage is null && !IsPlanning) {
+    <header class="ws-tracking-heading"><div><span class="ws-tracking-eyebrow"><MudIcon Icon="@Icons.Material.Outlined.ViewKanban" Size="Size.Small" /> Work in motion</span><h1>Views</h1><p>@(WorkspaceLoader.IsDeveloper?"Your assigned work. Focus, progress and finish.":"Monitor delivery. Keep work moving.")</p></div></header>
+
+}
+
 
 @if (_isLoading)
 {
@@ -31,14 +38,17 @@ else if (_isViewerBlocked)
         Viewers do not have access to internal work items.
     </MudAlert>
     <MudButton Variant="Variant.Outlined"
-               OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/overview"))">
+               OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/delivery"))">
         Go to Delivery Summary
     </MudButton>
 }
 else if (!string.IsNullOrWhiteSpace(_errorMessage))
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+    <div role="alert"><MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert></div>
+    <MudButton OnClick="OnParametersSetAsync">Retry work items</MudButton>
+    @if (ProjectContext.Can(Worksync.Frontend.Models.Projects.ProjectAction.VIEW_INTERNAL_WORK) && !WorkspaceLoader.IsViewer) { <MudButton Href="@($"/projects/{ProjectId}/planning")">Open Planning</MudButton> }
 }
+
 else
 {
     @if(_savedDisplayNotice is not null){<MudAlert Severity="Severity.Info">@_savedDisplayNotice</MudAlert>}
@@ -49,89 +59,107 @@ else
         </MudAlert>
     }
 
-    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4" Wrap="Wrap.Wrap">
-        <div>
-            <MudText Typo="Typo.h5">@PageHeading</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary">
-                @ProjectContext.ActiveProject?.Name
-            </MudText>
-        </div>
-
+    @if(IsPlanning){<div class="ws-plan-heading"><Worksync.Frontend.Components.Workspace.WorkspacePageHeader Title="@PageHeading" Description="@(IsPlanning ? null : "Track the same saved work as a list or board. Scope is applied by the backend.")">
         <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
-            @if (new[]{Worksync.Frontend.Models.Projects.ProjectAction.CREATE_EPIC,Worksync.Frontend.Models.Projects.ProjectAction.CREATE_STORY,Worksync.Frontend.Models.Projects.ProjectAction.CREATE_TASK}.Any(ProjectContext.CanMutate))
+            @if (IsPlanning && WorkspaceLoader.IsManagerOrLead && new[]{Worksync.Frontend.Models.Projects.ProjectAction.CREATE_EPIC,Worksync.Frontend.Models.Projects.ProjectAction.CREATE_STORY,Worksync.Frontend.Models.Projects.ProjectAction.CREATE_TASK}.Any(ProjectContext.CanMutate))
             {
-                <MudMenu Label="Create work" StartIcon="@Icons.Material.Outlined.Add" Variant="Variant.Filled" Color="Color.Primary">
-                    @foreach(var choice in new[]{(Type:WorkItemType.EPIC,Action:Worksync.Frontend.Models.Projects.ProjectAction.CREATE_EPIC,Label:"Create Epic"),(Type:WorkItemType.STORY,Action:Worksync.Frontend.Models.Projects.ProjectAction.CREATE_STORY,Label:"Create User Story"),(Type:WorkItemType.TASK,Action:Worksync.Frontend.Models.Projects.ProjectAction.CREATE_TASK,Label:"Create Task")})
-                    {
-                        @if(ProjectContext.CanMutate(choice.Action)){<MudMenuItem OnClick="@(()=>OpenCreateDialogAsync(choice.Type))">@choice.Label</MudMenuItem>}
-                    }
-                </MudMenu>
+                @if(ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_TASK)) {
+                    <MudButton Disabled="@_isRefreshing" StartIcon="@Icons.Material.Outlined.Add" Variant="Variant.Filled" Color="Color.Primary" OnClick="@(()=>OpenCreateDialogAsync(WorkItemType.TASK))">Create task</MudButton>
+                }
+                @if(ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_EPIC) || ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_STORY)) {
+                    <MudMenu @ref="_createMenu" Disabled="@_isRefreshing" Label="Add structure" EndIcon="@Icons.Material.Outlined.KeyboardArrowDown" Variant="Variant.Text">
+                        @if(ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_EPIC)){<MudMenuItem OnClick="@(()=>OpenCreateDialogAsync(WorkItemType.EPIC))">Create Epic</MudMenuItem>}
+                        @if(ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_STORY)){<MudMenuItem OnClick="@(()=>OpenCreateDialogAsync(WorkItemType.STORY))">Create User Story</MudMenuItem>}
+                    </MudMenu>
+                }
             }
         </MudStack>
-    </MudStack>
-
-    <nav class="ws-view-tabs" aria-label="Work item views">
-        <NavLink href="@($"/projects/{ProjectId}/planning")" Match="NavLinkMatch.All"><MudIcon Icon="@Icons.Material.Outlined.Layers" Size="Size.Small" />Planning</NavLink>
-        @if(WorkspaceLoader.ListViewEnabled){<NavLink href="@($"/projects/{ProjectId}/list")"><MudIcon Icon="@Icons.Material.Outlined.List" Size="Size.Small" />List</NavLink>}
-        @if(WorkspaceLoader.BoardViewEnabled){<NavLink href="@($"/projects/{ProjectId}/board")"><MudIcon Icon="@Icons.Material.Outlined.ViewColumn" Size="Size.Small" />Board</NavLink>}
-    </nav>
-    <!-- Filters -->
-    <MudPaper Class="pa-4 mb-4" Elevation="0" Outlined="true">
-        <MudGrid Spacing="2" AlignItems="AlignItems.Center">
-            <MudItem xs="12" sm="6">
-                <MudSelect T="WorkItemType?"
-                           Label="Type"
-                           Value="_filterType"
-                           ValueChanged="OnTypeFilterChangedAsync"
-                           Variant="Variant.Outlined"
-                           Dense="true"
-                           Clearable="true">
-                    @foreach (var t in Enum.GetValues<WorkItemType>())
-                    {
-                        <MudSelectItem T="WorkItemType?" Value="@((WorkItemType?)t)">@t</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
-            <MudItem xs="12" sm="6">
-                <MudSelect T="WorkItemStatus?"
-                           Label="Status"
-                           Value="_filterStatus"
-                           ValueChanged="OnStatusFilterChangedAsync"
-                           Variant="Variant.Outlined"
-                           Dense="true"
-                           Clearable="true">
-                    @foreach (var s in WorkItemStatusGroups.OrdinaryStatuses)
-                    {
-                        <MudSelectItem T="WorkItemStatus?" Value="@((WorkItemStatus?)s)">@s</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
-        </MudGrid>
-    </MudPaper>
-
-    @if (_isBoardMode && WorkspaceLoader.BoardViewEnabled)
+    </Worksync.Frontend.Components.Workspace.WorkspacePageHeader></div>}
+    @if (!IsPlanning)
     {
-        <p>Board columns show this page of ordinary work. Use pagination below for more records. Bugs follow their separate lifecycle.</p>
+        <div class="ws-work-controls">
+            @if(!WorkspaceLoader.IsDeveloper){<fieldset class="ws-scope-switch"><legend>Work scope</legend>
+                <button type="button" aria-pressed="@(!_personalAssignedToMe ? "true" : "false")" @onclick="()=>ChangeScopeAsync(false)">All Project Work</button>
+                <button type="button" aria-pressed="@(_personalAssignedToMe ? "true" : "false")" @onclick="()=>ChangeScopeAsync(true)">My Work</button>
+            </fieldset>}else{<span class="ws-tracking-personal"><MudIcon Icon="@Icons.Material.Outlined.PersonOutline" Size="Size.Small" />My Work</span>}
+            <nav class="ws-view-tabs" aria-label="Views presentation">
+                @if (WorkspaceLoader.ListViewEnabled) { <a href="@ViewRoute("list")" aria-current="@(!_isBoardMode ? "page" : null)">List</a> }
+                @if (WorkspaceLoader.BoardViewEnabled) { <a href="@ViewRoute("board")" aria-current="@(_isBoardMode ? "page" : null)">Board</a> }
+            </nav>
+        </div>
+        <p class="ws-section-intro">@(_personalAssignedToMe ? "Tasks assigned to you in this project." : "Team progress in this project. Progress controls are available in My Work for your own tasks.")</p>
+    }
+    @if(IsPlanning) {
+        <div class="ws-plan-toolbar"><nav class="ws-plan-tabs" aria-label="Planning work types">
+            @foreach(var entry in new[]{(Type:(WorkItemType?)null,Label:"All work"),(Type:(WorkItemType?)WorkItemType.TASK,Label:"Tasks"),(Type:(WorkItemType?)WorkItemType.STORY,Label:"Stories"),(Type:(WorkItemType?)WorkItemType.EPIC,Label:"Epics")}) {
+                <button type="button" aria-pressed="@(_filterType==entry.Type ? "true" : "false")" @onclick="()=>OnTypeFilterChangedAsync(entry.Type)">@entry.Label</button>
+            }
+        </nav>@if(!PlanningStructureTab){<div class="ws-plan-status ws-compact-filter"><label for="planning-status">Status</label><select id="planning-status" aria-label="Status" class="ws-compact-select" value="@(_filterStatus?.ToString()??"ALL")" @onchange="ChangeStatusSelectionAsync">
+            <option value="ALL">All statuses</option>
+            @foreach(var status in (_filterType==WorkItemType.BUG?WorkItemStatusGroups.BugStatuses:WorkItemStatusGroups.OrdinaryStatuses)){<option value="@status">@StatusLabel(status)</option>}
+        </select></div>}</div>
+    } else {
+    <div class="ws-tracking-filters"><div class="ws-compact-filter"><label for="views-status">Status</label><select id="views-status" aria-label="Status" class="ws-compact-select" value="@(_filterStatus?.ToString()??"ALL")" @onchange="ChangeStatusSelectionAsync">
+        <option value="ALL">All statuses</option>
+        @foreach(var status in WorkItemStatusGroups.OrdinaryStatuses){<option value="@status">@StatusLabel(status)</option>}
+    </select></div><span>@_totalElements tasks · Page @(_page+1)</span></div>
+    }
+
+    @if (_isRefreshing) { <div class="ws-plan-refresh" role="status">Updating work…</div> }
+    @if (_refreshError is not null) {
+        <MudAlert Severity="Severity.Error" role="alert">@_refreshError</MudAlert><MudButton OnClick="OnParametersSetAsync">Retry work items</MudButton>
+    }
+    else if (_items.Count == 0)
+    {
+        <Worksync.Frontend.Components.Workspace.WorkspaceEmptyState Title="No work matches this selection" Description="Try another scope or filter. New work is created in Planning; Bugs are reported separately." />
+    }
+    else if (IsPlanning)
+    {
+        <div class="@(_isRefreshing ? "ws-plan-table-scroll ws-plan-updating" : "ws-plan-table-scroll")" inert="@_isRefreshing" aria-busy="@(_isRefreshing ? "true" : "false")" role="region" aria-label="Planning work list" tabindex="0">
+            <table class="ws-plan-table"><caption class="ws-sr-only">Project work, relationships and assignments</caption>
+                <thead><tr><th scope="col">Work</th>@if(_filterType!=WorkItemType.EPIC){<th scope="col">Context</th>}
+                    @if(PlanningStructureTab){<th scope="col">Description</th><th scope="col">Updated</th>}
+                    else{<th scope="col">Assigned to</th><th scope="col">Priority</th><th scope="col">Status</th>}
+                    <th scope="col" class="ws-plan-actions">Actions</th></tr></thead>
+                <tbody>@foreach(var record in _items) {
+                    <tr><td><div class="ws-plan-title"><span class="ws-plan-type">@(record.Type == WorkItemType.STORY ? "Story" : record.Type.ToString().ToLowerInvariant())</span><a class="ws-work-open" href="@ItemLink(record)">@record.Title</a></div></td>
+                        @if(_filterType!=WorkItemType.EPIC){<td><div class="ws-plan-context">@ContextFor(record)</div></td>}
+                        @if(PlanningStructureTab){<td><span class="ws-plan-description" title="@record.Description">@(string.IsNullOrWhiteSpace(record.Description)?"—":record.Description)</span></td><td class="ws-plan-date">@record.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy")</td>}
+                        else {
+                            <td>@(record.Type == WorkItemType.TASK ? WorkItemUiHelpers.ResolveUserName(record.AssigneeId,_members) : "—")</td>
+                            <td>@(record.Type is WorkItemType.TASK or WorkItemType.BUG ? record.Priority?.ToString().ToLowerInvariant()??"—" : "—")</td>
+                            <td>@if(record.Type is WorkItemType.TASK or WorkItemType.BUG){<MudChip T="string" Size="Size.Small" Color="@WorkItemUiHelpers.StatusColor(record.Status)">@record.Status.ToString().Replace("_", " ")</MudChip>}else{<span aria-label="Not applicable">—</span>}</td>
+                        }
+                        <td class="ws-plan-actions"><a class="ws-plan-open" href="@ItemLink(record)" aria-label="@($"Open {record.Type.ToString().ToLowerInvariant()} {record.Title}")">Open</a></td>
+                    </tr>
+                }</tbody>
+            </table>
+        </div>
+    }
+    else if (_isBoardMode && WorkspaceLoader.BoardViewEnabled)
+    {
+        <p class="ws-tracking-page-note">Counts show this page. Use Next to see more work.</p>
         @foreach(var bug in _items.Where(i=>i.Type==WorkItemType.BUG)){<p><a href="@($"/projects/{ProjectId}/bugs/{bug.Id}")">BUG: @bug.Title</a></p>}
-        <MudGrid Spacing="3">
+        <nav class="ws-board-status-nav" aria-label="Jump to board status">
+            @foreach (var status in WorkItemStatusGroups.OrdinaryStatuses) { <a href="@($"{Navigation.Uri.Split('#')[0]}#board-{status}")">@status.ToString().Replace("_", " ")</a> }
+        </nav>
+        <div class="ws-tracking-board" role="region" tabindex="0" aria-label="Task progress board; scroll horizontally for all statuses">
             @foreach (var columnStatus in WorkItemStatusGroups.OrdinaryStatuses)
             {
                 var columnItems = _items.Where(i => i.Type!=WorkItemType.BUG && i.Status == columnStatus).ToList();
-                <MudItem xs="12" sm="6" md="3">
-                    <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="min-height: 360px; background-color: #fafbfd;">
+                <div class="ws-tracking-lane">
+                    <MudPaper id="@($"board-{columnStatus}")" Class="ws-board-column" Elevation="0" Outlined="true">
                         <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3">
-                            <MudText Typo="Typo.subtitle2">@columnStatus</MudText>
+                            <MudText Typo="Typo.subtitle2">@columnStatus.ToString().Replace("_"," ")</MudText>
                             <MudChip T="string" Size="Size.Small" Color="@WorkItemUiHelpers.StatusColor(columnStatus)">
-                                @columnItems.Count
+                                @columnItems.Count on this page
                             </MudChip>
                         </MudStack>
 
                         <MudStack Spacing="2">
                             @foreach (var item in columnItems)
                             {
-                                <MudPaper Class="pa-3 cursor-pointer"
-                                          Elevation="1"
-                                          @onclick="@(() => NavigateToItem(item))">
+                                <MudPaper Class="ws-tracking-card" Elevation="0">
                                     <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-1">
                                         <MudChip T="string" Size="Size.Small" Color="@WorkItemUiHelpers.TypeColor(item.Type)" Variant="Variant.Outlined">
                                             @item.Type
@@ -143,42 +171,37 @@ else
                                             </MudChip>
                                         }
                                     </MudStack>
-                                    <MudText Typo="Typo.subtitle2" Class="mb-1">@item.Title</MudText>
+                                    <span class="ws-work-open ws-tracking-title">@item.Title</span>
                                     <MudText Typo="Typo.caption" Color="Color.Secondary">
                                         @WorkItemUiHelpers.ResolveUserName(item.AssigneeId, _members)
                                     </MudText>
                                     @if(CanMove(item)){
-                                        <div @onclick:stopPropagation="true"><select aria-label="@($"Move {item.Title}")" value="" @onchange="e=>MoveAsync(item,e)"><option value="">Move to…</option>@foreach(var next in WorkItemUiHelpers.NextStatuses(item.Status)){<option value="@next">@next</option>}</select></div>
+                                        <div class="ws-task-progress" aria-label="@($"Progress {item.Title}")">
+                                            @if (Backward(item.Status) is { } back) { <button type="button" disabled="@_moving.HasValue" aria-label="@($"Return {item.Title} to {back}")" @onclick="()=>MoveAsync(item,back)">← @(item.Status == WorkItemStatus.DONE ? "Reopen" : item.Status == WorkItemStatus.IN_REVIEW ? "Back to In Progress" : "Back to To Do")</button> }
+                                            @if (Forward(item.Status) is { } next) { <button type="button" disabled="@_moving.HasValue" aria-label="@($"Move {item.Title} to {next}")" @onclick="()=>MoveAsync(item,next)">@(item.Status == WorkItemStatus.TODO ? "Start work" : item.Status == WorkItemStatus.IN_PROGRESS ? "Submit for review" : "Complete") →</button> }
+                                        </div>
                                     }
                                 </MudPaper>
                             }
                         </MudStack>
                     </MudPaper>
-                </MudItem>
+                </div>
             }
-        </MudGrid>
+        </div>
     }
     else
     {
         <MudPaper Elevation="0" Outlined="true">
-            <MudTable Items="_items" Hover="true" Dense="true" Elevation="0" OnRowClick="@((TableRowClickEventArgs<WorkItemResponse> args) => { if (args.Item is not null) NavigateToItem(args.Item); })">
+            <MudTable Items="_items" Hover="true" Dense="true" Elevation="0">
                 <HeaderContent>
-                    <MudTh>Type</MudTh>
-                    <MudTh>Title</MudTh>
+                    <MudTh>Task</MudTh>
                     <MudTh>Status</MudTh>
                     <MudTh>Priority</MudTh>
                     <MudTh>Assignee</MudTh>
                     <MudTh>Updated</MudTh>
                 </HeaderContent>
                 <RowTemplate>
-                    <MudTd DataLabel="Type">
-                        <MudChip T="string" Size="Size.Small" Color="@WorkItemUiHelpers.TypeColor(context.Type)" Variant="Variant.Outlined">
-                            @context.Type
-                        </MudChip>
-                    </MudTd>
-                    <MudTd DataLabel="Title">
-                        <MudText Typo="Typo.body2" Class="font-weight-medium">@context.Title</MudText>
-                    </MudTd>
+                    <MudTd DataLabel="Task"><span class="ws-work-open ws-tracking-title">@context.Title</span></MudTd>
                     <MudTd DataLabel="Status">
                         <MudChip T="string" Size="Size.Small" Color="@WorkItemUiHelpers.StatusColor(context.Status)">
                             @context.Status
@@ -228,6 +251,8 @@ else
     </MudStack>
 }
 
+</div>
+
 @code {
     protected override void OnInitialized()=>Navigation.LocationChanged+=ViewLocationChanged;
     private void ViewLocationChanged(object? sender,Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e){
@@ -237,16 +262,43 @@ else
     }
     public void Dispose()=>Navigation.LocationChanged-=ViewLocationChanged;
 
-    private bool CanMove(WorkItemResponse item)=>ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.UPDATE_ASSIGNED_WORK)&&item.Type!=WorkItemType.BUG
-        &&(WorkspaceLoader.IsManagerOrLead||WorkspaceLoader.IsDeveloper&&(item.AssigneeId==WorkspaceLoader.CurrentUserId||item.CreatorId==WorkspaceLoader.CurrentUserId));
-    private async Task MoveAsync(WorkItemResponse item,ChangeEventArgs e){
-        if(!CanMove(item)||!Enum.TryParse<WorkItemStatus>(e.Value?.ToString(),out var next)||!WorkItemUiHelpers.NextStatuses(item.Status).Contains(next))return;
-        var result=await WorkItemApi.UpdateWorkItemAsync(ProjectId,item.Id,new UpdateWorkItemRequest{Status=next});
-        if(!result.IsSuccess){_errorMessage=result.ErrorMessage;return;}await LoadWorkItemsAsync();
+    private bool CanMove(WorkItemResponse item) => !IsPlanning && Worksync.Frontend.Models.WorkItems.TaskProgressControls.CanProgress(item,WorkspaceLoader.CurrentUserId,_personalAssignedToMe,ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.UPDATE_ASSIGNED_WORK));
+    private static WorkItemStatus? Forward(WorkItemStatus status) => Worksync.Frontend.Models.WorkItems.TaskProgressControls.Forward(status);
+    private static WorkItemStatus? Backward(WorkItemStatus status) => Worksync.Frontend.Models.WorkItems.TaskProgressControls.Backward(status);
+    private Guid? _moving;
+    private MudMenu? _createMenu;
+    private async Task MoveAsync(WorkItemResponse item, WorkItemStatus next) {
+        if (_moving.HasValue || !CanMove(item) || !WorkItemUiHelpers.NextStatuses(item.Status).Contains(next)) return;
+        _moving = item.Id;
+        try {
+            var result = await WorkItemApi.UpdateWorkItemAsync(ProjectId,item.Id,new UpdateWorkItemRequest { Status = next });
+            if (!result.IsSuccess) { _errorMessage=result.ErrorMessage; return; }
+            await LoadWorkItemsAsync();
+        } finally { _moving = null; }
     }
 
     [Parameter] public string ProjectId { get; set; } = string.Empty;
 
+    private Dictionary<Guid, List<WorkItemResponse>> _relatedWork = new();
+    private HashSet<Guid> _unresolvedContext=new();
+    private RenderFragment ContextFor(WorkItemResponse item) => builder => {
+        var seq=0;
+        var context=new Dictionary<Guid,WorkItemResponse>();
+        var visited=new HashSet<Guid>();
+        var parentId=item.ParentId;
+        while(parentId.HasValue && visited.Add(parentId.Value) && _parents.TryGetValue(parentId.Value,out var parent)) {
+            context[parent.Id]=parent;parentId=parent.ParentId;
+        }
+        if(_relatedWork.TryGetValue(item.Id,out var related))foreach(var record in related)context[record.Id]=record;
+        foreach(var record in context.Values.OrderBy(r=>r.Type==WorkItemType.EPIC?0:r.Type==WorkItemType.STORY?1:2).ThenBy(r=>r.Title)) {
+            builder.OpenElement(seq++,"div");builder.AddAttribute(seq++,"class","ws-plan-context-link");
+            builder.OpenElement(seq++,"span");builder.AddContent(seq++,record.Type==WorkItemType.EPIC?"Epic":record.Type==WorkItemType.STORY?"Story":"Parent task");builder.CloseElement();
+            builder.OpenElement(seq++,IsPlanning?"a":"span");builder.AddAttribute(seq++,"class","ws-work-open");if(IsPlanning)builder.AddAttribute(seq++,"href",ItemLink(record));builder.AddContent(seq++,record.Title);builder.CloseElement();builder.CloseElement();
+        }
+        if(_unresolvedContext.Contains(item.Id))builder.AddContent(seq++,"Context unavailable");
+        else if(context.Count==0)builder.AddContent(seq++,item.Type==WorkItemType.EPIC?"Top-level":item.Type==WorkItemType.BUG?"—":item.Type==WorkItemType.STORY?"No Epic linked":"No Epic or Story");
+    };
+    private Dictionary<Guid, WorkItemResponse> _parents = new();
     private List<WorkItemResponse> _items = new();
     private List<ProjectMemberApiResponse> _members = new();
     private bool _isLoading = true;
@@ -265,16 +317,77 @@ else
     private long _totalElements;
     private bool _isLastPage = true;
 
-    private string PageHeading => _isBoardMode ? "Work Items Board" : "Work Items";
+    private bool PlanningStructureTab => _filterType is WorkItemType.EPIC or WorkItemType.STORY;
+    private bool IsPlanning;
+    private bool _isRefreshing;
+    private string? _refreshError;
+    private string? _planningProject;
+    private Guid? _planningActor;
+
+    private bool CanRefreshPlanningInline => IsPlanning && _planningProject == ProjectId
+        && _planningActor.HasValue && _planningActor == WorkspaceLoader.CurrentUserId
+        && ProjectContext.ActiveProject?.Id == ProjectId && !WorkspaceLoader.IsViewer;
+
+    private async Task RefreshPlanningQueryAsync() {
+        ++_requestVersion;
+        _refreshError=null;
+        _page=PageQuery??0;
+        if(_page<0 || (long)_page*PageSize>int.MaxValue){_refreshError="Unsupported page offset.";_isRefreshing=false;return;}
+        if(WorkKind is not null and not ("tasks" or "bugs")){_refreshError="Unsupported work presentation.";_isRefreshing=false;return;}
+        if(TypeQuery is not null) {
+            if(TypeQuery=="ALL")_filterType=null;
+            else if(Enum.TryParse<WorkItemType>(TypeQuery,out var type)&&Enum.IsDefined(type))_filterType=type;
+            else {_refreshError="Unsupported work type filter.";_isRefreshing=false;return;}
+        }
+        if(StatusQuery is not null) {
+            if(StatusQuery=="ALL")_filterStatus=null;
+            else if(Enum.TryParse<WorkItemStatus>(StatusQuery,out var status)&&Enum.IsDefined(status))_filterStatus=status;
+            else {_refreshError="Unsupported status filter.";_isRefreshing=false;return;}
+        }
+        if(Scope is "mine" or "all")_personalAssignedToMe=Scope=="mine";
+        await LoadWorkItemsAsync();
+    }
+    private int _requestVersion;
+    [SupplyParameterFromQuery(Name = "scope")] public string? Scope { get; set; }
+    private string PageHeading => IsPlanning ? "Planning" : "Views";
+
+    [SupplyParameterFromQuery(Name = "type")] public string? TypeQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "status")] public string? StatusQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "kind")] public string? WorkKind { get; set; }
+    [SupplyParameterFromQuery(Name = "queue")] public string? BugQueue { get; set; }
+    private WorkItemStatus? BugStatusQuery => Enum.TryParse<WorkItemStatus>(StatusQuery,out var status) && WorkItemStatusGroups.BugStatuses.Contains(status) ? status : null;
+    private string ViewRoute(string presentation, int page = 0, string? kind = null) => $"/projects/{ProjectId}/{presentation}?scope={(_personalAssignedToMe ? "mine" : "all")}&type={_filterType?.ToString() ?? "ALL"}&status={_filterStatus?.ToString() ?? "ALL"}&page={page}" + (presentation == "planning" ? "" : $"&kind={kind ?? WorkKind ?? "tasks"}");
+    private Task ChangeScopeAsync(bool mine)
+    {
+        _personalAssignedToMe = WorkspaceLoader.IsDeveloper && !IsPlanning || mine;
+        return ApplySelectionAsync();
+    }
+    [SupplyParameterFromQuery(Name = "page")] public int? PageQuery { get; set; }
+    private Task ApplySelectionAsync()
+    {
+        _page = 0;
+        Navigation.NavigateTo(ViewRoute(IsPlanning ? "planning" : _isBoardMode ? "board" : "list"), replace: true);
+        return Task.CompletedTask;
+    }
 
     protected override async Task OnParametersSetAsync()
     {
+        var route = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/').ToLowerInvariant();
+        if(route.EndsWith("/planning") && CanRefreshPlanningInline && TypeQuery is not null && StatusQuery is not null && Scope is not null) { await RefreshPlanningQueryAsync();return; }
+        _planningProject=null;_planningActor=null;_refreshError=null;_isRefreshing=false;
+        var request = ++_requestVersion;
         _isLoading = true;
+        _items.Clear(); _members.Clear(); _page = PageQuery ?? 0;
+        _filterType = null; _filterStatus = null;
         _errorMessage = null;
         _isViewerBlocked = false;
 
-        var route = Navigation.ToBaseRelativePath(Navigation.Uri).ToLowerInvariant();
-        var loadResult = await WorkspaceLoader.LoadAsync(ProjectId);
+
+        IsPlanning = route.EndsWith("/planning");
+        if (WorkKind is not null and not ("tasks" or "bugs")) { _errorMessage="Unsupported work presentation.";_isLoading=false;return; }
+        if (_page < 0 || (long)_page * PageSize > int.MaxValue) { _errorMessage="Unsupported page offset."; _isLoading=false; return; }
+        var loadResult = await WorkspaceLoader.LoadAsync(ProjectId, forceRefresh: true);
+        if (request != _requestVersion) return;
         if (!loadResult.IsSuccess)
         {
             _errorMessage = loadResult.ErrorMessage ?? "Unable to load project.";
@@ -282,8 +395,15 @@ else
             return;
         }
 
-        _isBoardMode = route.Contains("/board") && WorkspaceLoader.BoardViewEnabled;
-        if (route.EndsWith("/board") && !WorkspaceLoader.BoardViewEnabled
+        if (WorkspaceLoader.IsViewer) { _isViewerBlocked=true;_isLoading=false;return; }
+        if(!IsPlanning && (WorkspaceLoader.IsQaTester || WorkKind=="bugs")){
+            var queue=BugQueue??(WorkspaceLoader.IsQaTester?"verification":WorkspaceLoader.IsDeveloper||Scope=="mine"?"assigned":"all");
+            Navigation.NavigateTo($"/projects/{ProjectId}/bugs?view={(route.EndsWith("/board")?"board":"list")}&queue={Uri.EscapeDataString(queue)}&status={Uri.EscapeDataString(StatusQuery??"ALL")}&page={_page}",replace:true);return;
+        }
+        _isBoardMode = route.EndsWith("/board") && WorkspaceLoader.BoardViewEnabled;
+        if (route.EndsWith("/views")) _isBoardMode = !WorkspaceLoader.ListViewEnabled && WorkspaceLoader.BoardViewEnabled;
+        if (!IsPlanning && !WorkspaceLoader.ListViewEnabled && !WorkspaceLoader.BoardViewEnabled
+            || route.EndsWith("/board") && !WorkspaceLoader.BoardViewEnabled
             || route.EndsWith("/list") && !WorkspaceLoader.ListViewEnabled)
         {
             _errorMessage = "This optional view is disabled. Open Planning instead.";
@@ -291,6 +411,13 @@ else
             return;
         }
         _filterAssigneeId = null;
+        // QA's ordinary navigation is Bug-focused. Preserve supported saved Planning
+        // preferences/read-only bookmarks rather than silently changing the backend contract.
+        if (WorkspaceLoader.IsQaTester && !IsPlanning)
+        {
+            _isLoading = false;
+            return;
+        }
         if (WorkspaceLoader.IsViewer)
         {
             _isViewerBlocked = true;
@@ -298,33 +425,54 @@ else
             return;
         }
 
-        if (route.Contains("/my-work"))
-        {
-            _errorMessage = "Use Home for your assignments; the backend does not support an assignee filter here yet.";
-            _isLoading = false;
-            return;
-        }
-
         _personalAssignedToMe=false;_savedDisplayNotice=null;
         if(ProjectContext.ActivePermissions?.Role==Worksync.Frontend.Models.Projects.ProjectRole.MEMBER){
             var saved=await ProjectsApi.GetPreferencesAsync(ProjectId);
+            if(request != _requestVersion) return;
             if(!saved.IsSuccess||saved.Data is null){_errorMessage=saved.ErrorMessage??"Unable to resolve personal display preferences.";_isLoading=false;return;}
             var p=saved.Data.Preferences;
             _filterType=Enum.TryParse<WorkItemType>(p.Filters.Type,out var type)?type:null;
             _filterStatus=Enum.TryParse<WorkItemStatus>(p.Filters.BugStatus??p.Filters.Status,out var state)?state:null;
             if(p.Filters.BugStatus is not null)_filterType=WorkItemType.BUG;
             _personalAssignedToMe=p.Filters.AssignedToMe==true;
-            if(route.EndsWith("/planning"))_isBoardMode=saved.Data.EffectiveView=="BOARD"&&WorkspaceLoader.BoardViewEnabled;
+            if(route.EndsWith("/views") && saved.Data.EffectiveView == "BOARD" && WorkspaceLoader.BoardViewEnabled) _isBoardMode = true;
             if(p.Filters.Priority is not null||p.Sort!="CREATED_AT_DESC"||p.GroupBy!="NONE")
                 _savedDisplayNotice="Saved type/status/assigned-to-me filters are applied. Priority filtering, non-default sorting and grouping are saved but unavailable in this list API; this page uses created-at order.";
         }
-        _members = await WorkspaceLoader.LoadEligibleAssigneesAsync(ProjectId);
+        {
+            if (Scope is "mine" or "all") _personalAssignedToMe = Scope == "mine";
+            if (TypeQuery == "ALL") _filterType = null;
+            else if (TypeQuery is not null)
+            {
+                if (!Enum.TryParse<WorkItemType>(TypeQuery, out var value) || !Enum.IsDefined(value)) { _errorMessage="Unsupported work type filter."; _isLoading=false; return; }
+                _filterType = value;
+            }
+            if (StatusQuery == "ALL") _filterStatus = null;
+            else if (StatusQuery is not null)
+            {
+                if (!Enum.TryParse<WorkItemStatus>(StatusQuery, out var value) || !Enum.IsDefined(value)) { _errorMessage="Unsupported status filter."; _isLoading=false; return; }
+                _filterStatus = value;
+            }
+        }
+        if (!IsPlanning && WorkspaceLoader.IsDeveloper) _personalAssignedToMe=true;
+        if (!IsPlanning && WorkKind is null && _filterType==WorkItemType.BUG) { Navigation.NavigateTo(ViewRoute(_isBoardMode?"board":"list",kind:"bugs"),replace:true);_isLoading=false;return; }
+        if (!IsPlanning && WorkKind == "bugs") { _isLoading=false; return; }
+        if (!IsPlanning) {
+            if (_filterType is not null && _filterType != WorkItemType.TASK) _savedDisplayNotice="Views tracks Tasks or Bugs. Saved structure filters remain available in Planning.";
+            _filterType=WorkItemType.TASK;
+            if (_filterStatus.HasValue && !WorkItemStatusGroups.OrdinaryStatuses.Contains(_filterStatus.Value)) _filterStatus=null;
+        }
+        var members = await WorkspaceLoader.LoadEligibleAssigneesAsync(ProjectId);
+        if (request != _requestVersion) return;
+        _members = members;
         await LoadWorkItemsAsync();
     }
 
     private async Task LoadWorkItemsAsync()
     {
-        _isLoading = true;
+        var request = ++_requestVersion;
+        var inline = CanRefreshPlanningInline;
+        _isLoading = !inline; _isRefreshing=inline; _refreshError=null; _errorMessage = null;
         try
         {
             var result = await WorkItemApi.GetWorkItemsAsync(
@@ -336,12 +484,55 @@ else
                 page: _page,
                 size: PageSize,assignedToMe:_personalAssignedToMe);
 
+            if (request != _requestVersion) return;
             if (!result.IsSuccess || result.Data is null)
             {
                 _errorMessage = result.ErrorMessage ?? "Unable to load work items.";
                 return;
             }
 
+            var parents = new Dictionary<Guid, WorkItemResponse>();
+            var unresolved=new HashSet<Guid>();
+            var localRecords=result.Data.Content.ToDictionary(i=>i.Id);
+            foreach(var item in result.Data.Content) {
+                var parentId=item.ParentId;var visited=new HashSet<Guid>();
+                for(var depth=0;parentId.HasValue && depth<8 && visited.Add(parentId.Value);depth++) {
+                    if(!parents.TryGetValue(parentId.Value,out var parent)) {
+                        if(localRecords.TryGetValue(parentId.Value,out var local))parent=local;
+                        else {
+                            var response=await WorkItemApi.GetWorkItemAsync(ProjectId,parentId.Value);
+                            if(request!=_requestVersion)return;
+                            if(!response.IsSuccess || response.Data is null){unresolved.Add(item.Id);break;}
+                            parent=response.Data;
+                        }
+                        parents[parent.Id]=parent;
+                    }
+                    parentId=parent.ParentId;
+                }
+                if(parentId.HasValue && !unresolved.Contains(item.Id))unresolved.Add(item.Id);
+            }
+            var associations = new Dictionary<Guid,List<WorkItemResponse>>();
+            foreach(var item in result.Data.Content.Where(i=>i.Type is WorkItemType.TASK or WorkItemType.STORY)) {
+                var links=await WorkItemApi.GetLinksAsync(ProjectId,item.Id);
+                if(request!=_requestVersion)return;
+                if(!links.IsSuccess || links.Data is null){unresolved.Add(item.Id);continue;}
+                foreach(var link in links.Data.Where(l=>l.LinkType==WorkItemLinkType.RELATES_TO)) {
+                    var other=link.SourceId==item.Id?link.TargetId:link.SourceId;
+                    if(!parents.TryGetValue(other,out var related) && !localRecords.TryGetValue(other,out related)) {
+                        var response=await WorkItemApi.GetWorkItemAsync(ProjectId,other);
+                        if(request!=_requestVersion)return;
+                        if(!response.IsSuccess || response.Data is null){unresolved.Add(item.Id);continue;}
+                        related=response.Data;parents[related.Id]=related;
+                    }
+                    if(related.Type is WorkItemType.EPIC or WorkItemType.STORY) {
+                        if(!associations.ContainsKey(item.Id))associations[item.Id]=new();
+                        if(associations[item.Id].All(r=>r.Id!=other))associations[item.Id].Add(related);
+                    }
+                }
+            }
+            _unresolvedContext=unresolved;
+            _relatedWork = associations;
+            _parents = parents;
             _items = result.Data.Content;
             _totalPages = result.Data.TotalPages;
             _totalElements = result.Data.TotalElements;
@@ -349,46 +540,50 @@ else
         }
         finally
         {
-            _isLoading = false;
+            if (request == _requestVersion) {
+                _isLoading=false;_isRefreshing=false;
+                if(inline && _errorMessage is not null){_refreshError=_errorMessage;_errorMessage=null;}
+                else if(IsPlanning && _errorMessage is null){_planningProject=ProjectId;_planningActor=WorkspaceLoader.CurrentUserId;}
+            }
         }
     }
 
-    private Task OnTypeFilterChangedAsync(WorkItemType? val) { _filterType = val; _page = 0; return LoadWorkItemsAsync(); }
-    private Task OnStatusFilterChangedAsync(WorkItemStatus? val) { _filterStatus = val; _page = 0; return LoadWorkItemsAsync(); }
+    private Task OnTypeFilterChangedAsync(WorkItemType? val) { _filterType = val; _filterStatus = null; return ApplySelectionAsync(); }
+    private static string StatusLabel(WorkItemStatus status)=>System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(status.ToString().Replace("_"," ").ToLowerInvariant());
+    private Task ChangeStatusSelectionAsync(ChangeEventArgs args){
+        if(args.Value?.ToString()=="ALL")return OnStatusFilterChangedAsync(null);
+        var allowed=IsPlanning&&_filterType==WorkItemType.BUG?WorkItemStatusGroups.BugStatuses:WorkItemStatusGroups.OrdinaryStatuses;
+        return Enum.TryParse<WorkItemStatus>(args.Value?.ToString(),out var status)&&allowed.Contains(status)?OnStatusFilterChangedAsync(status):Task.CompletedTask;
+    }
+    private Task OnStatusFilterChangedAsync(WorkItemStatus? val) { _filterStatus = val; return ApplySelectionAsync(); }
     private Task OnPriorityFilterChangedAsync(WorkItemPriority? val) { _filterPriority = val; _page = 0; return LoadWorkItemsAsync(); }
     private Task OnAssigneeFilterChangedAsync(Guid? val) { _filterAssigneeId = val; _page = 0; return LoadWorkItemsAsync(); }
-    private Task ChangePageAsync(int newPage) { _page = Math.Max(0, newPage); return LoadWorkItemsAsync(); }
+    private Task ChangePageAsync(int newPage) { Navigation.NavigateTo(ViewRoute(IsPlanning ? "planning" : _isBoardMode ? "board" : "list", Math.Max(0,newPage))); return Task.CompletedTask; }
 
-    private void NavigateToItem(WorkItemResponse item)
-    {
-        if (item.Type == WorkItemType.BUG)
-        {
-            Navigation.NavigateTo($"/projects/{ProjectId}/bugs/{item.Id}");
-            return;
-        }
-
-        Navigation.NavigateTo($"/projects/{ProjectId}/work-items/{item.Id}");
-    }
+    private string ItemLink(WorkItemResponse item) => item.Type == WorkItemType.BUG
+        ? $"/projects/{ProjectId}/bugs/{item.Id}"
+        : ProjectWorkNavigation.DetailLink(ProjectId, item.Id, ViewRoute(IsPlanning ? "planning" : _isBoardMode ? "board" : "list", _page));
 
     private async Task OpenCreateDialogAsync(WorkItemType type)
     {
+        if(_createMenu is not null)await _createMenu.CloseMenuAsync();
         var fresh=await WorkspaceLoader.LoadAsync(ProjectId,forceRefresh:true);
         var action=type switch{WorkItemType.EPIC=>Worksync.Frontend.Models.Projects.ProjectAction.CREATE_EPIC,WorkItemType.STORY=>Worksync.Frontend.Models.Projects.ProjectAction.CREATE_STORY,_=>Worksync.Frontend.Models.Projects.ProjectAction.CREATE_TASK};
-        if(!fresh.IsSuccess||!ProjectContext.CanMutate(action)){_errorMessage=fresh.ErrorMessage??"This work type is not enabled or permitted.";return;}
+        if(!fresh.IsSuccess||!WorkspaceLoader.IsManagerOrLead||!ProjectContext.CanMutate(action)){_errorMessage=fresh.ErrorMessage??"This work type is not enabled or permitted.";return;}
         var parameters = new DialogParameters<CreateWorkItemDialog>
         {
             { x => x.ProjectId, ProjectId },
             { x => x.InitialType, type },
-            { x => x.IsDeveloperOnly, WorkspaceLoader.IsDeveloper },
             { x => x.CurrentUserId, WorkspaceLoader.CurrentUserId },
+            { x => x.CanAssociateEpic, ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.UPDATE_ASSIGNED_WORK) },
             { x => x.TasksEnabled, ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_TASK) },
             { x => x.EpicsEnabled, ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_EPIC) },
             { x => x.StoriesEnabled, ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_STORY) },
             { x => x.EligibleAssignees, _members },
         };
 
-        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
-        var dialog = await DialogService.ShowAsync<CreateWorkItemDialog>("Create Work Item", parameters, options);
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = false, BackdropClick = false };
+        var dialog = await DialogService.ShowAsync<CreateWorkItemDialog>(type == WorkItemType.TASK ? "Create task" : type == WorkItemType.EPIC ? "Create epic" : "Create story", parameters, options);
         var result = await dialog.Result;
 
         if (result is not null && !result.Canceled)

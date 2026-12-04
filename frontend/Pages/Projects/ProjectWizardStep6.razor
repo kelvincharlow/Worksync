@@ -5,11 +5,10 @@
 
     <p class="eyebrow">Step @CurrentStep of @TotalSteps</p>
 
-    <h2 class="form-title">Everything looks ready</h2>
+    <h2 class="form-title">Review</h2>
 
     <p class="form-subtitle">
-        Your project has been saved. Review your team before opening it.
-        You can fine-tune them afterward.
+        Review saved details and team, then continue to Views and Launch.
     </p>
 
     <div class="review-grid">
@@ -24,10 +23,17 @@
 
     </div>
 
+    <h3>Saved team members</h3>
+    <ul>
+        <li>You · Project Owner / MANAGER</li>
+        @foreach (var member in Members)
+        {
+            <li>@member.Name · @member.Role @member.Responsibility?.ToString().Replace("_", " ")</li>
+        }
+    </ul>
+
     <div class="info-banner">
-        Your workspace will contain the core modules and your selected
-        tools. Workflow Configuration can enable others later.
-        Start planning at your own pace.
+        Tasks and Bugs remain enabled. Optional work structures can be changed in Project Configuration. List and Board are configured in the next step.
     </div>
 
 

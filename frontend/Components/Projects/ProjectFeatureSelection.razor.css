@@ -1,0 +1,8 @@
+.ws-feature-choice[data-core-type] { cursor: default; }
+.ws-feature-group h3 { font-size: 1rem; margin-bottom: 8px; }
+.ws-feature-group p { line-height: 1.6; margin-bottom: 12px; }
+
+.ws-feature-selection > section.ws-feature-group { padding:12px 0; margin-bottom:16px; border-bottom:1px solid #E2E8F0; }
+.ws-feature-selection > section .ws-feature-options { display:flex; flex-wrap:wrap; gap:16px; }
+.ws-feature-selection > section .ws-feature-choice { padding:8px 12px; }
+.ws-feature-selection > section small { display:none; }

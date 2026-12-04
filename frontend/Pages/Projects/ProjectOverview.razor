@@ -11,6 +11,7 @@
 @inject ProjectWorkspaceContextLoader WorkspaceLoader
 @inject WorkItemApiService WorkItemApi
 @inject NavigationManager Navigation
+@inject ProjectContextState ProjectContext
 
 <PageTitle>Project Overview · WorkSync</PageTitle>
 
@@ -38,22 +39,35 @@
 
         <div class="overview-header mb-4">
             <div>
-                <p class="overview-eyebrow">PROJECT OVERVIEW</p>
+                <p class="overview-eyebrow">@(WorkspaceLoader.IsViewer ? "DELIVERY SUMMARY" : "PROJECT OVERVIEW")</p>
                 <h1>@_project.Name</h1>
                 <p class="overview-subtitle">
-                    @(string.IsNullOrWhiteSpace(_project.Description) ? "No description provided." : _project.Description)
+                    @(WorkspaceLoader.IsViewer ? "Published updates for this project appear here." : string.IsNullOrWhiteSpace(_project.Description) ? "No description provided." : _project.Description)
                 </p>
             </div>
             <span class="overview-status">@_project.Status</span>
         </div>
 
+        @if (!WorkspaceLoader.IsViewer)
+        {
+            <nav class="ws-next-actions" aria-label="Project next steps">
+                @if (ProjectContext.Can(Worksync.Frontend.Models.Projects.ProjectAction.VIEW_INTERNAL_WORK))
+                {
+                    <a href="@($"/projects/{ProjectId}/planning")">Open Planning →</a>
+                    @if (WorkspaceLoader.IsManagerOrLead || WorkspaceLoader.IsDeveloper) { <a href="@($"/projects/{ProjectId}/my-work")">My Assigned Tasks →</a> }
+                    @if (WorkspaceLoader.ListViewEnabled || WorkspaceLoader.BoardViewEnabled) { <a href="@($"/projects/{ProjectId}/views")">Track work in Views →</a> }
+                }
+                @if (ProjectContext.Can(Worksync.Frontend.Models.Projects.ProjectAction.VIEW_PROJECT_TEAM)) { <a href="@($"/projects/{ProjectId}/team")">Team &amp; Access →</a> }
+            </nav>
+        }
+        else { <p><a href="/projects">My Projects / Switch project →</a></p> }
         <MudGrid Spacing="3">
             <!-- Client Delivery Progress Widget (Visible to all roles including VIEWER) -->
             @if(WorkspaceLoader.IsViewer || _deliveryProgress?.PublicationStatus == "PUBLISHED")
             {
             <MudItem xs="12" md="12">
                 <MudPaper Class="pa-5" Elevation="0" Outlined="true">
-                    <MudText Typo="Typo.h6" Class="mb-3">Delivery Progress</MudText>
+                    <MudText Typo="Typo.h6" Class="mb-3">@(_deliveryProgress?.PublicationStatus == "PUBLISHED" ? "Delivery Progress" : "Awaiting published updates")</MudText>
 
                     @if (_deliveryProgress is { PublicationStatus: "PUBLISHED", ProgressPercentage: not null })
                     {
@@ -154,6 +168,8 @@
             }
         </MudGrid>
 
+        @if (!WorkspaceLoader.IsViewer)
+        {
         <details class="overview-card ws-details mt-5">
             <summary>Project details</summary>
             <div class="overview-detail">
@@ -177,6 +193,7 @@
             }
             }
         </details>
+        }
     }
 </div>
 

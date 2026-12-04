@@ -6,6 +6,8 @@ public partial class ProjectMilestonesPage
     private List<MilestoneApiResponse> Items=new();
     private MilestoneInput Input=new();
     private string? EditingId;
+    private MilestoneApiResponse? PendingAchievement;
+    private async Task ConfirmAchievementAsync(MilestoneApiResponse item) { PendingAchievement = null; await AchieveAsync(item); }
     private int Page;
     private const int Size=20;
     private long Total;
@@ -25,7 +27,7 @@ public partial class ProjectMilestonesPage
         finally{Loading=false;}
     }
     private void BeginEdit(MilestoneApiResponse item){EditingId=item.Id;Input=new(){Title=item.Title,DueDate=item.DueDate};Error=null;}
-    private void CancelEdit(){EditingId=null;Input=new();}
+    private void CancelEdit(){EditingId=null;PendingAchievement=null;Input=new();}
     private async Task SaveAsync()
     {
         if(Saving||!Input.DueDate.HasValue||string.IsNullOrWhiteSpace(Input.Title))return;Saving=true;Error=Notice=null;

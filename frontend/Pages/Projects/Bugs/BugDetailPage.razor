@@ -27,7 +27,7 @@ else if (_isViewerBlocked)
 else if (!string.IsNullOrWhiteSpace(_errorMessage))
 {
     <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
-    <MudButton Variant="Variant.Outlined" OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/bugs"))">
+    <MudButton Variant="Variant.Outlined" OnClick="@(() => Navigation.NavigateTo(BugReturnPath))">
         Back to Bugs Queue
     </MudButton>
 }
@@ -43,7 +43,7 @@ else if (_bug is not null)
     <MudButton Variant="Variant.Text"
                StartIcon="@Icons.Material.Outlined.ArrowBack"
                Class="mb-3"
-               OnClick="@(() => Navigation.NavigateTo($"/projects/{ProjectId}/bugs"))">
+               OnClick="@(() => Navigation.NavigateTo(BugReturnPath))">
         Back to Bugs Queue
     </MudButton>
 
@@ -68,7 +68,7 @@ else if (_bug is not null)
                     </MudChip>
                 </MudStack>
 
-                <MudText Typo="Typo.h5" Class="mb-2">@_bug.Title</MudText>
+                <h1 class="ws-detail-title">@_bug.Title</h1>
                 <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-4">
                     Affected Area: @_bug.AffectedArea
                 </MudText>
@@ -105,6 +105,16 @@ else if (_bug is not null)
                 </MudStack>
             </MudPaper>
 
+            <section class="ws-panel pa-4 mb-4" aria-label="Bug participants and submitted evidence">
+                <h2>People and fix evidence</h2>
+                <p>Reported by @WorkItemUiHelpers.ResolveUserName(_bug.ReporterId, _members) · Fixer: @WorkItemUiHelpers.ResolveUserName(_bug.FixerId, _members) · Verifier: @WorkItemUiHelpers.ResolveUserName(_bug.VerifierId, _members)</p>
+                @if (_history.Where(h => h.Action == "FIX_SUBMITTED").OrderByDescending(h => h.CreatedAt).FirstOrDefault() is { } evidence)
+                {
+                    <h3>Latest submitted fix evidence</h3>
+                    <p class="ws-evidence">@evidence.Details</p>
+                }
+                else { <p>No submitted fix evidence is available.</p> }
+            </section>
             <!-- Role & State-Aware Action Bar -->
             @if (!WorkspaceLoader.IsArchived && HasAnyAvailableAction)
             {
@@ -323,11 +333,12 @@ else if (_bug is not null)
                             <MudPaper Class="pa-4" Elevation="0" Outlined="true">
                                 <MudText Typo="Typo.subtitle1" Class="mb-2">Verify Bug Fix</MudText>
                                 <MudStack Spacing="2">
-                                    <MudRadioGroup T="VerificationResult" @bind-Value="_verifyModel.Result">
-                                        <MudRadio T="VerificationResult" Value="VerificationResult.PASS" Color="Color.Success">
+                                    <p>Choose an outcome after reviewing the report and submitted evidence. Pass closes the Bug; Fail reopens it.</p>
+                                    <MudRadioGroup T="VerificationResult?" @bind-Value="_verificationChoice">
+                                        <MudRadio T="VerificationResult?" Value="@((VerificationResult?)VerificationResult.PASS)" Color="Color.Success">
                                             PASS (Close Bug)
                                         </MudRadio>
-                                        <MudRadio T="VerificationResult" Value="VerificationResult.FAIL" Color="Color.Error">
+                                        <MudRadio T="VerificationResult?" Value="@((VerificationResult?)VerificationResult.FAIL)" Color="Color.Error">
                                             FAIL (Reopen Bug)
                                         </MudRadio>
                                     </MudRadioGroup>
@@ -341,7 +352,7 @@ else if (_bug is not null)
 
                                     <MudButton Variant="Variant.Filled"
                                                Color="@(_verifyModel.Result == VerificationResult.PASS ? Color.Success : Color.Error)"
-                                               Disabled="@_isActionBusy"
+                                               Disabled="@(_isActionBusy || !_verificationChoice.HasValue)"
                                                OnClick="VerifyFixAsync">
                                         Submit Verification
                                     </MudButton>
@@ -353,8 +364,8 @@ else if (_bug is not null)
             }
 
             <!-- Verification Attempts -->
-            <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true">
-                <MudText Typo="Typo.h6" Class="mb-3">Verification Attempts (@_verifications.Count)</MudText>
+            <details class="ws-panel ws-details pa-5 mb-4"><summary>Verification Attempts (@_verifications.Count)</summary>
+
                 @if (_verifications.Count == 0)
                 {
                     <MudText Typo="Typo.body2" Color="Color.Secondary">No verification attempts recorded yet.</MudText>
@@ -385,11 +396,11 @@ else if (_bug is not null)
                         }
                     </MudStack>
                 }
-            </MudPaper>
+            </details>
 
             <!-- Audit History Timeline -->
-            <MudPaper Class="pa-5" Elevation="0" Outlined="true">
-                <MudText Typo="Typo.h6" Class="mb-3">Audit History (@_history.Count)</MudText>
+            <details class="ws-panel ws-details pa-5 mb-4"><summary>Audit History (@_history.Count)</summary>
+
                 @if (_history.Count == 0)
                 {
                     <MudText Typo="Typo.body2" Color="Color.Secondary">No history events recorded.</MudText>
@@ -427,7 +438,7 @@ else if (_bug is not null)
                         }
                     </MudStack>
                 }
-            </MudPaper>
+            </details>
         </MudItem>
 
         <!-- Right Column: People & Metadata -->
@@ -473,6 +484,8 @@ else if (_bug is not null)
 }
 
 @code {
+    [SupplyParameterFromQuery(Name="returnTo")] public string? ReturnTo {get;set;}
+    private string BugReturnPath=>ProjectWorkNavigation.Normalize(ProjectId,ReturnTo)??$"/projects/{ProjectId}/bugs";
     [Parameter] public string ProjectId { get; set; } = string.Empty;
     [Parameter] public Guid BugId { get; set; }
 
@@ -484,6 +497,7 @@ else if (_bug is not null)
 
     private TriageBugRequest _triageModel = new();
     private SubmitBugFixRequest _submitFixModel = new();
+    private VerificationResult? _verificationChoice;
     private VerifyBugRequest _verifyModel = new();
     private Guid? _selectedFixerId;
     private Guid? _selectedVerifierId;
@@ -549,6 +563,7 @@ else if (_bug is not null)
 
     protected override async Task OnParametersSetAsync()
     {
+        _verificationChoice = null;
         _isLoading = true;
         _errorMessage = null;
         _actionError = null;
@@ -689,13 +704,15 @@ else if (_bug is not null)
     private async Task VerifyFixAsync()
     {
         if (_bug is null) return;
+        if (!_verificationChoice.HasValue) return;
+        _verifyModel.Result = _verificationChoice.Value;
         _verifyModel.Notes = _verifyModel.Notes?.Trim() ?? string.Empty;
 
         var ok = await ExecuteActionAsync(
             () => BugApi.VerifyBugAsync(ProjectId, _bug.Id, _verifyModel),
             "Verification recorded.");
 
-        if (ok) _verifyModel = new VerifyBugRequest();
+        if (ok) { _verifyModel = new VerifyBugRequest(); _verificationChoice = null; }
     }
 
     private async Task<bool> ExecuteActionAsync(

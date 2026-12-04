@@ -1,0 +1,10 @@
+<section class="ws-panel pa-5" role="@(IsError ? "alert" : "status")" aria-busy="@(!IsError ? "true" : "false")">
+    @if (!IsError) { <MudProgressLinear Indeterminate="true" Class="mb-3" /> }
+    <h2>@Title</h2><p>@Description</p>@ChildContent
+</section>
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string Description { get; set; } = "";
+    [Parameter] public bool IsError { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

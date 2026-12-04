@@ -8,12 +8,12 @@ public partial class ProjectWizardStep2 : ComponentBase
     // The six steps displayed in the progress tracker.
     protected List<WizardStep> Steps { get; } = new()
     {
-        new WizardStep(1, "Basics"),
-        new WizardStep(2, "Approach"),
-        new WizardStep(3, "Structure"),
-        new WizardStep(4, "Team"),
-        new WizardStep(5, "Workspace"),
-        new WizardStep(6, "Review")
+        new WizardStep(1, "Project Basics"),
+        new WizardStep(2, "Management Methodology"),
+        new WizardStep(3, "Work Structure"),
+        new WizardStep(4, "Team Members"),
+        new WizardStep(5, "Review"),
+        new WizardStep(6, "Views and Launch")
     };
 
     [Parameter]
@@ -25,34 +25,15 @@ public partial class ProjectWizardStep2 : ComponentBase
     // Available project approaches.
     protected List<ApproachOption> Approaches { get; } = new()
     {
-        new ApproachOption(
-            Id: "task-tracking",
-            Title: "Simple task tracking",
-            Description: "A clear, flexible list for teams across any department.",
-            IconSvgPath: "icon-list",
-            Disabled: false,
-            Badge: null),
-
-        new ApproachOption(
-            Id: "visual-board",
-            Title: "Visual board",
-            Description: "Manage the same tasks across To Do, In Progress, Review, and Done.",
-            IconSvgPath: "icon-board",
-            Disabled: false,
-            Badge: null),
-
-        new ApproachOption(
-            Id: "sprint-planning",
-            Title: "Sprint planning",
-            Description: "Backlog, sprint cycles, and estimation in a later module.",
-            IconSvgPath: "icon-calendar",
-            Disabled: true,
-            Badge: "Coming later")
+        new("SIMPLE_TASKING", "Simple Tasking", "Organize independent tasks and bugs, with optional Epics and Stories.", "icon-list", false, "Available"),
+        new("AGILE_PLANNING", "Agile Planning", "Sprint-based planning will be available in a future release.", "icon-calendar", true, "Coming later")
     };
+
+    [Parameter] public bool ReadOnly { get; set; }
 
     // Selected approach supplied by the parent wizard.
     [Parameter]
-    public string? SelectedApproachId { get; set; } = "task-tracking";
+    public string? SelectedApproachId { get; set; } = "SIMPLE_TASKING";
 
     [Parameter]
     public EventCallback<string?> SelectedApproachIdChanged { get; set; }
@@ -82,7 +63,7 @@ public partial class ProjectWizardStep2 : ComponentBase
 
     protected async Task SelectApproachAsync(ApproachOption option)
     {
-        if (option.Disabled)
+        if (option.Disabled || ReadOnly)
         {
             return;
         }

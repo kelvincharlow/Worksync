@@ -258,6 +258,10 @@ public async Task<ApiResult<ProjectResponse>> CreateProjectAsync(
         => GetAsync<ProjectConfigurationApiResponse>($"projects/{Uri.EscapeDataString(projectId)}/configuration");
     public Task<ApiResult<ProjectConfigurationApiResponse>> UpdateConfigurationAsync(string projectId,IEnumerable<string> views,IEnumerable<string> types)
         => SendAsync<ProjectConfigurationApiResponse>(HttpMethod.Patch,$"projects/{Uri.EscapeDataString(projectId)}/configuration",new {enabledViews=views,enabledWorkTypes=types});
+    public Task<ApiResult<ProjectConfigurationApiResponse>> UpdateWorkTypesAsync(string projectId,IEnumerable<string> types)
+        => SendAsync<ProjectConfigurationApiResponse>(HttpMethod.Patch,$"projects/{Uri.EscapeDataString(projectId)}/configuration",new {enabledWorkTypes=types});
+    public Task<ApiResult<ProjectConfigurationApiResponse>> UpdateViewsAsync(string projectId,IEnumerable<string> views)
+        => SendAsync<ProjectConfigurationApiResponse>(HttpMethod.Patch,$"projects/{Uri.EscapeDataString(projectId)}/configuration",new {enabledViews=views});
     public Task<ApiResult<ProjectPreferenceApiResponse>> GetPreferencesAsync(string projectId)
         => SendAsync<ProjectPreferenceApiResponse>(HttpMethod.Get,$"projects/{Uri.EscapeDataString(projectId)}/preferences/me");
     public Task<ApiResult<ProjectPreferenceApiResponse>> UpdatePreferencesAsync(string projectId,object patch)

@@ -1,0 +1,9 @@
+<section class="ws-empty-state" role="status">
+    <h2>@Title</h2><p>@Description</p>
+    @ChildContent
+</section>
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string Description { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -15,7 +15,7 @@
             <button type="button" disabled="@IsBusy"
                     class="wizard-cancel-button"
                     @onclick="OnCancel">
-                Cancel
+                Exit setup
             </button>
         </div>
 
@@ -32,11 +32,7 @@
 
         <div class="wizard-footer">
 
-            <button type="button" disabled="@IsBusy"
-                    class="wizard-secondary-button"
-                    @onclick="OnSaveDraft">
-                Save as draft
-            </button>
+            <span role="status">@(IsBusy ? "Saving / loading…" : $"Step {CurrentStep} of {TotalSteps}")</span>
 
             <div class="wizard-navigation">
 

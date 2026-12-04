@@ -45,7 +45,7 @@
                                 </NavLink>
                             }
                         }
-                        else if (Auth.IsActiveUser)
+                        @if (Auth.IsActiveUser)
                         {
                             @if(!IsInProjectWorkspace)
                             {
@@ -60,7 +60,7 @@
                             <NavLink href="/pending-approval" class="ws-nav-link">Approval Status</NavLink>
                         }
 
-                        @if (Auth.IsActiveUser && !Auth.IsActiveAdmin && IsInProjectWorkspace && ProjectContext.ActiveProject is not null
+                        @if (Auth.IsActiveUser && IsInProjectWorkspace && ProjectContext.ActiveProject is not null
                             && !ProjectContext.IsSetupProject(ProjectContext.ActiveProject.Id))
                         {
                             var project = ProjectContext.ActiveProject;
@@ -81,7 +81,7 @@
                                     {
                                         @if (item.Route is not null)
                                         {
-                                            <NavLink href="@item.Route" class="@($"ws-nav-link ws-nav-child {(item.Route.EndsWith("/planning") && (CurrentRoute.EndsWith("/list") || CurrentRoute.EndsWith("/board")) ? "ws-is-active" : "")}")"><MudIcon Icon="@ProjectNavIcon(item.Label)" Size="Size.Small" /><span>@item.Label</span></NavLink>
+                                            <NavLink href="@item.Route" aria-current="@((item.Route.EndsWith("/views") && (CurrentRoute.EndsWith("/list") || CurrentRoute.EndsWith("/board"))) ? "page" : null)" class="@($"ws-nav-link ws-nav-child {(item.Route.EndsWith("/views") && (CurrentRoute.EndsWith("/list") || CurrentRoute.EndsWith("/board")) ? "ws-is-active" : "")}")"><MudIcon Icon="@ProjectNavIcon(item.Label)" Size="Size.Small" /><span>@item.Label</span></NavLink>
                                         }
 
                                     }

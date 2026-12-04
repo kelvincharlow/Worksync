@@ -20,16 +20,64 @@ public partial class Home : IDisposable
     [Inject] private ProjectSetupState Setup { get; set; } = default!;
     [Inject] private Worksync.Frontend.Services.AuthState Auth { get; set; } = default!;
 
+    [Inject] private WorkItemApiService WorkItems { get; set; } = default!;
+    private readonly Dictionary<string, Worksync.Frontend.Models.WorkItems.Api.TaskProgressResponse?> _progress = new();
+    private readonly HashSet<string> _progressPending = new();
+    private readonly SemaphoreSlim _progressSlots = new(3);
+    private bool _disposed;
+    private int _progressGeneration;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_isLoading || _disposed || _errorMessage is not null) return;
+        var generation = _progressGeneration;
+        var visible = PageProjects.Where(p => p.CurrentUserRole != ProjectRole.VIEWER &&
+            !_progress.ContainsKey(p.Id) && !_progressPending.Contains(p.Id)).ToList();
+        foreach (var project in visible) _progressPending.Add(project.Id);
+        await Task.WhenAll(visible.Select(async project =>
+        {
+            await _progressSlots.WaitAsync();
+            try
+            {
+                if (_disposed || generation != _progressGeneration) return;
+                var result = await WorkItems.GetTaskProgressAsync(project.Id);
+                if (!_disposed && generation == _progressGeneration)
+                    _progress[project.Id] = result.IsSuccess && result.Data?.IsValid == true ? result.Data : null;
+            }
+            catch { if (!_disposed && generation == _progressGeneration) _progress[project.Id] = null; }
+            finally { _progressSlots.Release(); if (generation == _progressGeneration) _progressPending.Remove(project.Id); }
+        }));
+        if (visible.Count > 0 && !_disposed) await InvokeAsync(StateHasChanged);
+    }
+
     private bool _isLoading = true;
     private string? _errorMessage;
 
+    private string _projectSearch="",_statusSelection="ALL",_membershipScope="all";
+    private bool _listPresentation;
+    private int OwnedProjectCount=>Projects.Count(p=>p.IsCurrentUserOwner);
+    private int JoinedProjectCount=>Projects.Count(p=>!p.IsCurrentUserOwner);
+    private void SetMembershipScope(string scope){if(scope is not ("all" or "owned" or "joined"))return;_membershipScope=scope;ResetProjectPage();}
+    private string? _openingProjectId;
+    private int _projectPage;
+    private const int ProjectsPerPage=12;
+    private bool HasProjectFilters=>!string.IsNullOrWhiteSpace(_projectSearch)||_statusSelection!="ALL"||_membershipScope!="all";
+    // The existing loader fetches all API pages before publishing this collection.
+    private List<ProjectSummary> FilteredProjects=>Projects.Where(p=>(_membershipScope=="all"||(_membershipScope=="owned"?p.IsCurrentUserOwner:!p.IsCurrentUserOwner))&&p.Name.Contains(_projectSearch.Trim(),StringComparison.OrdinalIgnoreCase)&&(_statusSelection=="ALL"||p.Status.ToString()==_statusSelection)).ToList();
+    private int ProjectPageCount=>Math.Max(1,(FilteredProjects.Count+ProjectsPerPage-1)/ProjectsPerPage);
+    private int CurrentProjectPage=>Math.Clamp(_projectPage,0,ProjectPageCount-1);
+    private IEnumerable<ProjectSummary> PageProjects=>FilteredProjects.Skip(CurrentProjectPage*ProjectsPerPage).Take(ProjectsPerPage);
+    private void ResetProjectPage()=>_projectPage=0;
+    private void ClearProjectFilters(){_projectSearch="";_statusSelection="ALL";_membershipScope="all";ResetProjectPage();}
+    private void PreviousProjectPage()=>_projectPage=Math.Max(0,CurrentProjectPage-1);
+    private void NextProjectPage()=>_projectPage=Math.Min(ProjectPageCount-1,CurrentProjectPage+1);
+
     private List<WorkItemRecord> _assignedWork = new();
 
-    // Projects accessible to the signed-in user.
+    // Stable grouping preserves the API's createdAt DESC / id DESC order within each status.
    private List<ProjectSummary> Projects =>
     ProjectContext.AccessibleProjects
         .OrderByDescending(p => p.Status == ProjectStatus.ACTIVE)
-        .ThenBy(p => p.Name)
         .ToList();
 
     // Work assigned to the current user, excluding completed items.
@@ -47,17 +95,21 @@ public partial class Home : IDisposable
 
     protected override async Task OnInitializedAsync()
     {
-        if (Auth.IsActiveAdmin) { Navigation.NavigateTo("/dashboard", replace: true); return; }
         await Setup.InitializeAsync();
         ProjectContext.OnChange += HandleProjectContextChanged;
+        Auth.OnChange += HandleProjectContextChanged;
 
         await LoadHomeDataAsync();
     }
 
     private async Task LoadHomeDataAsync()
     {
+        _progressGeneration++;
+        _progress.Clear();
+        _progressPending.Clear();
         _isLoading = true;
         _errorMessage = null;
+        ResetProjectPage();
 
         try
         {
@@ -78,11 +130,12 @@ public partial class Home : IDisposable
     // Opens a project and loads its workspace context.
     private async Task OpenProjectAsync(string projectId)
     {
-        if (string.IsNullOrWhiteSpace(projectId))
+        if (_openingProjectId is not null || string.IsNullOrWhiteSpace(projectId))
             return;
 
         if (ProjectContext.IsSetupProject(projectId)) { Navigation.NavigateTo("/projects/new"); return; }
         _errorMessage = null;
+        _openingProjectId=projectId;
 
         try
         {
@@ -94,6 +147,7 @@ public partial class Home : IDisposable
         {
             _errorMessage = "Something went wrong while opening this project.";
         }
+        finally{_openingProjectId=null;}
     }
 
     // Returns the first letter of a project name.
@@ -154,11 +208,17 @@ public partial class Home : IDisposable
 
     private void HandleProjectContextChanged()
     {
+        _progressGeneration++;
+        _progress.Clear();
+        _progressPending.Clear();
         _ = InvokeAsync(StateHasChanged);
     }
 
     public void Dispose()
     {
+        _disposed = true;
+        _progressGeneration++;
         ProjectContext.OnChange -= HandleProjectContextChanged;
+        Auth.OnChange -= HandleProjectContextChanged;
     }
 }

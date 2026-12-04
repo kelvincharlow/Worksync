@@ -5,13 +5,13 @@
 
     <p class="eyebrow">Step @CurrentStep of @TotalSteps</p>
 
-    <h2 class="form-title">Choose your planning tools</h2>
+    <h2 class="form-title">Work Structure</h2>
 
     <p class="form-subtitle">
         Choose which types of new work this project supports.
     </p>
 
-    <p class="info-banner">These selections are saved to the real Project Configuration API after project creation. All types can be disabled and re-enabled later. Existing work is preserved.</p>
+    <p class="info-banner">Tasks and Bugs are core. Optional Epics and Stories can be changed later without deleting existing work.</p>
     <div class="tool-list">
         @foreach (var tool in PlanningTools)
         {
@@ -24,7 +24,7 @@
 
                 @if (tool.Locked)
                 {
-                    <span class="included-pill">Core navigation</span>
+                    <span class="included-pill">Required · always enabled</span>
                 }
                 else
                 {

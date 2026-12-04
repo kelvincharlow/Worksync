@@ -6,7 +6,7 @@ namespace Worksync.Frontend.Components.Projects;
 public partial class ProjectWizardStep5 : ComponentBase
 {
     [Parameter]
-    public int CurrentStep { get; set; } = 5;
+    public int CurrentStep { get; set; } = 6;
 
     [Parameter]
     public int TotalSteps { get; set; } = 6;

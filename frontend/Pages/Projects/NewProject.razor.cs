@@ -32,7 +32,19 @@ public partial class NewProject : ComponentBase
     protected NavigationManager Navigation { get; set; } = default!;
 
     // Step 1: Project basics
-    protected string ProjectName { get; set; } = string.Empty;
+    private string projectName = string.Empty;
+    protected string ProjectName
+    {
+        get => projectName;
+        set
+        {
+            projectName = value;
+            if (NameError is not null) NameError = ValidateName(value);
+        }
+    }
+    private static string? ValidateName(string value) => string.IsNullOrWhiteSpace(value)
+        ? "Project name is required." : value.Trim().Length > 200
+            ? "Project name cannot exceed 200 characters." : null;
     protected string ProjectGoal { get; set; } = string.Empty;
     protected string Requirements { get; set; } = string.Empty;
     protected string Scope { get; set; } = string.Empty;
@@ -58,19 +70,12 @@ public partial class NewProject : ComponentBase
     protected string? GoalError { get; set; }
     protected string? DateError { get; set; }
 
-    // Step 2: Work approach
-    protected string? SelectedApproachId { get; set; } = "task-tracking";
+    // Step 2: Persisted management methodology
+    protected string? SelectedApproachId { get; set; } = "SIMPLE_TASKING";
 
-    protected string SelectedApproachDisplay =>
-        SelectedApproachId switch
-        {
-            "task-tracking" => "Simple task tracking",
-            "visual-board" => "Visual board",
-            "sprint-planning" => "Sprint planning",
-            _ => "Not selected"
-        };
+    protected string SelectedApproachDisplay => SelectedApproachId == "SIMPLE_TASKING" ? "Simple Tasking" : "Unsupported methodology";
 
-    // Step 3: Planning tools
+    // Step 3: Mandatory core and optional work types
     protected List<string> SelectedPlanningToolIds { get; set; } = new()
     {
         "TASK", "BUG"
@@ -80,8 +85,8 @@ public partial class NewProject : ComponentBase
         SelectedPlanningToolIds.Select(id => id switch
         {
             "TASK" => "Tasks", "BUG" => "Bugs",
-            "epics" => "Epics",
-            "user-stories" => "User stories",
+            "EPIC" => "Epics",
+            "STORY" => "User stories",
             "milestones" => "Milestones",
             _ => id
         }).ToList();
@@ -90,7 +95,7 @@ public partial class NewProject : ComponentBase
     protected List<ApprovedEmployeeOption> ApprovedEmployees { get; set; } = new();
     protected List<ProjectWizardTeamMember> TeamMembers { get; set; } = new();
 
-    // Step 5: Workspace
+    // Step 6: Optional List/Board views
     protected List<string> EnabledModuleIds { get; set; } = new();
 
     protected List<string> SelectedWorkspaceToolNames =>
@@ -130,12 +135,18 @@ public partial class NewProject : ComponentBase
                 ApiErrorMessage = result.ErrorMessage ?? "Setup recovery requires current Owner access. The saved project has not been deleted.";
                 return;
             }
-            TeamMembers = saved.Members ?? new();
+            // Reload the real team; a checkpoint can predate a successful membership request.
+            if (!await ReloadTeamAsync()) { RecoveryFailed = true; return; }
             ApplyPersistedDetails(result.Data);
-            SelectedApproachId = saved.ApproachId ?? "task-tracking";
-            SelectedPlanningToolIds=saved.Types??new(){"TASK","BUG"};
-            EnabledModuleIds=saved.Views??new();
-            if (CurrentStep == 4) await CreateProjectAndLoadEligibleUsersAsync();
+            // The server is authoritative. Legacy cached choices must never overwrite configuration on recovery.
+            ApplyConfiguration(result.Data.Permissions.Configuration);
+            if (SelectedApproachId != "SIMPLE_TASKING")
+            {
+                RecoveryFailed = true;
+                ApiErrorMessage = "This project does not report the supported V2 methodology. Setup is preserved; check the backend version.";
+                return;
+            }
+            if (CurrentStep == 4) await LoadEligibleUsersAsync();
         }
         finally { IsBusy = false; }
     }
@@ -151,6 +162,7 @@ public partial class NewProject : ComponentBase
         ProjectName=data.Name;ProjectGoal=data.Description??"";Requirements=data.Requirements??"";
         Scope=data.Scope??"";Deliverables=data.Deliverables??"";SuccessCriteria=data.SuccessCriteria??"";
         StartDate=data.StartDate;TargetDate=data.DueDate;
+        SelectedApproachId=data.Methodology;
     }
 
     private static string? Optional(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -161,11 +173,7 @@ public partial class NewProject : ComponentBase
     // Step 1 validation
     private bool ValidateProjectBasics()
     {
-        NameError = string.IsNullOrWhiteSpace(ProjectName)
-            ? "Project name is required."
-            : ProjectName.Trim().Length > 200
-                ? "Project name cannot exceed 200 characters."
-                : null;
+        NameError = ValidateName(ProjectName);
 
         GoalError = null; // Description is optional; no guessed backend length limit.
 
@@ -180,79 +188,61 @@ public partial class NewProject : ComponentBase
                DateError is null;
     }
 
-    // Continue button
-    
-protected async Task HandleContinue()
-{
-    if (IsBusy || RecoveryFailed)
+    private void ApplyConfiguration(ProjectConfigurationApiResponse configuration)
     {
-        return;
+        SelectedPlanningToolIds = configuration.EnabledWorkTypes.ToList();
+        EnabledModuleIds = configuration.EnabledViews.Select(v => v == "LIST" ? "list-view" : v == "BOARD" ? "board-view" : v).ToList();
     }
 
-    ApiErrorMessage = null;
-
-    if (CurrentStep == 1)
+    protected async Task HandleContinue()
     {
-        if (!ValidateProjectBasics())
+        if (IsBusy || RecoveryFailed) return;
+        IsBusy = true;
+        ApiErrorMessage = null;
+        try
         {
-            return;
+            if (CurrentStep == 1)
+            {
+                if (!ValidateProjectBasics()) return;
+                CurrentStep = 2;
+            }
+            else if (CurrentStep == 2)
+            {
+                if (SelectedApproachId != "SIMPLE_TASKING") { ApiErrorMessage = "Choose the available Simple Tasking methodology."; return; }
+                CurrentStep = 3;
+            }
+            else if (CurrentStep == 3)
+            {
+                await CreateProjectAndLoadEligibleUsersAsync();
+                return;
+            }
+            else if (CurrentStep == 4)
+            {
+                if (!await ReloadTeamAsync()) return;
+                CurrentStep = 5;
+            }
+            else if (CurrentStep == 6)
+            {
+                if (string.IsNullOrWhiteSpace(CreatedProjectId)) { ApiErrorMessage = "The saved project ID is missing."; return; }
+                var result = await ProjectApi.UpdateViewsAsync(CreatedProjectId,
+                    EnabledModuleIds.Select(v => v == "list-view" ? "LIST" : v == "board-view" ? "BOARD" : v));
+                if (!result.IsSuccess || result.Data is null) { ApiErrorMessage = result.ErrorMessage ?? "Views could not be saved. Retry with the same project."; return; }
+                ApplyConfiguration(result.Data);
+                await SaveSetupAsync();
+                var projects = await WorkspaceLoader.RefreshProjectsAsync();
+                if (!projects.IsSuccess) { ApiErrorMessage = projects.ErrorMessage; return; }
+                var load = await WorkspaceLoader.LoadAsync(CreatedProjectId, forceRefresh: true, activateCompletedSetup: true);
+                if (!load.IsSuccess) { ApiErrorMessage = load.ErrorMessage; return; }
+                await Setup.CompleteAsync(CreatedProjectId, setupAccountId ?? Setup.AccountId);
+                Navigation.NavigateTo($"/projects/{Uri.EscapeDataString(CreatedProjectId)}/overview");
+                return;
+            }
+            else CurrentStep++;
+            await SaveSetupAsync();
         }
-
-        CurrentStep = 2;
-        await SaveSetupAsync();
-        return;
+        catch (Exception) { ApiErrorMessage = "Setup could not be completed. Your saved project is preserved; retry this step."; }
+        finally { IsBusy = false; }
     }
-
-    if (CurrentStep == 2)
-    {
-        CurrentStep = 3;
-        await SaveSetupAsync();
-        return;
-    }
-
-    if (CurrentStep == 3)
-    {
-        await CreateProjectAndLoadEligibleUsersAsync();
-        return;
-    }
-
-    if (CurrentStep == 5)
-    {
-        if(string.IsNullOrWhiteSpace(CreatedProjectId))return;
-        var config=await ProjectApi.UpdateConfigurationAsync(CreatedProjectId,
-            EnabledModuleIds.Select(v=>v=="list-view"?"LIST":"BOARD"),SelectedPlanningToolIds);
-        if(!config.IsSuccess){ApiErrorMessage=config.ErrorMessage;return;}
-        CurrentStep = 6;
-        await SaveSetupAsync();
-        return;
-    }
-
-    if (CurrentStep == 6)
-    {
-        if (string.IsNullOrWhiteSpace(CreatedProjectId))
-        {
-            ApiErrorMessage =
-                "The project ID is missing. Please try again.";
-
-            return;
-        }
-
-        await WorkspaceLoader.RefreshProjectsAsync();
-        var load = await WorkspaceLoader.LoadAsync(CreatedProjectId, forceRefresh: true, activateCompletedSetup: true);
-        if (!load.IsSuccess) { ApiErrorMessage = load.ErrorMessage; return; }
-        await Setup.CompleteAsync(CreatedProjectId, setupAccountId ?? Setup.AccountId);
-        Navigation.NavigateTo($"/projects/{Uri.EscapeDataString(CreatedProjectId)}/overview");
-
-        return;
-    }
-
-    if (CurrentStep < TotalSteps)
-    {
-        CurrentStep++;
-        await SaveSetupAsync();
-    }
-}
-
 
     private async Task CreateProjectAndLoadEligibleUsersAsync()
     {
@@ -276,7 +266,8 @@ protected async Task HandleContinue()
                     Requirements = Optional(Requirements), Scope = Optional(Scope),
                     Deliverables = Optional(Deliverables), SuccessCriteria = Optional(SuccessCriteria),
                     StartDate = StartDate,
-                    DueDate = TargetDate
+                    DueDate = TargetDate,
+                    Methodology = SelectedApproachId ?? "SIMPLE_TASKING"
                 };
 
                 var createResult =
@@ -306,14 +297,44 @@ protected async Task HandleContinue()
 
             // Checkpoint creation before configuration so retries never duplicate a project.
             await SaveSetupAsync();
-            var config=await ProjectApi.UpdateConfigurationAsync(CreatedProjectId,
-                EnabledModuleIds.Select(v=>v=="list-view"?"LIST":"BOARD"),SelectedPlanningToolIds);
-            if(!config.IsSuccess){ApiErrorMessage=config.ErrorMessage??"Project created. Retry configuration.";return;}
+            var config=await ProjectApi.UpdateWorkTypesAsync(CreatedProjectId,SelectedPlanningToolIds);
+            if(!config.IsSuccess || config.Data is null){ApiErrorMessage=config.ErrorMessage??"Project created. Retry configuration.";return;}
+            ApplyConfiguration(config.Data);
             // Persistence is required for team setup; workspace activation is Step 6 only.
             CurrentStep = 4;
             await SaveSetupAsync();
-            // If employee loading failed previously, retry it using
-            // the existing project ID. Do not create another project.
+            await LoadEligibleUsersAsync();
+        }
+        catch (Exception)
+        {
+            ApiErrorMessage =
+                "Something went wrong while setting up the project. Please try again.";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task<bool> ReloadTeamAsync()
+    {
+        if (string.IsNullOrWhiteSpace(CreatedProjectId)) return false;
+        var result = await ProjectApi.GetProjectMembersAsync(CreatedProjectId);
+        if (!result.IsSuccess || result.Data is null)
+        {
+            ApiErrorMessage = result.ErrorMessage ?? "The saved team could not be loaded. Retry without creating another project.";
+            return false;
+        }
+        TeamMembers = result.Data.Where(m => !m.IsOwner).Select(m => new ProjectWizardTeamMember {
+            EmployeeId = m.UserId, Name = m.DisplayName,
+            Role = Enum.Parse<ProjectRole>(m.Role),
+            Responsibility = Enum.TryParse<ProjectResponsibility>(m.Responsibility, out var responsibility) ? responsibility : null
+        }).ToList();
+        return true;
+    }
+
+    private async Task LoadEligibleUsersAsync()
+    {
             if (!EligibleUsersLoaded)
             {
                 var available = new List<ApprovedEmployeeOption>();
@@ -335,18 +356,6 @@ protected async Task HandleContinue()
                 EligibleUsersLoaded = true;
             }
 
-            // Move to Step 4 only after employee loading succeeds.
-            CurrentStep = 4;
-        }
-        catch (Exception)
-        {
-            ApiErrorMessage =
-                "Something went wrong while setting up the project. Please try again.";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
     }
 
     protected async Task HandleBack()
@@ -365,7 +374,14 @@ protected async Task HandleContinue()
         }
     }
 
-    protected Task RetryEligibleUsersAsync() => CreateProjectAndLoadEligibleUsersAsync();
+    protected async Task RetryEligibleUsersAsync()
+    {
+        if (IsBusy || RecoveryFailed) return;
+        IsBusy = true;
+        ApiErrorMessage = null;
+        try { await LoadEligibleUsersAsync(); }
+        finally { IsBusy = false; }
+    }
 
     // Step 2 callback
     protected Task HandleApproachChanged(string? approachId)
@@ -389,7 +405,7 @@ protected async Task HandleContinue()
         await SaveSetupAsync();
     }
 
-    // Step 5 callbacks
+    // Step 6 callbacks
     protected Task HandleModulesChanged(List<string> moduleIds)
     {
         EnabledModuleIds = moduleIds.ToList();

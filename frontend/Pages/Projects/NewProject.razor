@@ -12,7 +12,7 @@
     ContinueDisabled="@RecoveryFailed"
     CurrentStep="@CurrentStep"
     TotalSteps="@TotalSteps"
-    ContinueText="@(CurrentStep == TotalSteps ? "Open project" : "Continue")"
+    ContinueText="@(IsBusy ? "Please wait…" : CurrentStep == TotalSteps ? "Save views and launch" : "Continue")"
     OnCancel="HandleCancel"
     OnSaveDraft="HandleSaveDraft"
     OnBack="HandleBack"
@@ -48,7 +48,7 @@
 
             <p class="eyebrow">STEP 1 OF @TotalSteps</p>
 
-            <h2 class="form-title">Give your project a home</h2>
+            <h2 class="form-title">Project Basics</h2>
 
             <p class="form-subtitle">
                 Start with the essentials. You can update details and invite more people later.
@@ -60,6 +60,7 @@
                 </label>
 
                 <input id="projectName" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
+                       aria-invalid="@(NameError is not null ? "true" : "false")" aria-describedby="@(NameError is not null ? "project-name-error" : null)"
                        type="text"
                        maxlength="200"
                        placeholder="e.g. HR Management System"
@@ -69,7 +70,7 @@
 
                 @if (NameError is not null)
                 {
-                    <span class="field-error">@NameError</span>
+                    <span id="project-name-error" class="field-error">@NameError</span>
                 }
             </div>
 
@@ -91,6 +92,7 @@
                 }
             </div>
 
+            <details class="ws-details ws-optional-brief"><summary>Optional project brief</summary>
             <div class="field">
                 <label for="requirements">Requirements (optional)</label>
                 <textarea id="requirements" class="input" rows="3" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))" @bind="Requirements" @bind:event="oninput"></textarea>
@@ -108,6 +110,7 @@
                 <textarea id="successCriteria" class="input" rows="3" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))" @bind="SuccessCriteria" @bind:event="oninput"></textarea>
             </div>
 
+            </details>
             <div class="field-row">
                 <div class="field">
                     <label for="startDate">Start date (optional)</label>
@@ -147,6 +150,7 @@
         <ProjectWizardStep2
             CurrentStep="@CurrentStep"
             TotalSteps="@TotalSteps"
+            ReadOnly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
             SelectedApproachId="@SelectedApproachId"
             SelectedApproachIdChanged="HandleApproachChanged" />
     }
@@ -171,28 +175,19 @@
     }
     else if (CurrentStep == 5)
     {
-        <ProjectWizardStep5
-            CurrentStep="@CurrentStep"
-            TotalSteps="@TotalSteps"
-            EnabledModuleIds="@EnabledModuleIds"
-            DefaultProjectPage="@DefaultProjectPage"
-            OnModulesChanged="HandleModulesChanged"
-            OnDefaultPageChanged="HandleDefaultPageChanged" />
+        <ProjectWizardStep6
+            CurrentStep="@CurrentStep" TotalSteps="@TotalSteps"
+            ProjectName="@ProjectName" Description="@ProjectGoal" Requirements="@Requirements" Scope="@Scope"
+            Deliverables="@Deliverables" SuccessCriteria="@SuccessCriteria" StartDate="@StartDate" DueDate="@TargetDate"
+            WorkApproach="@SelectedApproachDisplay" Visibility="Private"
+            TeamMemberCount="@(TeamMembers.Count + 1)" Members="@TeamMembers"
+            PlanningTools="@SelectedPlanningToolNames" WorkspaceTools="@SelectedWorkspaceToolNames" />
     }
     else if (CurrentStep == 6)
     {
-        <ProjectWizardStep6
-            CurrentStep="@CurrentStep"
-            TotalSteps="@TotalSteps"
-            ProjectName="@ProjectName"
-            Description="@ProjectGoal" Requirements="@Requirements" Scope="@Scope"
-            Deliverables="@Deliverables" SuccessCriteria="@SuccessCriteria" StartDate="@StartDate" DueDate="@TargetDate"
-            WorkApproach="@SelectedApproachDisplay"
-            Visibility="Private"
-            TeamMemberCount="@(TeamMembers.Count + 1)"
-            PlanningTools="@SelectedPlanningToolNames"
-            WorkspaceTools="@SelectedWorkspaceToolNames"
-            DefaultPage="@DefaultProjectPage" />
+        <ProjectWizardStep5 CurrentStep="@CurrentStep" TotalSteps="@TotalSteps"
+            EnabledModuleIds="@EnabledModuleIds" DefaultProjectPage="@DefaultProjectPage"
+            OnModulesChanged="HandleModulesChanged" OnDefaultPageChanged="HandleDefaultPageChanged" />
     }
 
 </WizardLayout>
