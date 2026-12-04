@@ -173,6 +173,12 @@ public class WorkItemServiceImpl implements WorkItemService {
         if(item.getType()==WorkItemType.BUG)throw new IllegalArgumentException("Use specialized Bug lifecycle operations");
         validateDeveloperUpdateOwnership(projectId, actorId, item);
 
+        // Recheck the current assignment after the Project lock, before changing any managed data.
+        if (item.getType() == WorkItemType.TASK && request.status() != null
+                && request.status() != item.getStatus() && !actorId.equals(item.getAssigneeId())) {
+            throw new ProjectAccessDeniedException();
+        }
+
         if (request.title() != null || request.description() != null 
                 || request.priority() != null) {
             item.updateDetails(request.title(), request.description(), request.priority());
@@ -191,8 +197,7 @@ public class WorkItemServiceImpl implements WorkItemService {
         ProjectMemberAccess access = projectAccessService.getMemberAccess(projectId, actorId);
         if (access.responsibility() == ProjectResponsibility.DEVELOPER) {
             boolean isAssignee = actorId.equals(item.getAssigneeId());
-            boolean isCreator = actorId.equals(item.getCreatorId());
-            if (!isAssignee && !isCreator) {
+            if (!isAssignee) {
                 throw new ProjectAccessDeniedException();
             }
         }
@@ -218,17 +223,13 @@ public class WorkItemServiceImpl implements WorkItemService {
     private UUID resolveAndValidateAssignee(
             UUID projectId, UUID actorId, WorkItemType type, UUID targetAssigneeId) {
 
+        if ((type == WorkItemType.EPIC || type == WorkItemType.STORY) && targetAssigneeId != null) {
+            throw new InvalidAssigneeException("Epics and Stories are unassigned work structures");
+        }
         ProjectMemberAccess access = projectAccessService.getMemberAccess(projectId, actorId);
 
         if (access.responsibility() == ProjectResponsibility.DEVELOPER) {
-            if (type != WorkItemType.TASK) {
-                throw new ProjectAccessDeniedException();
-            }
-            if (targetAssigneeId != null && !targetAssigneeId.equals(actorId)) {
-                throw new InvalidAssigneeException(
-                        "Developers can only create tasks assigned to themselves");
-            }
-            return actorId;
+            throw new ProjectAccessDeniedException();
         }
 
         if (targetAssigneeId != null) {

@@ -36,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -85,8 +86,8 @@ class WorkItemServiceTests {
     }
 
     @Test
-    @DisplayName("Developer creating a task is automatically assigned to themselves")
-    void createWorkItem_developerSelfAssignedTask_success() {
+    @DisplayName("Developer cannot create an official task")
+    void createWorkItem_developerTaskCreation_denied() {
         CreateWorkItemRequest request = new CreateWorkItemRequest(
                 WorkItemType.TASK, "Fix bug in auth",
                 "Details", WorkItemPriority.MEDIUM,
@@ -97,19 +98,13 @@ class WorkItemServiceTests {
                 .thenReturn(new ProjectMemberAccess(
                         projectId, actorId, ProjectRole.MEMBER, 
                         ProjectResponsibility.DEVELOPER, false, ProjectStatus.ACTIVE));
-        when(workItemRepository.save(any(WorkItem.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        WorkItemResponse response = workItemService.createWorkItem(
-                projectId, actorId, request);
-
-        assertThat(response.assigneeId()).isEqualTo(actorId);
-        verify(projectAccessService).requireAction(
-                projectId, actorId, ProjectAction.CREATE_TASK);
+        assertThatThrownBy(() -> workItemService.createWorkItem(projectId, actorId, request))
+                .isInstanceOf(ProjectAccessDeniedException.class);
+        verify(workItemRepository, never()).save(any(WorkItem.class));
     }
 
     @Test
-    @DisplayName("Developer attempting to assign a task to someone else throws InvalidAssigneeException")
+    @DisplayName("Developer cannot create a task for another participant")
     void createWorkItem_developerAssigningToOther_throwsException() {
         UUID otherUserId = UUID.randomUUID();
         CreateWorkItemRequest request = new CreateWorkItemRequest(
@@ -124,8 +119,7 @@ class WorkItemServiceTests {
 
         assertThatThrownBy(() -> workItemService.createWorkItem(
                 projectId, actorId, request))
-                .isInstanceOf(InvalidAssigneeException.class)
-                .hasMessageContaining("Developers can only create tasks assigned to themselves");
+                .isInstanceOf(ProjectAccessDeniedException.class);
     }
 
     @Test
