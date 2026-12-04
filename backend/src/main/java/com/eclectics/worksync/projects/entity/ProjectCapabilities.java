@@ -35,7 +35,7 @@ public final class ProjectCapabilities {
             if(manager||lead||dev) result.add(ProjectAction.UPDATE_ASSIGNED_WORK);
             if((manager||lead)&&types.contains(ProjectWorkType.EPIC))result.add(ProjectAction.CREATE_EPIC);
             if((manager||lead)&&types.contains(ProjectWorkType.STORY))result.add(ProjectAction.CREATE_STORY);
-            if((manager||lead||dev)&&types.contains(ProjectWorkType.TASK))result.add(ProjectAction.CREATE_TASK);
+            if((manager||lead)&&types.contains(ProjectWorkType.TASK))result.add(ProjectAction.CREATE_TASK);
             if(!types.contains(ProjectWorkType.BUG))result.remove(ProjectAction.REPORT_BUG);
         }
         return Collections.unmodifiableSet(result);

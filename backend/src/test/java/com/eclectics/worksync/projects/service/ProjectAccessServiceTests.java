@@ -61,7 +61,7 @@ class ProjectAccessServiceTests {
                     expected = Set.of(ProjectAction.VIEW_DELIVERY);
                 } else if (responsibility == ProjectResponsibility.DEVELOPER) {
                     expected = Set.of(ProjectAction.VIEW_DELIVERY, ProjectAction.VIEW_INTERNAL_WORK,
-                            ProjectAction.CREATE_TASK, ProjectAction.UPDATE_ASSIGNED_WORK, ProjectAction.REPORT_BUG);
+                            ProjectAction.UPDATE_ASSIGNED_WORK, ProjectAction.REPORT_BUG);
                 } else {
                     expected = Set.of(ProjectAction.VIEW_DELIVERY, ProjectAction.VIEW_INTERNAL_WORK, ProjectAction.REPORT_BUG);
                 }

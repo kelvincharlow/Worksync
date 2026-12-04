@@ -84,7 +84,7 @@ class ProjectPermissionIntegrationTests {
             if(status==ProjectStatus.ACTIVE){expected.addAll(Set.of("REPORT_BUG","VERIFY_DESIGNATED_BUG"));
                 if(role==ProjectRole.MANAGER||responsibility==ProjectResponsibility.TECHNICAL_LEAD)
                     expected.addAll(Set.of("CREATE_TASK","UPDATE_ASSIGNED_WORK","ASSIGN_WORK","TRIAGE_BUG","DESIGNATE_BUG_VERIFIER"));
-                else if(responsibility==ProjectResponsibility.DEVELOPER)expected.addAll(Set.of("CREATE_TASK","UPDATE_ASSIGNED_WORK"));
+                else if(responsibility==ProjectResponsibility.DEVELOPER)expected.addAll(Set.of("UPDATE_ASSIGNED_WORK"));
             }
         }
         assertThat((List<String>)result.get("actions")).containsExactlyInAnyOrderElementsOf(expected).doesNotHaveDuplicates();

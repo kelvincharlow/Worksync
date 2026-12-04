@@ -34,7 +34,7 @@ public class ProjectService {
         users.requirePermissionForWrite(actorUserId, OrganizationPermission.PROJECT_CREATE);
         Project project = projects.saveAndFlush(new Project(actorUserId, request.name(), request.description(),
                 request.requirements(), request.scope(), request.deliverables(), request.successCriteria(),
-                request.startDate(), request.dueDate()));
+                request.startDate(), request.dueDate(), request.methodology()));
         members.saveAndFlush(new ProjectMember(project.getId(), actorUserId, ProjectRole.MANAGER, null));
         return ProjectResponse.from(project, ProjectPermissionsResponse.initialOwner(project));
     }

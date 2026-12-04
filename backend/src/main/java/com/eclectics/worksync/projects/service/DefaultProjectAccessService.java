@@ -65,7 +65,8 @@ public class DefaultProjectAccessService implements ProjectAccessService {
             case VIEW_DELIVERY -> true;
             case VIEW_INTERNAL_WORK, REPORT_BUG -> internal;
             case CREATE_EPIC, CREATE_STORY, ASSIGN_WORK, TRIAGE_BUG, DESIGNATE_BUG_VERIFIER -> manager || lead;
-            case CREATE_TASK, UPDATE_ASSIGNED_WORK -> manager || lead || developer;
+            case CREATE_TASK -> manager || lead;
+            case UPDATE_ASSIGNED_WORK -> manager || lead || developer;
             case VERIFY_DESIGNATED_BUG -> internal;
         };
         if (!allowed) throw new ProjectAccessDeniedException();

@@ -31,6 +31,9 @@ public class Project {
     @Column(name = "due_date") private LocalDate dueDate;
     @NotNull @Enumerated(EnumType.STRING) @Column(nullable = false, length = 16)
     private ProjectStatus status = ProjectStatus.ACTIVE;
+    @NotNull @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32, updatable = false)
+    private ProjectMethodology methodology = ProjectMethodology.SIMPLE_TASKING;
     @Column(name = "created_at", nullable = false, updatable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
 
@@ -45,14 +48,30 @@ public class Project {
     public Set<ProjectWorkType> getEnabledWorkTypes() { return Set.copyOf(enabledWorkTypes); }
     /** Project-wide creation and presentation settings; never role grants. */
     public void updateConfiguration(Set<ProjectOptionalView> views, Set<ProjectWorkType> types) {
+        // Validate before changing either collection, including direct non-HTTP callers.
+        requireCoreWorkTypes(types);
         if (views != null) { enabledViews.clear(); enabledViews.addAll(views); }
         if (types != null) { enabledWorkTypes.clear(); enabledWorkTypes.addAll(types); }
+    }
+    public static void requireCoreWorkTypes(Set<ProjectWorkType> types) {
+        if (types != null && !types.containsAll(Set.of(ProjectWorkType.TASK, ProjectWorkType.BUG))) {
+            throw new IllegalArgumentException("TASK and BUG are required");
+        }
     }
     protected Project() { }
 
     /** Only the authorized creation transaction may pair this with its initial MANAGER membership. */
     public Project(UUID creatorUserId, String name, String description, String requirements,
             String scope, String deliverables, String successCriteria, LocalDate startDate, LocalDate dueDate) {
+        this(creatorUserId, name, description, requirements, scope, deliverables, successCriteria,
+                startDate, dueDate, ProjectMethodology.SIMPLE_TASKING);
+    }
+
+    public Project(UUID creatorUserId, String name, String description, String requirements,
+            String scope, String deliverables, String successCriteria, LocalDate startDate, LocalDate dueDate,
+            ProjectMethodology methodology) {
+        if (methodology == null || !methodology.isSupported()) throw new IllegalArgumentException("Unsupported project methodology");
+        this.methodology = methodology;
         enabledWorkTypes.addAll(Set.of(ProjectWorkType.TASK, ProjectWorkType.BUG));
         this.creatorUserId = Objects.requireNonNull(creatorUserId);
         this.ownerUserId = creatorUserId;
@@ -111,6 +130,7 @@ public class Project {
     public LocalDate getStartDate() { return startDate; }
     public LocalDate getDueDate() { return dueDate; }
     public ProjectStatus getStatus() { return status; }
+    public ProjectMethodology getMethodology() { return methodology; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
