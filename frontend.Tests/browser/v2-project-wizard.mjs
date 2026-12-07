@@ -78,6 +78,23 @@ try {
  async function noNewWorkspace(stage){assert.equal(await sidebar().locator('.ws-current-project').count(),0,stage+' prematurely activated a workspace');}
  async function adminOnly(){for(const label of ['Home','New project'])assert.equal(await sidebar().getByRole('link',{name:label,exact:true}).count(),0);assert.equal(await sidebar().locator('.ws-current-project').count(),0);await sidebar().getByRole('link',{name:'Administration Overview',exact:true}).waitFor();}
  const pass=label=>{passed++;console.log('PASS '+label);};
+ const visualShots='/private/tmp/worksync-wizard-polish-'+suffix;await fs.mkdir(visualShots,{mode:0o700});
+ async function inspectStep(number){
+  await page.locator('.wizard-primary-button:enabled').waitFor();
+  for(const width of [1280,820,390]){
+   await page.setViewportSize({width,height:900});
+   if(width<960)await page.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('.mud-main-content')).marginLeft)===0);else await page.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('.mud-main-content')).marginLeft)===260);
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Step '+number+' overflow at '+width);
+   if(number>=4)assert(await page.evaluate(()=>{const notice=document.querySelector('.wizard-saved-notice'),chapter=document.querySelector('.wizard-chapter');if(!notice)return false;return getComputedStyle(chapter).display==='none'||notice.getBoundingClientRect().bottom<=chapter.getBoundingClientRect().top;}),'Saved notice must not cover the chapter number');
+   if(number===2)assert.equal(await page.locator('.approach-card').first().evaluate(el=>getComputedStyle(el).display),'block');
+   if(number===4)assert(await page.evaluate(()=>document.querySelector('.add-member-btn').getBoundingClientRect().bottom<=document.querySelector('.wizard-footer').getBoundingClientRect().top),'Team actions must not be covered by wizard navigation');
+   const active=page.locator('.wizard-step[aria-current="step"]');assert.equal(await active.count(),1);assert((await active.getAttribute('aria-label')).startsWith(number+'.'));
+   const action=page.getByRole('button',{name:number===6?'Save views and launch':'Continue',exact:true});await action.scrollIntoViewIfNeeded();assert(await action.isEnabled());await action.focus();assert(await action.evaluate(el=>el===document.activeElement));
+   await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:path.join(visualShots,'step-'+number+'-'+width+'.png'),fullPage:true});
+  }
+  await page.setViewportSize({width:1280,height:900});pass('Step '+number+' has responsive layout, one current-step marker and keyboard-accessible next action');
+ }
+
 
  assert.equal((await backend('admin/users/'+accounts.creator.id+'/permissions',{permissions:['PROJECT_CREATE']},approvalSession.accessToken,'PATCH')).status,200);
  const memberLogin=await backend('auth/login',{email:accounts.member.email,password:accounts.member.password});assert.equal(memberLogin.status,200);
@@ -86,16 +103,17 @@ try {
  await signIn(accounts.creator);
  await page.goto(uiBase+'/projects/new');
  const next=()=>page.getByRole('button',{name:'Continue',exact:true}).click();
+ await inspectStep(1);
  await page.locator('#projectName').fill('V2 wizard '+suffix);
  await page.getByText('Optional project brief',{exact:true}).click();
  for(const [id,value] of [['projectGoal','Saved brief'],['requirements','Requirements'],['projectScope','Scope'],['deliverables','Deliverables'],['successCriteria','Success criteria']])await page.locator('#'+id).fill(value);
  await page.locator('#startDate').fill('2026-12-02');await page.locator('#targetDate').fill('2026-12-20');
  await next();await page.getByRole('heading',{name:'Management Methodology',exact:true}).waitFor();
  const agile=page.getByRole('button',{name:/Agile Planning/});assert(await agile.isDisabled());
- assert.equal(await page.getByRole('button',{name:/Visual board/}).count(),0);
+ assert.equal(await page.getByRole('button',{name:/Visual board/}).count(),0);await inspectStep(2);
  await next();await page.getByRole('heading',{name:'Work Structure',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Enable Tasks',{exact:true}).count(),0);assert.equal(await page.getByLabel('Enable Bugs',{exact:true}).count(),0);
- await page.getByLabel('Enable Epics',{exact:true}).check();await page.getByLabel('Enable Stories',{exact:true}).check();
+ await page.getByLabel('Enable Epics',{exact:true}).check();await page.getByLabel('Enable Stories',{exact:true}).check();await inspectStep(3);
  // Mutate the outgoing request once: the real V2 backend must reject it, and the wizard retries the persisted ID.
  let rejectTypes=true;
  await page.route(apiBase+'projects/*/configuration',async route=>{
@@ -126,17 +144,17 @@ try {
  await page.locator('#memberResponsibility').selectOption('DEVELOPER');
  const add=responseFor(r=>r.url().endsWith('/members')&&r.request().method()==='POST');await page.getByRole('button',{name:'Add to project',exact:false}).click();assert.equal((await add).status(),201);
  await page.locator('.added-list').getByText('Demo member',{exact:true}).waitFor();
- pass('Core/optional types persisted; real eligible user and required MEMBER responsibility assignment');
+ await inspectStep(4);pass('Core/optional types persisted; real eligible user and required MEMBER responsibility assignment');
  let patches=0;const observe=r=>{if(r.method()==='PATCH'&&r.url().endsWith('/configuration'))patches++;};page.on('request',observe);
  await page.reload();await page.locator('#approvedEmployee').waitFor();assert.equal(patches,0);assert.equal(creates,1);
  await page.locator('.added-list').getByText('Demo member',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Back',exact:true}).click();await next();await page.locator('#approvedEmployee').waitFor();assert.equal(creates,1);
  await next();await page.getByRole('heading',{name:'Review',exact:true}).waitFor();
  await page.getByText('Simple Tasking',{exact:true}).waitFor();await page.getByText(/This project is saved/).waitFor();
- await page.getByText(/Demo member · MEMBER DEVELOPER/).waitFor();await noNewWorkspace('Review');
+ await page.getByText(/Demo member · MEMBER DEVELOPER/).waitFor();await noNewWorkspace('Review');await inspectStep(5);await page.locator('.review-brief summary').click();for(const text of ['Saved brief','Requirements','Scope','Deliverables','Success criteria'])await page.locator('.review-brief dd').getByText(text,{exact:true}).waitFor();await page.locator('.review-brief summary').click();
  await next();await page.getByRole('heading',{name:'Views and Launch',exact:true}).waitFor();
  await page.getByLabel('Enable List view',{exact:true}).check();await page.getByLabel('Enable Board view',{exact:true}).check();
- await page.getByText(/Calendar and Gantt/).waitFor();
+ await page.getByText(/Calendar and Gantt/).waitFor();await inspectStep(6);
  pass('Refresh and back/forward retain one project; Step 5 reviews saved basics, methodology and team; Step 6 selects both views');
  let rejectViews=true;
  await page.unroute(apiBase+'projects/*/configuration');
@@ -162,7 +180,7 @@ try {
  const screenshots=path.join('/private/tmp','worksync-v2-wizard-ui-'+suffix);await fs.mkdir(screenshots,{mode:0o700});await page.screenshot({path:path.join(screenshots,'mobile-views.png'),fullPage:true});
  await page.setViewportSize({width:1280,height:900});await page.screenshot({path:path.join(screenshots,'desktop-views.png'),fullPage:true});
  pass('Views and progress labels fit narrow screens; keyboard-accessible native controls retained');
- console.log('Synthetic UI screenshots: '+screenshots);
+ console.log('Synthetic UI screenshots: '+screenshots);console.log('Wizard redesign screenshots: '+visualShots);
  await launch();await page.waitForURL('**/projects/'+projectId+'/overview');
  await page.locator('.ws-current-project[data-active-project-id="'+projectId+'"]').waitFor();
  cfg=await (await backend('projects/'+projectId+'/configuration',undefined,session.AccessToken)).json();assert.deepEqual([...cfg.enabledViews].sort(),['BOARD','LIST']);assert.deepEqual([...cfg.enabledWorkTypes].sort(),['BUG','EPIC','STORY','TASK']);

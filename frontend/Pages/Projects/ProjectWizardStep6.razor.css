@@ -1,128 +1,27 @@
-
-/* ===== WorkSync design tokens ===== */
-.form-card {
-    --accent: var(--ws-accent, #4F46E5);
-    --accent-hover: #4338CA;
-    --accent-pale: #EEF0FB;
-    --bg: #F4F5F7;
-    --card-bg: #FFFFFF;
-    --text-dark: #1A1A1A;
-    --text-muted: #666D7A;
-    --text-placeholder: #9CA3AF;
-    --border: #E0E2E7;
-    --radius: 8px;
-    --radius-sm: 6px;
-
-    font-family: Roboto, Arial, sans-serif;
-    color: var(--text-dark);
-}
-
-/* ===== Step information ===== */
-.eyebrow {
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--accent);
-    margin: 0 0 6px;
-}
-
-.form-card {
-    width: 100%;
-    box-sizing: border-box;
-    background: var(--card-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 32px;
-}
-
-.form-title {
-    font-size: 22px;
-    font-weight: 700;
-    color: var(--text-dark);
-    margin: 0 0 6px;
-}
-
-.form-subtitle {
-    color: var(--text-muted);
-    font-size: 14px;
-    margin: 0 0 24px;
-    line-height: 1.6;
-}
-
-/* ===== Review grid ===== */
-.review-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-bottom: 20px;
-}
-
-.review-card {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 14px 18px;
-    background: var(--card-bg);
-    min-width: 0;
-}
-
-.review-label {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--accent);
-    margin: 0 0 4px;
-}
-
-.review-value {
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--text-dark);
-    margin: 0;
-    overflow-wrap: anywhere;
-}
-
-/* ===== Information banner ===== */
-.info-banner {
-    background: var(--accent-pale);
-    border-left: 3px solid var(--accent);
-    border-radius: 4px;
-    padding: 12px 16px;
-    font-size: 13px;
-    line-height: 1.6;
-    color: var(--text-dark);
-    margin-bottom: 16px;
-}
-
-/* ===== Error message ===== */
-.error-message {
-    background: #FDECEC;
-    border-left: 3px solid #C62828;
-    border-radius: 4px;
-    padding: 12px 16px;
-    margin-bottom: 16px;
-    color: #C62828;
-    font-size: 13px;
-}
-
-/* ===== Responsive layout ===== */
-@media (max-width: 768px) {
-    .form-card {
-        padding: 24px 20px;
-    }
-
-    .review-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-@media (max-width: 480px) {
-    .form-card {
-        padding: 20px 16px;
-    }
-}
-
-.form-card { font-family: Roboto, Arial, sans-serif; }
-button, input, select, textarea { font: inherit; }
-button, select, input:not([type="checkbox"]) { min-height: 44px; }
-.form-title { font-size: 28px; }
-@media (max-width:600px) { .form-title { font-size:24px; } .form-card { padding:16px; } }
+.review-project { display:flex; align-items:center; gap:14px; background:#f8f7fe; border:1px solid #e7e1f8; border-radius:11px; padding:20px; }
+.review-project>div { min-width:0; }
+.review-project-icon { width:40px; height:40px; flex-shrink:0; display:grid; place-items:center; color:#6750d0; background:#eee8fe; border-radius:10px; }
+h3 { font-size:12px; font-weight:650; color:#4a5b75; margin:0 0 12px; }
+.review-project h3 { font-size:17px; color:#34435d; margin:0 0 10px; overflow-wrap:anywhere; }
+.review-pills { display:flex; flex-wrap:wrap; gap:7px; }
+.review-pills>span { display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border:1px solid #e3dff2; background:white; color:#6a5c99; border-radius:5px; font-size:10px; }
+.review-section { padding:22px 0; border-bottom:1px solid #eceef5; }
+.review-dates { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+dt { font-size:11px; color:#5e6b82; margin-bottom:5px; }
+dd { font-size:12px; color:#40516c; line-height:1.7; overflow-wrap:anywhere; white-space:pre-wrap; margin:0; }
+.review-brief { border-bottom:1px solid #eceef5; }
+.review-brief summary { padding:20px 0; color:#53617a; font-size:12px; font-weight:600; cursor:pointer; }
+.review-brief dl { display:grid; gap:16px; padding-bottom:20px; }
+.review-section-heading { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.review-section-heading h3 { margin:0; }
+.review-section-heading>span { color:#6f61a9; background:#f0edf9; border-radius:5px; font-size:10px; padding:3px 7px; }
+.review-team { display:grid; gap:8px; list-style:none; padding:0; margin:0; }
+.review-team li { background:#fafbfe; border:1px solid #e9ecf3; padding:12px 14px; border-radius:7px; font-size:12px; color:#5c6a83; overflow-wrap:anywhere; }
+@media(max-width:480px) { .review-project { padding:16px; } .review-project-icon { display:none; } }
+.review-project { padding:25px; border:0; border-radius:16px; background:radial-gradient(ellipse at 90% 0%,#7354a5 0%,transparent 58%),#352b4d; color:#fff; }
+.review-project h3 { color:#fff; font-size:23px; letter-spacing:-.5px; }
+.review-project-icon { background:#ffffff17; border:1px solid #ffffff20; color:#e4d5fc; width:47px; height:47px; border-radius:14px; }
+.review-project .review-pills>span { background:#ffffff10; color:#e8dcf7; border:1px solid #ffffff24; }
+.review-section { padding:25px 0; border-color:#eee8f3; }
+.review-dates>div { background:#faf8fc; border:1px solid #f0eaf7; padding:15px; border-radius:10px; }
+.review-team li { border-color:#eee7f5; background:#fcfafd; border-radius:9px; }

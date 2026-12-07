@@ -1,5 +1,6 @@
 namespace Worksync.Frontend.Models.Projects.Api;
 public class ProjectPreferenceFieldsApi {
+ public string CardPalette {get;set;}=""; public string Density {get;set;}="";
  public string PreferredView {get;set;}="PLANNING";public string LandingPage {get;set;}="PLANNING";
  public PreferenceFiltersApi Filters {get;set;}=new();public string Sort {get;set;}="CREATED_AT_DESC";public string GroupBy {get;set;}="NONE";
 }

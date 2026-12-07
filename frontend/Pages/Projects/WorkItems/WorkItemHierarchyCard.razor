@@ -1,0 +1,82 @@
+@using Worksync.Frontend.Models.WorkItems.Api
+@inject WorkItemApiService Work
+@inject ProjectWorkspaceContextLoader Loader
+@inject AuthState ActorState
+@implements IDisposable
+
+<section class="ws-hierarchy @(Compact ? "ws-hierarchy-compact" : "")" aria-label="Work hierarchy" aria-busy="@_loading.ToString().ToLowerInvariant()">
+    @if (!Compact) { <div class="ws-hierarchy-heading"><MudIcon Icon="@Icons.Material.Outlined.AccountTree" Size="Size.Small" /><h2>Work hierarchy</h2></div> }
+    @if (_loading) { <p role="status">Loading work context…</p> }
+    else if (_error is not null) { <p role="alert">@_error</p><MudButton OnClick="LoadAsync" Size="Size.Small">Retry work context</MudButton> }
+    else if (_ancestors.Count == 0)
+    {
+        <div class="ws-hierarchy-standalone"><MudIcon Icon="@Icons.Material.Outlined.TaskAlt" Size="Size.Small" /><strong>@(Item.Type==WorkItemType.TASK?"Standalone Task":Item.Type==WorkItemType.STORY?"Standalone User story":"Project Epic")</strong></div>
+    }
+    else
+    {
+        <ol>
+            @foreach (var ancestor in _ancestors)
+            {
+                <li class="ws-hierarchy-step ws-hierarchy-step-@ancestor.Type.ToString().ToLowerInvariant()"><span class="ws-hierarchy-node-icon" aria-hidden="true"><MudIcon Icon="@NodeIcon(ancestor.Type)" Size="Size.Small" /></span><div><span class="ws-hierarchy-label">@Label(ancestor.Type)</span><a href="@ProjectWorkNavigation.DetailLink(ProjectId,ancestor.Id,ReturnTo)">@ancestor.Title</a></div></li>
+            }
+            @if (!Compact) { <li class="ws-hierarchy-step ws-hierarchy-current" aria-current="location"><span class="ws-hierarchy-node-icon" aria-hidden="true"><MudIcon Icon="@NodeIcon(Item.Type)" Size="Size.Small" /></span><div><span class="ws-hierarchy-label">@(IsSubtask?"Subtask":Label(Item.Type))</span><strong>@Item.Title</strong></div></li> }
+        </ol>
+    }
+    @ChildContent
+</section>
+
+@code {
+    [Parameter] public string ProjectId { get; set; } = "";
+    [Parameter] public WorkItemResponse Item { get; set; } = default!;
+    [Parameter] public string? ReturnTo { get; set; }
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private List<WorkItemResponse> _ancestors = new();
+    private (string,Guid,Guid?,WorkItemType)? _loaded;
+    private bool _loading, _disposed;
+    private int _generation;
+    private string? _error;
+    private Guid? _actor;
+    private bool IsSubtask => Item.Type==WorkItemType.TASK && _ancestors.LastOrDefault()?.Type==WorkItemType.TASK;
+    private static string NodeIcon(WorkItemType type)=>type==WorkItemType.EPIC?Icons.Material.Outlined.Layers:type==WorkItemType.STORY?Icons.Material.Outlined.AutoStories:Icons.Material.Outlined.Assignment;
+    private static string Label(WorkItemType type) => type==WorkItemType.STORY?"User story":type==WorkItemType.EPIC?"Epic":"Task";
+    protected override void OnInitialized() { _actor=Loader.CurrentUserId;ActorState.OnChange+=AccountChanged; }
+    private void AccountChanged()
+    {
+        if (_actor==Loader.CurrentUserId && ActorState.IsActiveUser) return;
+        _generation++;_ancestors.Clear();_error="Your account changed. Reopen this work item.";_loading=false;
+        _ = InvokeAsync(StateHasChanged);
+    }
+    protected override async Task OnParametersSetAsync()
+    {
+        var key=(ProjectId,Item.Id,Item.ParentId,Item.Type);
+        if (_loaded==key) return;
+        _loaded=key;await LoadAsync();
+    }
+    private async Task LoadAsync()
+    {
+        var generation=++_generation;var project=ProjectId;var actor=Loader.CurrentUserId;
+        _loading=true;_error=null;_ancestors.Clear();
+        bool Current()=>!_disposed && generation==_generation && project==ProjectId && actor==Loader.CurrentUserId;
+        try
+        {
+            if (!actor.HasValue || !Guid.TryParse(project,out var projectId) || Item.ProjectId!=projectId) { _error="Work context is unavailable.";return; }
+            var nodes=new List<WorkItemResponse>();var visited=new HashSet<Guid>{Item.Id};var child=Item;
+            while(child.ParentId is { } id)
+            {
+                if (nodes.Count>=3 || !visited.Add(id)) { _error="Unable to verify the work hierarchy.";return; }
+                var result=await Work.GetWorkItemAsync(project,id);
+                if (!Current()) return;
+                if (!result.IsSuccess || result.Data is not { } parent || parent.Id!=id || parent.ProjectId!=projectId) { _error="Unable to load the parent context. Please retry.";return; }
+                var valid=child.Type==WorkItemType.STORY ? parent.Type==WorkItemType.EPIC
+                    : child.Type==WorkItemType.TASK && parent.Type is WorkItemType.STORY or WorkItemType.TASK;
+                if (!valid || (parent.Type==WorkItemType.TASK && nodes.Any(n=>n.Type==WorkItemType.TASK))) { _error="Unable to verify the work hierarchy.";return; }
+                nodes.Add(parent);child=parent;
+            }
+            nodes.Reverse();_ancestors=nodes;
+        }
+        catch(Exception) { if(Current())_error="Unable to load work context. Please retry."; }
+        finally { if(Current())_loading=false; }
+    }
+    public void Dispose() { _disposed=true;_generation++;ActorState.OnChange-=AccountChanged; }
+}

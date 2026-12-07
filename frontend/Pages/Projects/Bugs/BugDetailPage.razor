@@ -13,6 +13,7 @@
 
 <PageTitle>Bug Detail · WorkSync</PageTitle>
 
+<div class="bug-detail-screen">
 @if (_isLoading)
 {
     <MudPaper Class="pa-6" Elevation="0" Outlined="true">
@@ -47,79 +48,77 @@ else if (_bug is not null)
         Back to Bugs Queue
     </MudButton>
 
-    <MudGrid Spacing="3">
-        <!-- Left Column: Bug Specs, Role/State Action Bar, Verifications, Audit History -->
-        <MudItem xs="12" md="8">
-            <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true">
-                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3" Wrap="Wrap.Wrap">
-                    <MudStack Row="true" Spacing="1">
-                        <MudChip T="string" Color="@WorkItemUiHelpers.SeverityColor(_bug.Severity)" Variant="Variant.Outlined">
-                            Severity: @_bug.Severity
-                        </MudChip>
-                        @if (_bug.Priority.HasValue)
-                        {
-                            <MudChip T="string" Color="@WorkItemUiHelpers.PriorityColor(_bug.Priority)" Variant="Variant.Outlined">
-                                Priority: @_bug.Priority
-                            </MudChip>
-                        }
-                    </MudStack>
-                    <MudChip T="string" Color="@WorkItemUiHelpers.StatusColor(_bug.Status)">
-                        @_bug.Status
-                    </MudChip>
-                </MudStack>
-
-                <h1 class="ws-detail-title">@_bug.Title</h1>
-                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-4">
-                    Affected Area: @_bug.AffectedArea
-                </MudText>
-
-                <MudDivider Class="my-3" />
-
-                <MudStack Spacing="3">
-                    <div>
-                        <MudText Typo="Typo.subtitle2">Reproduction Steps</MudText>
-                        <MudText Typo="Typo.body2" Style="white-space: pre-wrap;">@_bug.ReproductionSteps</MudText>
+    <div class="bug-workflow-layout">
+            <section class="bug-report-panel" aria-label="Original bug report">
+                <header class="bug-report-heading">
+                    <div class="bug-labels"><span class="bug-kind">Bug report</span><span class="bug-status">@_bug.Status.ToString().Replace('_', ' ')</span></div>
+                    <h1>@_bug.Title</h1>
+                    <div class="bug-facts"><span>Area <strong>@_bug.AffectedArea</strong></span><span>Severity <strong>@_bug.Severity</strong></span>@if (_bug.Priority.HasValue){<span>Priority <strong>@_bug.Priority</strong></span>}</div>
+                </header>
+                <div class="bug-report-body">
+                    <section class="bug-evidence-block"><h2>Reproduction steps</h2><p>@_bug.ReproductionSteps</p></section>
+                    <div class="bug-results">
+                        <section class="bug-evidence-block"><h2>Expected result</h2><p>@_bug.ExpectedResult</p></section>
+                        <section class="bug-evidence-block"><h2>Actual result</h2><p>@_bug.ActualResult</p></section>
                     </div>
-                    <div>
-                        <MudText Typo="Typo.subtitle2">Expected Result</MudText>
-                        <MudText Typo="Typo.body2" Style="white-space: pre-wrap;">@_bug.ExpectedResult</MudText>
-                    </div>
-                    <div>
-                        <MudText Typo="Typo.subtitle2">Actual Result</MudText>
-                        <MudText Typo="Typo.body2" Style="white-space: pre-wrap;">@_bug.ActualResult</MudText>
-                    </div>
-
                     @if (_bug.TriageOutcome.HasValue || !string.IsNullOrWhiteSpace(_bug.TriageReason))
                     {
-                        <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="background-color: #fafbfd;">
-                            <MudText Typo="Typo.subtitle2">Triage Decision</MudText>
-                            <MudText Typo="Typo.body2">
-                                Outcome: <strong>@(_bug.TriageOutcome?.ToString() ?? "—")</strong>
-                            </MudText>
-                            @if (!string.IsNullOrWhiteSpace(_bug.TriageReason))
-                            {
-                                <MudText Typo="Typo.body2">Reason: @_bug.TriageReason</MudText>
-                            }
-                        </MudPaper>
+                        <section class="bug-evidence-block bug-triage"><h2>Triage decision</h2><span class="bug-status">@(_bug.TriageOutcome?.ToString() ?? "—")</span>@if (!string.IsNullOrWhiteSpace(_bug.TriageReason)){<p>@_bug.TriageReason</p>}</section>
                     }
+                </div>
+            </section>
+        <aside class="bug-people" aria-label="Bug people and details">
+            <MudPaper Class="bug-people-panel pa-5" Elevation="0" Outlined="true">
+                <MudText Typo="Typo.h6" Class="mb-3">People &amp; details</MudText>
+                <MudStack Spacing="3">
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Reporter</MudText>
+                        <MudText Typo="Typo.body2">@WorkItemUiHelpers.ResolveUserName(_bug.ReporterId, _members)</MudText>
+                    </div>
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Assigned Fixer</MudText>
+                        <MudText Typo="Typo.body2">@WorkItemUiHelpers.ResolveUserName(_bug.FixerId, _members)</MudText>
+                    </div>
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Independent Verifier</MudText>
+                        <MudText Typo="Typo.body2">@WorkItemUiHelpers.ResolveUserName(_bug.VerifierId, _members)</MudText>
+                    </div>
+
+                    @if (_bug.RelatedWorkItemId.HasValue)
+                    {
+                        <div>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Related Work Item</MudText>
+                            <MudLink Href="@($"/projects/{ProjectId}/work-items/{_bug.RelatedWorkItemId.Value}")">
+                                View Related Work Item
+                            </MudLink>
+                        </div>
+                    }
+
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Reported At</MudText>
+                        <MudText Typo="Typo.body2">@_bug.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</MudText>
+                    </div>
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Last Updated</MudText>
+                        <MudText Typo="Typo.body2">@_bug.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</MudText>
+                    </div>
                 </MudStack>
             </MudPaper>
-
-            <section class="ws-panel pa-4 mb-4" aria-label="Bug participants and submitted evidence">
-                <h2>People and fix evidence</h2>
-                <p>Reported by @WorkItemUiHelpers.ResolveUserName(_bug.ReporterId, _members) · Fixer: @WorkItemUiHelpers.ResolveUserName(_bug.FixerId, _members) · Verifier: @WorkItemUiHelpers.ResolveUserName(_bug.VerifierId, _members)</p>
+        </aside>
+        <section class="bug-next-step" aria-label="Current bug next step">
+            <header class="bug-next-heading"><span class="bug-kind">Next step</span><h2>@NextStepTitle</h2><p>@NextStepDescription</p></header>
+            <section class="bug-fix-evidence" aria-label="Submitted fix evidence">
+                <h2>Fix evidence</h2>
                 @if (_history.Where(h => h.Action == "FIX_SUBMITTED").OrderByDescending(h => h.CreatedAt).FirstOrDefault() is { } evidence)
                 {
-                    <h3>Latest submitted fix evidence</h3>
-                    <p class="ws-evidence">@evidence.Details</p>
+                    <p class="bug-evidence-text">@evidence.Details</p>
                 }
-                else { <p>No submitted fix evidence is available.</p> }
+                else { <p class="bug-muted">No fix has been submitted yet.</p> }
             </section>
-            <!-- Role & State-Aware Action Bar -->
             @if (!WorkspaceLoader.IsArchived && HasAnyAvailableAction)
             {
-                <MudPaper Class="pa-5 mb-4" Elevation="0" Outlined="true">
-                    <MudText Typo="Typo.h6" Class="mb-3">Lifecycle Actions</MudText>
+                <MudPaper Class="bug-actions-panel pa-5 mb-4" Elevation="0" Outlined="true">
+
 
                     @if (!string.IsNullOrWhiteSpace(_actionError))
                     {
@@ -131,7 +130,7 @@ else if (_bug is not null)
                         @if (CanTriage)
                         {
                             <MudPaper Class="pa-4" Elevation="0" Outlined="true">
-                                <MudText Typo="Typo.subtitle1" Class="mb-2">1. Triage Bug</MudText>
+                                <MudText Typo="Typo.subtitle1" Class="mb-2">Triage Bug</MudText>
                                 <MudStack Spacing="2">
                                     <MudRadioGroup T="TriageOutcome" @bind-Value="_triageModel.Outcome">
                                         <MudRadio T="TriageOutcome" Value="TriageOutcome.ACCEPTED" Color="Color.Success">Accepted</MudRadio>
@@ -363,6 +362,8 @@ else if (_bug is not null)
                 </MudPaper>
             }
 
+        </section>
+        <section class="bug-history" aria-label="Bug history">
             <!-- Verification Attempts -->
             <details class="ws-panel ws-details pa-5 mb-4"><summary>Verification Attempts (@_verifications.Count)</summary>
 
@@ -439,49 +440,11 @@ else if (_bug is not null)
                     </MudStack>
                 }
             </details>
-        </MudItem>
-
-        <!-- Right Column: People & Metadata -->
-        <MudItem xs="12" md="4">
-            <MudPaper Class="pa-5" Elevation="0" Outlined="true">
-                <MudText Typo="Typo.h6" Class="mb-3">People &amp; Metadata</MudText>
-                <MudStack Spacing="3">
-                    <div>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Reporter</MudText>
-                        <MudText Typo="Typo.body2">@WorkItemUiHelpers.ResolveUserName(_bug.ReporterId, _members)</MudText>
-                    </div>
-                    <div>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Assigned Fixer</MudText>
-                        <MudText Typo="Typo.body2">@WorkItemUiHelpers.ResolveUserName(_bug.FixerId, _members)</MudText>
-                    </div>
-                    <div>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Independent Verifier</MudText>
-                        <MudText Typo="Typo.body2">@WorkItemUiHelpers.ResolveUserName(_bug.VerifierId, _members)</MudText>
-                    </div>
-
-                    @if (_bug.RelatedWorkItemId.HasValue)
-                    {
-                        <div>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">Related Work Item</MudText>
-                            <MudLink Href="@($"/projects/{ProjectId}/work-items/{_bug.RelatedWorkItemId.Value}")">
-                                View Related Work Item
-                            </MudLink>
-                        </div>
-                    }
-
-                    <div>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Reported At</MudText>
-                        <MudText Typo="Typo.body2">@_bug.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</MudText>
-                    </div>
-                    <div>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Last Updated</MudText>
-                        <MudText Typo="Typo.body2">@_bug.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</MudText>
-                    </div>
-                </MudStack>
-            </MudPaper>
-        </MudItem>
-    </MudGrid>
+        </section>
+    </div>
 }
+
+</div>
 
 @code {
     [SupplyParameterFromQuery(Name="returnTo")] public string? ReturnTo {get;set;}
@@ -549,6 +512,30 @@ else if (_bug is not null)
         && _bug.VerifierId == CurrentUserId
         && _bug.FixerId != CurrentUserId
         && _bug.Status == WorkItemStatus.READY_FOR_VERIFICATION;
+
+    // Presentation only: existing record-specific checks continue to gate every action.
+    private string NextStepTitle => WorkspaceLoader.IsArchived ? "Historical record"
+        : _bug?.Status == WorkItemStatus.CLOSED ? "Bug closed"
+        : CanVerifyFix ? "Verify the submitted fix"
+        : CanSubmitFix ? "Submit your fix"
+        : CanStartFix ? "Start your fix"
+        : CanTriage ? "Review this report"
+        : CanAssignFixer && !_bug!.FixerId.HasValue ? "Assign a fixer"
+        : CanDesignateVerifier ? "Coordinate the fix"
+        : "Follow the current work";
+
+    private string NextStepDescription => WorkspaceLoader.IsArchived ? "This archived project is read-only."
+        : _bug?.Status == WorkItemStatus.CLOSED ? "This Bug is closed. The report, evidence and history remain available."
+        : CanVerifyFix ? "Review the report and fix evidence, then record your verification outcome."
+        : CanSubmitFix ? "Describe the fix and provide any supporting reference for independent verification."
+        : CanStartFix ? "You are the assigned fixer. Start work when you are ready."
+        : CanTriage ? "Review the evidence and record a triage decision."
+        : CanAssignFixer && !_bug!.FixerId.HasValue ? "Choose an eligible participant to investigate and fix this Bug."
+        : CanDesignateVerifier ? "Review the assignment and designate an independent verifier."
+        : _bug?.Status == WorkItemStatus.READY_FOR_VERIFICATION ? "The submitted fix is awaiting its designated independent verifier."
+        : _bug?.Status == WorkItemStatus.IN_PROGRESS ? "The assigned fixer is working on this Bug."
+        : _bug?.Status == WorkItemStatus.ASSIGNED ? "The Bug is assigned and waiting for work to begin."
+        : "No action is available to you at this stage.";
 
     private bool HasAnyAvailableAction =>
         CanTriage || CanAssignFixer || CanDesignateVerifier || CanStartFix || CanSubmitFix || CanVerifyFix;

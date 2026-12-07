@@ -990,3 +990,234 @@ select.ws-simple-input { padding-right:30px; cursor:pointer; }
 /* Views presents work without navigating into planning/edit forms. */
 .ws-tracking-screen .ws-tracking-title,.ws-tracking-screen .ws-plan-context-link .ws-work-open { color:#32425b; text-decoration:none; cursor:default; }
 .ws-tracking-screen .ws-tracking-title { font-weight:600; }
+
+.ws-subtask-editor { border:1px solid #e3e8f1; border-radius:12px; padding:16px; margin:0 0 14px; min-width:0; }
+.ws-subtask-editor legend { padding:0 6px; font-weight:600; color:#35445e; font-size:13px; }
+.ws-subtask-remove { background:none; border:0; color:#a12837; padding:8px 0; cursor:pointer; }
+
+/* Hierarchy and child work stay readable without repeating the full work table. */
+.ws-child-cards { display:grid; gap:10px; }
+.ws-child-card { display:flex; align-items:flex-start; gap:12px; padding:16px; border:1px solid #e6e9f1; border-radius:10px; background:#fff; min-width:0; }
+.ws-child-symbol { display:grid; place-items:center; background:#f2efff; color:#6451cc; border-radius:8px; width:30px; height:30px; flex-shrink:0; }
+.ws-child-copy { flex:1; min-width:0; }
+.ws-child-title { font-size:13px; font-weight:650; color:#243149; overflow-wrap:anywhere; text-decoration:none; }
+.ws-child-title:hover { text-decoration:underline; }
+.ws-child-description { font-size:12px; color:#5c6a82; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; margin-top:6px; }
+.ws-child-meta { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:9px; font-size:11px; color:#5c6a82; }
+.ws-child-status { padding:3px 8px; background:#f2f4f9; border-radius:5px; color:#45516a; }
+.ws-child-card>.ws-plan-open { flex-shrink:0; min-height:32px; font-size:12px; }
+.ws-legacy-context { margin-top:20px; border-top:1px solid #e8ebf3; padding-top:14px; }
+.ws-legacy-context summary { cursor:pointer; font-size:12px; font-weight:600; color:#5c6a82; }
+.ws-legacy-context summary span { margin-left:6px; }
+.ws-legacy-context>p { margin-top:12px; font-size:12px; color:#5c6a82; }
+.ws-subtask-editor { position:relative; background:#fafbfe; padding-top:12px; }
+.ws-subtask-editor .ws-subtask-remove { position:absolute; right:10px; top:0; padding:5px; border-radius:6px; color:#66738a; }
+.ws-subtask-editor .ws-subtask-remove:hover { background:#eceff6; }
+.ws-subtask-editor .ws-simple-description { min-height:76px; }
+@media(max-width:600px) { .ws-child-card { padding:12px; gap:9px; flex-wrap:wrap; } .ws-child-card>.ws-plan-open { margin-left:39px; } .ws-child-copy { flex-basis:calc(100% - 40px); } }
+
+.ws-plan-hierarchy { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.ws-plan-hierarchy li { display:flex; align-items:baseline; gap:8px; min-width:0; }
+.ws-plan-hierarchy-kind { font-size:10px; color:#657189; min-width:56px; white-space:nowrap; }
+.ws-plan-hierarchy a { overflow-wrap:anywhere; }
+.ws-plan-standalone { color:#657189; font-size:12px; }
+.ws-plan-other-link { display:flex; gap:8px; align-items:baseline; padding-top:7px; margin-top:7px; border-top:1px dashed #e4e8f0; }
+.ws-plan-other-link>span { color:#748097; font-size:10px; white-space:nowrap; }
+.ws-plan-context-error { display:block; color:#88620c; font-size:11px; margin:5px 0; }
+.ws-plan-table .ws-plan-type { min-width:54px; width:auto; flex-shrink:0; padding-inline:7px; }
+
+/* Team membership dialogs: portal styling scoped to this dialog class only. */
+.mud-dialog.ws-membership-dialog{border-radius:20px;border:1px solid #e4e6ef;box-shadow:0 24px 90px #17203b30;max-width:480px;animation:ws-member-dialog-in .18s ease-out}
+.ws-membership-dialog .mud-dialog-title{padding:24px 24px 18px}.ws-membership-dialog .mud-dialog-content{padding:0 24px 20px}.ws-membership-dialog .mud-typography-h6{font-size:19px;font-weight:700;letter-spacing:-.3px;color:#243049}
+@keyframes ws-member-dialog-in{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.mud-dialog.ws-membership-dialog{animation:none}.ws-membership-dialog *{transition:none!important}}
+@media(max-width:480px){.mud-dialog.ws-membership-dialog{margin:16px;width:calc(100% - 32px)}.ws-membership-dialog .mud-dialog-title{padding:20px 18px 16px}.ws-membership-dialog .mud-dialog-content{padding:0 18px 18px}}
+
+/* Workspace navigation: one project-switch control and a more legible brand. */
+.ws-sidebar .ws-logo-area{padding:24px 22px 22px;min-height:99px}
+.ws-sidebar .ws-logo-area>a{width:100%;border-radius:6px}
+.ws-sidebar .ws-sidebar-logo{width:204px;max-width:100%;height:auto;max-height:none;object-fit:contain}
+.ws-sidebar .ws-side-scroll{padding:0 12px 20px;scrollbar-width:thin}
+.ws-sidebar .ws-current-project{border:0;margin:0 2px 8px;padding:0}
+.ws-sidebar .ws-switch-project{display:flex;flex-direction:column;align-items:stretch;gap:13px;padding:15px 15px 12px;border:1px solid #e3e6f0;border-radius:14px;background:#f8f9fd;color:#25334a;text-decoration:none;transition:border-color .15s,background .15s;min-width:0}
+.ws-sidebar .ws-switch-project:hover{background:#f2f1fc;border-color:#c9c1ee;text-decoration:none}
+.ws-sidebar .ws-project-switch-label{font-size:9px;letter-spacing:1px;text-transform:uppercase;font-weight:700;color:#748098}
+.ws-sidebar .ws-project-switch-identity{display:flex;align-items:center;gap:11px;min-width:0}
+.ws-sidebar .ws-project-switch-icon{width:37px;height:37px;border-radius:11px;flex-shrink:0;display:grid;place-items:center;background:#eae6ff;color:#6249d5}
+.ws-sidebar .ws-project-switch-text{min-width:0;flex:1}
+.ws-sidebar .ws-current-project-heading{display:block;line-height:1.4}
+.ws-sidebar .ws-current-project-heading strong{display:block;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-sidebar .ws-current-role{margin:4px 0 0;font-size:11px;color:#65748a;line-height:1.4}
+.ws-sidebar .ws-project-switch-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px;border-top:1px solid #e5e8f1;color:#6550d5;font-size:11px;font-weight:650}
+.ws-sidebar .ws-project-switch-footer .mud-icon-root{width:17px;height:17px}
+.ws-sidebar .ws-nav-label{padding:19px 14px 7px;color:#7b8599;font-size:9px;letter-spacing:1.15px}
+.ws-sidebar .ws-nav-link{position:relative;border-radius:10px;padding:11px 13px;gap:12px;margin:3px 0;font-size:12px;min-height:43px;color:#4c5a70;line-height:1.5}
+.ws-sidebar .ws-nav-link>.mud-icon-root{width:19px;height:19px;flex-shrink:0;color:#748098}
+.ws-sidebar .ws-nav-link:hover{background:#f5f6fb;color:#293952}
+.ws-sidebar .ws-nav-link.active,.ws-sidebar .ws-nav-link.ws-is-active{border-radius:10px;background:#eeebff!important;color:#5740d0!important;font-weight:650}
+.ws-sidebar .ws-nav-link.active>.mud-icon-root,.ws-sidebar .ws-nav-link.ws-is-active>.mud-icon-root{color:#6249d5}
+.ws-sidebar .ws-side-bottom{padding:10px 12px 14px;border-color:#edf0f5}
+.ws-sidebar .ws-side-bottom .ws-nav-link{font-size:12px;min-height:40px}
+.ws-sidebar a:focus-visible,.ws-sidebar button:focus-visible{outline:2px solid #7057dc;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.ws-sidebar .ws-switch-project,.ws-sidebar .ws-nav-link{transition:none}}
+
+/* Top bar: page context on the left, authenticated account on the right. */
+.ws-topbar .ws-greeting{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#33415a;font-size:13px!important;font-weight:650!important}
+.ws-topbar .ws-topbar-account{display:inline-flex;align-items:center;gap:9px;margin-left:auto;padding:5px 7px 5px 5px;border-radius:24px;color:#506079;text-decoration:none;flex-shrink:0;font-size:12px}
+.ws-topbar .ws-topbar-account:hover{background:#f5f3fd;color:#5740ca}
+.ws-topbar-avatar{display:grid;place-items:center;width:33px;height:33px;border-radius:50%;background:#eeebff;color:#6048ca;font-size:11px;font-weight:750;flex-shrink:0}
+.ws-topbar-name{max-width:160px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ws-topbar .ws-topbar-account:focus-visible{outline:2px solid #7057dc;outline-offset:2px}
+@media(max-width:700px){.ws-topbar .ws-topbar-account{display:inline-flex;margin-left:auto;gap:0;padding:4px}.ws-topbar-name{display:none}.ws-topbar .ws-greeting{font-size:12px!important}.ws-topbar-avatar{width:31px;height:31px}}
+
+/* Only the specialized Bug reporting dialog uses these portal dimensions. */
+.mud-dialog.ws-bug-report-dialog{border:1px solid #e3e6ef;border-radius:19px;max-width:640px;max-height:calc(100dvh - 40px);box-shadow:0 24px 80px #1d294033}
+.ws-bug-report-dialog .mud-dialog-title{padding:22px 24px 19px}.ws-bug-report-dialog .mud-dialog-content{padding:0!important;overflow-y:auto}.ws-bug-report-dialog .mud-typography-h6{font-size:19px;font-weight:700;color:#27364e;letter-spacing:-.3px}
+@media(max-width:600px){.mud-dialog.ws-bug-report-dialog{margin:12px;width:calc(100% - 24px);max-height:calc(100dvh - 24px)}.ws-bug-report-dialog .mud-dialog-title{padding:18px}}
+
+/* Planning actions and compact, non-interactive hierarchy summaries. */
+.ws-plan-heading .ws-page-header{margin-bottom:18px}.ws-plan-heading .ws-plan-create-actions{gap:9px!important;flex-wrap:wrap;justify-content:flex-end}.ws-plan-heading .ws-plan-create-task{font-size:12px;min-height:40px;border-radius:9px;padding:9px 16px}.ws-plan-heading .ws-plan-structure-menu>.mud-button-root{font-size:12px;min-height:40px;border-radius:9px;padding:8px 13px;border-color:#dce0ec;background:#fff;color:#53617a}.ws-plan-structure-popover{border:1px solid #e1e4ed;border-radius:12px!important;box-shadow:0 12px 36px #26314d1a!important;margin-top:7px}.ws-plan-structure-list{min-width:242px;padding:6px!important}.ws-plan-structure-list .mud-menu-item{border-radius:8px;min-height:62px;padding:10px 13px}.ws-plan-structure-list .mud-list-item-icon{min-width:33px;color:#7755bc}.ws-plan-option-copy{display:flex;flex-direction:column;gap:4px}.ws-plan-option-copy strong{font-size:12px;font-weight:650;color:#34435d}.ws-plan-option-copy small{font-size:10px;color:#64748b}.ws-plan-structure-list .mud-menu-item:hover{background:#f5f2fc}
+.ws-plan-table .ws-plan-hierarchy-col{width:150px;min-width:125px}.ws-plan-context-summary{display:inline-flex;align-items:center;min-height:25px;padding:4px 8px;border:1px solid #e7e2f1;border-radius:6px;background:#f7f4fc;color:#68528e;font-size:11px;line-height:1.4;white-space:nowrap}.ws-plan-context .ws-plan-standalone{font-size:11px;color:#64748b;font-weight:400}.ws-plan-toolbar{min-height:58px}.ws-plan-heading .mud-menu .mud-button-end-icon{margin-left:8px}
+@media(max-width:700px){.ws-plan-heading .ws-page-actions{width:100%}.ws-plan-heading .ws-plan-create-actions{justify-content:flex-start}.ws-plan-structure-list{min-width:220px}}
+
+/* Shared interaction palette: one brand purple, slate structure, semantic statuses. */
+:root{--ws-brand:#6366f1;--ws-brand-hover:#4f46e5;--ws-brand-wash:#eef2ff;--ws-text:#1e293b;--ws-text-secondary:#475569;--ws-line:#cbd5e1;--ws-table-heading:#f5f7fb}
+.ws-app{--ws-accent:var(--ws-brand);--ws-ink:var(--ws-text);--ws-muted:var(--ws-text-secondary);--ws-border:#d8dfea}
+.ws-sidebar .ws-nav-link{color:#334155;font-weight:550}.ws-sidebar .ws-nav-link>.mud-icon-root{color:#52627b}
+.ws-sidebar .ws-nav-link:hover{background:var(--ws-brand-wash);color:var(--ws-brand-hover)}
+.ws-sidebar .ws-nav-link.active,.ws-sidebar .ws-nav-link.ws-is-active{background:var(--ws-brand)!important;color:#fff!important;font-weight:650}
+.ws-sidebar .ws-nav-link.active>.mud-icon-root,.ws-sidebar .ws-nav-link.ws-is-active>.mud-icon-root{color:#fff}
+.ws-sidebar .ws-nav-label{color:#52627b}.ws-sidebar .ws-switch-project{background:#fff;border-color:var(--ws-line)}
+.ws-sidebar .ws-switch-project:hover{background:#fff;border-color:var(--ws-brand)}
+.ws-sidebar .ws-project-switch-label,.ws-sidebar .ws-current-role{color:#475569}
+.ws-sidebar .ws-project-switch-icon{background:var(--ws-brand-wash);color:var(--ws-brand-hover)}
+.ws-sidebar .ws-project-switch-footer{border:1px solid var(--ws-brand);background:#fff;color:var(--ws-brand-hover);padding:10px 12px;border-radius:8px;font-size:12px}
+.ws-sidebar .ws-switch-project:hover .ws-project-switch-footer{background:var(--ws-brand-wash);border-color:var(--ws-brand-hover)}
+.ws-topbar-avatar{background:var(--ws-brand-wash);color:var(--ws-brand-hover)}
+.ws-app :is(.ws-plan-tabs button[aria-pressed=true],.ws-view-tabs a.active,.ws-view-tabs a[aria-current=page]){color:var(--ws-brand-hover);border-bottom-color:var(--ws-brand);font-weight:700}
+.ws-app .ws-scope-switch button[aria-pressed=true]{background:var(--ws-brand);color:#fff;font-weight:650}
+.ws-app :is(.ws-compact-select,.ws-bug-toolbar select.ws-simple-input){border-color:var(--ws-line);background-color:#fff;color:var(--ws-text);font-weight:550}
+.ws-app :is(.ws-compact-select,.ws-bug-toolbar select.ws-simple-input):focus-visible{outline:2px solid var(--ws-brand);outline-offset:2px}
+.ws-app .ws-plan-heading .ws-plan-structure-menu>.mud-button-root{border-color:var(--ws-line);color:var(--ws-text-secondary);background:#fff;font-weight:650}
+.ws-plan-structure-list .mud-list-item-icon{color:var(--ws-brand)}
+.ws-plan-structure-list .ws-plan-option-copy strong{color:var(--ws-text)}
+.ws-plan-structure-list .ws-plan-option-copy small{color:var(--ws-text-secondary)}
+.ws-app .ws-plan-context-summary{background:var(--ws-brand-wash);border-color:#c7d2fe;color:var(--ws-brand-hover)}
+.ws-app .ws-plan-open{border-color:var(--ws-line);color:var(--ws-text-secondary);font-weight:650;background:#fff}
+.ws-app .ws-plan-open:hover{background:var(--ws-brand-wash);border-color:var(--ws-brand);color:var(--ws-brand-hover)}
+/* Explicit work tables only; calendar/date-picker and unrelated admin tables are untouched. */
+.ws-app :is(table.ws-plan-table,table.ws-team-table,table.ws-project-table,table.role-table,.ws-testing-table table,.ws-tracking-screen table,.ws-bug-screen table) thead th{background:var(--ws-table-heading);color:#52617a;border-color:#dfe5ef;font-weight:650}
+.ws-app :is(table.ws-plan-table,table.ws-team-table,table.ws-project-table,table.role-table,.ws-testing-table table,.ws-tracking-screen table,.ws-bug-screen table) tbody td{border-top-color:#dce2ed;color:var(--ws-text-secondary)}
+.ws-app .ws-plan-table .ws-work-open,.ws-app .ws-plan-table .ws-work-open:hover{color:var(--ws-text)}
+.ws-app .ws-plan-context .ws-plan-standalone{color:var(--ws-text-secondary)}
+
+/* One tab treatment for task status, Planning categories, work scope and presentation. */
+.ws-app :is(nav,fieldset).ws-work-tabs{display:flex;align-items:stretch;gap:4px;margin:0;padding:0;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin;border:0;border-radius:0}
+.ws-app :is(nav,fieldset).ws-work-tabs>:is(button,a){display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;box-sizing:border-box;min-height:44px;margin:0;padding:10px 14px;border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;color:var(--ws-text-secondary);font-family:inherit;font-size:13px;font-weight:600;line-height:20px;letter-spacing:normal;text-decoration:none;white-space:nowrap;cursor:pointer}
+.ws-app :is(nav,fieldset).ws-work-tabs>:is(button,a):hover:not(:disabled){background:var(--ws-brand-wash);color:var(--ws-brand-hover)}
+.ws-app :is(nav,fieldset).ws-work-tabs>:is(button[aria-pressed=true],a[aria-current=page],a.active){background:transparent;color:var(--ws-brand-hover);border-bottom-color:var(--ws-brand);font-weight:600}
+.ws-app :is(nav,fieldset).ws-work-tabs>:is(button,a):focus-visible{outline:2px solid var(--ws-brand);outline-offset:-3px}
+.ws-app :is(nav,fieldset).ws-work-tabs>button:disabled{cursor:default;opacity:.5}
+@media(max-width:600px){.ws-app :is(nav,fieldset).ws-work-tabs>:is(button,a){padding-inline:12px;font-size:13px;min-height:44px}}
+
+/* Developer and Technical Lead collections share reference-scale typography. */
+.ws-app.ws-compact-workspace .mud-main-content :is(.ws-assigned-table,.role-table,.ws-team-table,.ws-project-table,.ws-plan-table,.ws-tracking-screen table) thead th{background:#f5f7fb;color:#52617a;font-size:10px;font-weight:600;letter-spacing:.04em;padding:13px 20px;border-color:#e7ecf4}
+.ws-app.ws-compact-workspace .mud-main-content :is(.ws-assigned-table,.role-table,.ws-team-table,.ws-plan-table,.ws-tracking-screen table) tbody :is(td,th){font-size:12px;line-height:1.6;font-weight:400;color:#58677f;border-color:#e9edf5;padding:16px 20px}
+.ws-app.ws-compact-workspace .mud-main-content :is(.ws-assigned-task h2,.role-table tbody th a,.ws-team-name,.ws-tracking-title,.ws-plan-table .ws-work-open,.ws-tracking-screen .ws-work-open){font-size:13px;font-weight:600;line-height:1.6;color:#35465f}
+.ws-app.ws-compact-workspace .mud-main-content :is(.ws-assigned-task p,.ws-panel-header p,.ws-team-directory-heading p){font-size:12px;line-height:1.6;color:#64748b}
+.ws-app.ws-compact-workspace .mud-main-content :is(.ws-panel-header h2,.ws-team-directory-heading h2,.ws-assigned-section-heading h2){font-size:15px;font-weight:650;line-height:1.4;color:#2d3c55}
+.ws-app.ws-compact-workspace .mud-main-content :is(.ws-team-role,.role-type,.role-status,.ws-assigned-status,.mud-table .mud-chip){font-size:10px;font-weight:500;line-height:1.6}
+.ws-app.ws-compact-workspace .mud-main-content :is(.ws-team-directory-heading,.role-queue .ws-panel-header,.ws-assigned-section-heading){padding:20px 22px}
+/* Keep Milestones as project checkpoints, presented as a compact read-only collection. */
+.ws-app.ws-compact-workspace .mud-main-content .milestone-heading{background:transparent;border:0;padding:0;min-height:0;border-radius:0;margin-bottom:24px}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-heading-symbol{display:none}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-heading h1{font-size:28px;font-weight:650;letter-spacing:-.6px}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-total{margin-right:0;font-size:11px;border-color:#e2e7f0}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-collection{background:#fff;border:1px solid #e0e5ef;border-radius:13px;overflow:hidden}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-collection-heading{padding:20px 22px;margin:0;border-bottom:1px solid #e9edf5;background:#f9fafc}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-collection-heading h2{font-size:15px;font-weight:650;color:#2d3c55}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-collection-heading>span{font-size:11px;color:#64748b}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-list{gap:0;padding:0;margin:0;list-style:none}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-sequence,.ws-app.ws-compact-workspace .mud-main-content .milestone-list>li::before{display:none}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-card{border:0;border-radius:0;box-shadow:none;padding:16px 22px;gap:18px;background:#fff}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-list>li+li{border-top:1px solid #e9edf5}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-date{background:#f5f7fb;color:#52617a;border:1px solid #e6ebf3;width:52px;padding:7px 4px;border-radius:8px}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-date>strong{font-size:21px;font-weight:600;line-height:1.3}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-date>small,.ws-app.ws-compact-workspace .mud-main-content .milestone-date>span{font-size:9px;color:#64748b}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-card h3{font-size:13px;font-weight:600;color:#35465f}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-card p{font-size:11px;color:#64748b}
+.ws-app.ws-compact-workspace .mud-main-content .milestone-state{font-size:10px;font-weight:500}
+@media(max-width:600px){
+ .ws-app.ws-compact-workspace .mud-main-content .ws-assigned-table tbody :is(td,th){padding:0}
+ .ws-app.ws-compact-workspace .mud-main-content .ws-assigned-table tbody td.ws-assigned-action-cell{padding-top:13px}
+ .ws-app.ws-compact-workspace .mud-main-content :is(.ws-team-directory-heading,.role-queue .ws-panel-header,.ws-assigned-section-heading){padding:17px}
+ .ws-app.ws-compact-workspace .mud-main-content .milestone-card{padding:15px;gap:12px}
+ .ws-app.ws-compact-workspace .mud-main-content .milestone-card-main{min-width:calc(100% - 65px)}
+ .ws-app.ws-compact-workspace .mud-main-content .milestone-heading h1{font-size:24px}
+ .ws-app.ws-compact-workspace .mud-main-content .milestone-collection-heading{padding:17px;gap:10px}
+}
+
+@media(min-width:601px){.ws-app.ws-compact-workspace .mud-main-content .ws-assigned-table tbody :is(td,th){padding:11px 16px}}
+
+/* QA and Developer Bug queues use the same compact collection treatment. */
+.ws-app .mud-main-content .ws-compact-bugs .ws-bugs-list-panel{border:1px solid #e0e5ef;border-radius:13px;overflow:hidden;background:#fff;box-shadow:none}
+.ws-app .mud-main-content .ws-compact-bugs .ws-bugs-list-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:20px 22px}
+.ws-app .mud-main-content .ws-compact-bugs .ws-bugs-list-heading h2{font-size:15px;font-weight:650;line-height:1.4;color:#2d3c55;margin:0 0 7px}
+.ws-app .mud-main-content .ws-compact-bugs .ws-bugs-list-heading .ws-bug-queue-note{margin:0;font-size:12px;color:#64748b;line-height:1.6}
+.ws-app .mud-main-content .ws-compact-bugs .ws-bugs-list-heading>span{background:#f2f5fa;color:#64748b;padding:6px 9px;border-radius:6px;font-size:11px;white-space:nowrap}
+.ws-app .mud-main-content .ws-compact-bugs .mud-table{border-radius:0;box-shadow:none}
+.ws-app .mud-main-content .ws-compact-bugs .mud-table thead th{background:#f5f7fb;color:#52617a;font-size:10px;font-weight:600;letter-spacing:.04em;padding:13px 16px;border-color:#e7ecf4}
+.ws-app .mud-main-content .ws-compact-bugs .mud-table tbody td{font-size:12px;font-weight:400;line-height:1.6;color:#58677f;padding:13px 16px;border-color:#e9edf5}
+.ws-app .mud-main-content .ws-compact-bugs .mud-table .ws-work-open{font-size:13px;font-weight:600;line-height:1.6;color:#35465f;margin-bottom:3px}
+.ws-app .mud-main-content .ws-compact-bugs .ws-tracking-context{font-size:11px;color:#64748b;line-height:1.5}
+.ws-app .mud-main-content .ws-compact-bugs .mud-table .mud-chip{font-size:10px;font-weight:500;line-height:1.6;height:23px;border-radius:5px}
+.ws-app .mud-main-content .ws-compact-bugs .ws-plan-open{min-height:31px;padding:6px 9px;font-size:11px}
+@media(max-width:600px){.ws-app .mud-main-content .ws-compact-bugs .ws-bugs-list-heading{padding:17px;align-items:flex-start;flex-wrap:wrap;gap:10px}.ws-app .mud-main-content .ws-compact-bugs .ws-bugs-list-heading>span{font-size:10px}.ws-app .mud-main-content .ws-compact-bugs .mud-table tbody td{padding:10px 14px}}
+
+/* Owner/Manager work collections match Member tables without restyling management pages. */
+.ws-app.ws-manager-workspace .mud-main-content :is(.ws-assigned-table,.ws-plan-table,.ws-tracking-screen table) thead th{background:#f5f7fb;color:#52617a;font-size:10px;font-weight:600;letter-spacing:.04em;padding:13px 20px;border-color:#e7ecf4}
+.ws-app.ws-manager-workspace .mud-main-content :is(.ws-assigned-table,.ws-plan-table,.ws-tracking-screen table) tbody :is(td,th){font-size:12px;line-height:1.6;font-weight:400;color:#58677f;border-color:#e9edf5;padding:16px 20px}
+.ws-app.ws-manager-workspace .mud-main-content :is(.ws-assigned-task h2,.ws-tracking-title,.ws-plan-table .ws-work-open,.ws-tracking-screen .ws-work-open){font-size:13px;font-weight:600;line-height:1.6;color:#35465f}
+.ws-app.ws-manager-workspace .mud-main-content .ws-assigned-task p{font-size:12px;line-height:1.6;color:#64748b}
+.ws-app.ws-manager-workspace .mud-main-content .ws-assigned-section-heading h2{font-size:15px;font-weight:650;line-height:1.4;color:#2d3c55}
+.ws-app.ws-manager-workspace .mud-main-content :is(.ws-assigned-status,.ws-tracking-screen .mud-chip){font-size:10px;font-weight:500;line-height:1.6}
+.ws-app.ws-manager-workspace .mud-main-content .ws-assigned-section-heading{padding:20px 22px}
+@media(min-width:601px){.ws-app.ws-manager-workspace .mud-main-content .ws-assigned-table tbody :is(td,th){padding:11px 16px}}
+@media(max-width:600px){
+ .ws-app.ws-manager-workspace .mud-main-content .ws-assigned-table tbody :is(td,th){padding:0}
+ .ws-app.ws-manager-workspace .mud-main-content .ws-assigned-table tbody td.ws-assigned-action-cell{padding-top:13px}
+ .ws-app.ws-manager-workspace .mud-main-content .ws-assigned-section-heading{padding:17px}
+}
+
+/* Softer authentication-purple trial for primary actions only, not navigation or statuses. */
+:root{--ws-button-primary:#6366f1;--ws-button-primary-hover:#4f46e5}
+.ws-app .mud-button-root.mud-button-filled-primary:not(:disabled),
+.mud-dialog .mud-button-root.mud-button-filled-primary:not(:disabled),
+.ws-app :is(.overview-primary,.wizard-primary-button,.ws-create-btn),
+.ws-app .role-header-action a{
+ background:var(--ws-button-primary);border-color:var(--ws-button-primary);color:#fff;
+}
+.ws-app .mud-button-root.mud-button-filled-primary:hover:not(:disabled),
+.mud-dialog .mud-button-root.mud-button-filled-primary:hover:not(:disabled),
+.ws-app :is(.overview-primary,.wizard-primary-button,.ws-create-btn):hover:not(:disabled),
+.ws-app .role-header-action a:hover{
+ background:var(--ws-button-primary-hover);border-color:var(--ws-button-primary-hover);color:#fff;
+}
+
+/* Personal member appearance affects overview cards, never statuses, buttons or navigation. */
+.ws-app[data-card-palette=ocean] .role-workspace .ws-metric{--card-fill:#155e75;--card-ink:#fff}
+.ws-app[data-card-palette=ocean] .role-workspace .ws-metric:nth-child(2){--card-fill:#1d4ed8}
+.ws-app[data-card-palette=ocean] .role-workspace .ws-metric:nth-child(3){--card-fill:#4338ca}
+.ws-app[data-card-palette=forest] .role-workspace .ws-metric{--card-fill:#065f46;--card-ink:#fff}
+.ws-app[data-card-palette=forest] .role-workspace .ws-metric:nth-child(2){--card-fill:#115e59}
+.ws-app[data-card-palette=forest] .role-workspace .ws-metric:nth-child(3){--card-fill:#166534}
+.ws-app[data-card-palette=sunset] .role-workspace .ws-metric{--card-fill:#9a3412;--card-ink:#fff}
+.ws-app[data-card-palette=sunset] .role-workspace .ws-metric:nth-child(2){--card-fill:#9d174d}
+.ws-app[data-card-palette=sunset] .role-workspace .ws-metric:nth-child(3){--card-fill:#6b21a8}
+.ws-app[data-density=comfortable] .role-workspace .ws-metric{padding:28px 26px}
+@media(min-width:601px){.ws-app[data-density=comfortable] .mud-main-content :is(.ws-assigned-table,.role-table,.ws-plan-table,.ws-team-table,.ws-tracking-screen table,.ws-testing-table table) tbody :is(td,th){padding:23px 20px}}
+
+/* Plain restores neutral overview cards without changing status or action colors. */
+.ws-app[data-card-palette=plain] .role-workspace .ws-metric{--card-fill:#fff;--card-ink:#334155;border-color:#e0e5ef;box-shadow:0 2px 8px #1e293b05}
+.ws-app[data-card-palette=plain] .role-workspace .role-metric-icon{background:#f1f5f9;color:#64748b}
+.ws-app[data-card-palette=plain] .role-workspace a.ws-metric:hover{border-color:#bfc8d9;box-shadow:0 4px 12px #1e293b09}

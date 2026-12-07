@@ -4,25 +4,26 @@
 @using Worksync.Frontend.Models.Projects
 @using Worksync.Frontend.Components.Projects
 <PageTitle>Project Settings · WorkSync</PageTitle>
-<h1>Project Settings</h1>
+<div class="settings-screen"><header class="settings-heading"><span><MudIcon Icon="@Icons.Material.Outlined.Settings" Size="Size.Small" /> Project management</span><h1>Project Settings</h1><p>Keep the details clear. Stay in control.</p></header>
 @if(Loading){<p role="status">Loading project settings…</p>}
 else if(Project is not null && !Loader.IsViewer && Context.ActivePermissions?.Role==ProjectRole.MANAGER)
 {
     @if(Error is not null){<MudAlert Severity="Severity.Error">@Error</MudAlert>}
     @if(Notice is not null){<MudAlert Severity="Severity.Success">@Notice</MudAlert>}
-    <section class="ws-panel pa-5">
-        <p>Owner: <strong data-testid="project-owner">@OwnerName</strong> · @Project.Status</p>
+    <div class="settings-layout"><section class="settings-details-card"><div class="settings-card-heading"><span class="settings-card-icon"><MudIcon Icon="@Icons.Material.Outlined.Description" /></span><div><h2>Project details</h2><p>Your shared project brief.</p></div></div>
         @if(Loader.IsArchived){<MudAlert Severity="Severity.Info">This project is archived. Details, ownership and membership are read-only. Restore and deletion are not available.</MudAlert>}
         <EditForm Model="@Edit" OnValidSubmit="SaveAsync">
             <DataAnnotationsValidator /><ValidationSummary />
             <ProjectDetailsEditor Model="@Edit" Disabled="@(!CanWrite(ProjectAction.UPDATE_PROJECT_DETAILS)||Saving)" />
-            @if(CanWrite(ProjectAction.UPDATE_PROJECT_DETAILS)){<button type="submit" class="ws-home-primary-button" disabled="@Saving">Save project details</button>}
+            @if(CanWrite(ProjectAction.UPDATE_PROJECT_DETAILS)){<footer class="settings-save"><span>Changes apply to this project.</span><button type="submit" class="ws-home-primary-button" disabled="@Saving">@(Saving?"Saving…":"Save project details")</button></footer>}
         </EditForm>
     </section>
+    <aside class="settings-sidebar"><section class="settings-owner-card"><span class="settings-side-label">PROJECT OWNER</span><div class="settings-owner-person"><span class="settings-owner-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.VerifiedUser" /></span><strong data-testid="project-owner">@OwnerName</strong></div><span class="settings-project-state @(Loader.IsArchived?"is-archived":null)"><span aria-hidden="true"></span>@(Loader.IsArchived?"Archived":"Active project")</span><p>Manage participant roles and access in Team &amp; Access.</p>@if(CanRead(ProjectAction.VIEW_PROJECT_TEAM)){<a href="@($"/projects/{ProjectId}/team")">Team &amp; Access <MudIcon Icon="@Icons.Material.Outlined.ArrowForward" Size="Size.Small" /></a>}</section>
+    @if(CanWrite(ProjectAction.TRANSFER_PROJECT_OWNERSHIP)||CanWrite(ProjectAction.ARCHIVE_PROJECT)){<h2 class="settings-owner-heading">Owner controls</h2>}
     @if(CanWrite(ProjectAction.TRANSFER_PROJECT_OWNERSHIP))
     {
-        <details class="ws-panel ws-details pa-5 mt-4">
-            <summary>Transfer ownership</summary>
+        <details class="settings-control settings-transfer">
+            <summary><span class="settings-control-icon"><MudIcon Icon="@Icons.Material.Outlined.SwapHoriz" /></span><span>Transfer ownership</span><MudIcon Icon="@Icons.Material.Outlined.ExpandMore" Size="Size.Small" /></summary><div class="settings-control-body">
             <p>Choose a different existing Manager. The new Owner must be active. Both accounts remain Managers.</p>
             @if(ManagerError is not null){<MudAlert Severity="Severity.Error">@ManagerError</MudAlert><MudButton OnClick="LoadManagersAsync">Retry Managers</MudButton>}
             <label for="newOwner">New Owner</label>
@@ -30,16 +31,19 @@ else if(Project is not null && !Loader.IsViewer && Context.ActivePermissions?.Ro
                 @foreach(var manager in Managers){<option value="@manager.UserId">@manager.DisplayName</option>}
             </select>
             <label><input id="confirmTransfer" type="checkbox" @bind="ConfirmTransfer" disabled="@Saving" /> I understand I will remain a Manager and lose Owner-only actions.</label>
-            <MudButton Disabled="@(Saving||!ConfirmTransfer||!Guid.TryParse(TargetOwner,out _))" OnClick="TransferAsync">Confirm ownership transfer</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(Saving||!ConfirmTransfer||!Guid.TryParse(TargetOwner,out _))" OnClick="TransferAsync">Confirm ownership transfer</MudButton></div>
         </details>
     }
     @if(CanWrite(ProjectAction.ARCHIVE_PROJECT))
     {
-        <details class="ws-panel ws-details pa-5 mt-4">
-            <summary>Archive project</summary><p>Keep project history and make the project read-only. This application has no restore action.</p>
+        <details class="settings-control settings-archive">
+            <summary><span class="settings-control-icon"><MudIcon Icon="@Icons.Material.Outlined.Archive" /></span><span>Archive project</span><MudIcon Icon="@Icons.Material.Outlined.ExpandMore" Size="Size.Small" /></summary><div class="settings-control-body"><p>Keep project history and make the project read-only. This application has no restore action.</p>
             <label><input id="confirmArchive" type="checkbox" @bind="ConfirmArchive" disabled="@Saving" /> I confirm that this project should be archived.</label>
-            <MudButton Color="Color.Error" Disabled="@(Saving||!ConfirmArchive)" OnClick="ArchiveAsync">Confirm archive</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Error" Disabled="@(Saving||!ConfirmArchive)" OnClick="ArchiveAsync">Confirm archive</MudButton></div>
         </details>
     }
+    </aside></div>
 }
 else if(Error is not null){<MudAlert Severity="Severity.Error">@Error</MudAlert><MudButton OnClick="ReloadAsync">Retry</MudButton>}
+
+</div>

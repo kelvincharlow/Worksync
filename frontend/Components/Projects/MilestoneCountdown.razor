@@ -1,0 +1,10 @@
+@using Worksync.Frontend.Services.Projects
+@{ var timing = MilestoneTiming.Resolve(DueDate, Status, DateOnly.FromDateTime(DateTime.Today)); }
+<span class="milestone-countdown @timing.Tone @(Compact ? "compact" : null)" aria-label="@timing.Description">
+    <strong aria-hidden="true">@timing.Value</strong><span aria-hidden="true">@timing.Caption</span>
+</span>
+@code {
+    [Parameter] public DateOnly DueDate { get; set; }
+    [Parameter] public string Status { get; set; } = "PLANNED";
+    [Parameter] public bool Compact { get; set; }
+}

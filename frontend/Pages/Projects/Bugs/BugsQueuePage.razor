@@ -46,7 +46,7 @@ else
         </MudAlert>
     }
 
-    <div class="ws-bugs-screen ws-tracking-screen">
+    <div class="ws-bugs-screen ws-tracking-screen @(UsesCompactCollection?"ws-compact-bugs":"")">
     <header class="ws-tracking-heading"><div><span class="ws-tracking-eyebrow"><MudIcon Icon="@Icons.Material.Outlined.BugReport" Size="Size.Small" /> Quality workspace</span><h1>Bugs</h1><p>Report, investigate and verify fixes.</p></div>
         @if(WorkspaceLoader.CanReportBug){<MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" OnClick="OpenReportBugDialogAsync">Report Bug</MudButton>}
     </header>
@@ -61,9 +61,9 @@ else
             <option value="ALL">All statuses</option>
             @foreach(var status in WorkItemStatusGroups.BugStatuses){<option value="@status">@System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(status.ToString().Replace("_"," ").ToLowerInvariant())</option>}
         </select></div>
-        <nav class="ws-view-tabs" aria-label="Bug Views presentation"><a href="@BugRoute("list",_page)" aria-current="@(!EffectiveBoard?"page":null)">List</a>@if(WorkspaceLoader.BoardViewEnabled){<a href="@BugRoute("board",_page)" aria-current="@(EffectiveBoard?"page":null)">Board</a>}</nav>
+        <nav class="ws-view-tabs ws-work-tabs" aria-label="Bug Views presentation"><a href="@BugRoute("list",_page)" aria-current="@(!EffectiveBoard?"page":null)">List</a>@if(WorkspaceLoader.BoardViewEnabled){<a href="@BugRoute("board",_page)" aria-current="@(EffectiveBoard?"page":null)">Board</a>}</nav>
     </div>
-    <p class="ws-bug-queue-note">@(BugScope=="assigned"?"Bugs assigned to you to fix.":BugScope=="verification"?"Fixes designated to you for independent verification.":BugScope=="reported"?"Reports submitted by you.":"Project reports and their current progress.")</p>
+    @if(EffectiveBoard||!(UsesCompactCollection)){<p class="ws-bug-queue-note">@(BugScope=="assigned"?"Bugs assigned to you to fix.":BugScope=="verification"?"Fixes designated to you for independent verification.":BugScope=="reported"?"Reports submitted by you.":"Project reports and their current progress.")</p>}
     @if (EffectiveBoard) {
         <div class="ws-bug-board" role="region" tabindex="0" aria-label="Bug lifecycle board; scroll horizontally for all statuses">
             @foreach (var status in WorkItemStatusGroups.BugStatuses) {
@@ -75,7 +75,8 @@ else
             }
         </div>
     } else {
-    <MudPaper Elevation="0" Outlined="true">
+    <MudPaper Elevation="0" Outlined="true" Class="ws-bugs-list-panel">
+        @if(UsesCompactCollection){<div class="ws-bugs-list-heading"><div><h2>@(BugScope=="verification"?"Fixes to verify":BugScope=="assigned"?"My fixes":BugScope=="reported"?"Bugs I reported":"Project bugs")</h2><p class="ws-bug-queue-note">@(BugScope=="assigned"?"Bugs assigned to you to fix.":BugScope=="verification"?"Fixes designated to you for independent verification.":BugScope=="reported"?"Reports submitted by you.":"Project reports and their current progress.")</p></div><span>@_totalElements matching records</span></div>}
         <MudTable Items="VisibleBugs"
                   T="BugResponse"
                   Hover="true"
@@ -146,6 +147,7 @@ else
 }
 
 @code {
+    private bool UsesCompactCollection => WorkspaceLoader.IsQaTester || WorkspaceLoader.IsDeveloper || WorkspaceLoader.IsManagerOrLead;
     [Parameter] public string ProjectId { get; set; } = string.Empty;
     [Parameter] public bool ViewsMode { get; set; }
     [Parameter] public bool BoardMode { get; set; }

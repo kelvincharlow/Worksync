@@ -127,7 +127,15 @@ public class ProjectWorkspaceContextLoader
 
         if (_projectContext.IsSetupProject(projectId) && !activateCompletedSetup)
             return ProjectWorkspaceLoadResult.Fail("Resume project setup before opening this workspace.", 409);
+        ProjectPreferenceApiResponse? personal = null;
+        if (effectivePermissions.Role == ProjectRole.MEMBER) {
+            var appearance = await _projectApi.GetPreferencesAsync(projectId);
+            if (!_authState.IsActiveUser || accountId != _authState.User?.Id)
+                return ProjectWorkspaceLoadResult.Fail("The account changed. Please reopen your workspace.",401);
+            if (appearance.IsSuccess) personal = appearance.Data;
+        }
         _projectContext.SetActiveProject(detail, effectivePermissions, config);
+        if (personal is not null) _projectContext.SetPersonalAppearance(projectId,personal.Preferences.CardPalette,personal.Preferences.Density);
 
         return ProjectWorkspaceLoadResult.Success(detail, effectivePermissions);
     }

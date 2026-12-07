@@ -4,14 +4,15 @@
 @inherits ProjectPageBase
 @using Worksync.Frontend.Models.Projects
 <PageTitle>Milestones · WorkSync</PageTitle>
-<h1>Milestones</h1>
+<div class="milestone-screen">
+<header class="milestone-heading"><div><h1>Milestones</h1><p>Project checkpoints and due dates.</p></div>@if(!Loading && Error is null && !Loader.IsViewer){<span class="milestone-total">@Total @(Total==1?"milestone":"milestones")</span>}</header>
 @if(Loading){<p role="status">Loading milestones…</p>}
 else if(Error is not null){<MudAlert Severity="Severity.Error">@Error</MudAlert><MudButton OnClick="ReloadAsync">Retry</MudButton>}
 else
 {
     @if(PendingAchievement is { } pending)
     {
-        <section class="ws-panel pa-4" role="region" aria-label="Confirm milestone achievement">
+        <section class="milestone-confirm" role="region" aria-label="Confirm milestone achievement">
             <h2>Mark @pending.Title achieved?</h2><p>Achievement is terminal. This milestone cannot be edited or reopened.</p>
             <MudButton Disabled="@Saving" OnClick="()=>PendingAchievement=null">Cancel achievement</MudButton>
             <MudButton Disabled="@Saving" Color="Color.Primary" OnClick="()=>ConfirmAchievementAsync(pending)">Confirm achievement</MudButton>
@@ -27,37 +28,42 @@ else
         @if(Loader.IsArchived){<p>Archived project: milestones are read-only.</p>}
         @if(EditingId is null ? CanWrite(ProjectAction.CREATE_PROJECT_MILESTONE) : CanWrite(ProjectAction.UPDATE_PROJECT_MILESTONE))
         {
-            <details class="ws-panel ws-details pa-4 mt-4" open="@(EditingId is not null)">
-                <summary>@(EditingId is null?"Create milestone":"Edit milestone")</summary>
+            <details class="milestone-editor" open="@(EditingId is not null)">
+                <summary><span class="milestone-add-icon" aria-hidden="true">+</span>@(EditingId is null?"Create milestone":"Edit milestone")<MudIcon Icon="@Icons.Material.Outlined.ExpandMore" Size="MudBlazor.Size.Small" /></summary>
                 <EditForm Model="@Input" OnValidSubmit="SaveAsync"><DataAnnotationsValidator /><ValidationSummary />
-                    <label for="milestoneTitle">Title</label><InputText id="milestoneTitle" class="input" maxlength="200" disabled="@Saving" @bind-Value="Input.Title" />
-                    <label for="milestoneDue">Due date</label><InputDate id="milestoneDue" class="input" disabled="@Saving" @bind-Value="Input.DueDate" />
+                    <div class="milestone-form-field"><label for="milestoneTitle">Title</label><InputText id="milestoneTitle" class="input" maxlength="200" disabled="@Saving" @bind-Value="Input.Title" /></div>
+                    <div class="milestone-form-field"><label for="milestoneDue">Due date</label><InputDate id="milestoneDue" class="input" disabled="@Saving" @bind-Value="Input.DueDate" /></div>
                     <button type="submit" class="ws-home-primary-button" disabled="@Saving">@(EditingId is null?"Create milestone":"Save milestone")</button>
                     @if(EditingId is not null){<MudButton Disabled="@Saving" OnClick="CancelEdit">Cancel milestone edit</MudButton>}
                 </EditForm>
             </details>
         }
-        <section class="ws-panel pa-4">
-            @if(Items.Count==0){<p>No milestones on this page.</p>}
+        <section class="milestone-collection" aria-label="Project milestone list">
+            <div class="milestone-collection-heading"><h2>Project timeline</h2><span>Ordered by due date</span></div>
+            @if(Items.Count==0){<div class="milestone-empty"><span aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.Flag" Size="MudBlazor.Size.Large" /></span><h3>No milestones on this page.</h3><p>Your project checkpoints will appear here.</p></div>}
             else
             {
-                <table class="ws-table"><thead><tr><th>Milestone</th><th>Due date</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-                    @foreach(var item in Items)
-                    {
-                        <tr @key="item.Id"><td>@item.Title</td><td>@item.DueDate.ToString("yyyy-MM-dd")</td><td>@item.Status</td><td>
+                <ol class="milestone-list">
+                @foreach(var item in Items)
+                {
+                    <li @key="item.Id"><article class="milestone-card @(item.Status=="ACHIEVED"?"is-achieved":"is-planned")" data-milestone-id="@item.Id">
+                        <div class="milestone-date" aria-label="@($"Due {item.DueDate:dd MMMM yyyy}")"><span>@item.DueDate.ToString("MMM",System.Globalization.CultureInfo.InvariantCulture)</span><strong>@item.DueDate.ToString("dd")</strong><small>@item.DueDate.Year</small></div>
+                        <div class="milestone-card-main"><span class="milestone-state"><MudIcon Icon="@(item.Status=="ACHIEVED"?Icons.Material.Outlined.TaskAlt:Icons.Material.Outlined.Flag)" Size="MudBlazor.Size.Small" />@(item.Status=="ACHIEVED"?"Achieved":"Planned")</span><h3>@item.Title</h3><div class="milestone-meta"><time datetime="@item.DueDate.ToString("yyyy-MM-dd")">Due @item.DueDate.ToString("dd MMM yyyy")</time><Worksync.Frontend.Components.Projects.MilestoneCountdown DueDate="@item.DueDate" Status="@item.Status" Compact="true" /></div></div>
                         @if(item.Status=="PLANNED"&&CanWrite(ProjectAction.UPDATE_PROJECT_MILESTONE))
                         {
-                            <MudButton Disabled="@Saving" OnClick="()=>BeginEdit(item)">Edit milestone</MudButton>
-                            <MudButton Disabled="@Saving" OnClick="()=>PendingAchievement=item">Mark achieved</MudButton>
+                            <div class="milestone-actions">
+                            <MudButton Disabled="@Saving" StartIcon="@Icons.Material.Outlined.Edit" OnClick="()=>BeginEdit(item)">Edit milestone</MudButton>
+                            <MudButton Disabled="@Saving" StartIcon="@Icons.Material.Outlined.Check" OnClick="()=>PendingAchievement=item">Mark achieved</MudButton>
+                            </div>
                         }
-                        </td></tr>
-                    }
-                </tbody></table>
+                    </article></li>
+                }
+                </ol>
             }
-            <p>Page @(Page+1) · @Total milestones</p>
-            <MudButton Disabled="@(Page==0||Saving)" OnClick="PreviousAsync">Previous milestones</MudButton>
-            <MudButton Disabled="@((long)(Page+1)*Size>=Total||Saving)" OnClick="NextAsync">Next milestones</MudButton>
+            <footer class="milestone-pagination"><span>Page @(Page+1) · @Total @(Total==1?"milestone":"milestones")</span><div><MudButton Disabled="@(Page==0||Saving)" OnClick="PreviousAsync">Previous milestones</MudButton><MudButton Disabled="@((long)(Page+1)*Size>=Total||Saving)" OnClick="NextAsync">Next milestones</MudButton></div></footer>
         </section>
 
     }
 }
+
+</div>

@@ -36,6 +36,8 @@ public static class ProjectNavigation
                 work.Add(new("Planning", Route("planning")));
             if (state.WorkspaceRole != EffectiveWorkspaceRole.QaTester && state.ActiveConfiguration is { } config && (config.ListViewEnabled || config.BoardViewEnabled))
                 work.Add(new("Views", Route("views")));
+            if (state.WorkspaceRole == EffectiveWorkspaceRole.QaTester)
+                work.Add(new("Testing", Route("testing")));
             work.Add(new("Bugs", Route("bugs")));
         }
         groups.Add(new("Work", work));

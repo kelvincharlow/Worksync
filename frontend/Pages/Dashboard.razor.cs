@@ -9,6 +9,7 @@ public partial class Dashboard
 {
     private UserRecord? _profile;
 
+    private List<UserRecord> _pendingAccounts = new();
     private long _pendingCount;
     private long _activeCount;
     private long _rejectedCount;
@@ -54,7 +55,7 @@ public partial class Dashboard
             if (Auth.IsActiveAdmin)
             {
                 var pendingTask = UserApi.GetAdminUsersAsync(
-                    "PENDING_APPROVAL", page: 0, size: 1);
+                    "PENDING_APPROVAL", page: 0, size: 5);
 
                 var activeTask = UserApi.GetAdminUsersAsync(
                     "ACTIVE", page: 0, size: 1);
@@ -80,6 +81,7 @@ public partial class Dashboard
                 if (pendingRes.IsSuccess && pendingRes.Data is not null)
                 {
                     _pendingCount = pendingRes.Data.TotalElements;
+                    _pendingAccounts = pendingRes.Data.Content;
                 }
                 else if (pendingRes.StatusCode != 401)
                 {

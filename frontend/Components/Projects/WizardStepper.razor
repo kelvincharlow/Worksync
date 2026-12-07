@@ -1,45 +1,18 @@
-
 @namespace Worksync.Frontend.Components.Projects
-
-<div class="wizard-stepper">
+<nav class="wizard-stepper" aria-label="Setup progress">
     @foreach (var step in Steps)
     {
         <div aria-current="@(CurrentStep == step.Number ? "step" : null)" aria-label="@($"{step.Number}. {step.Label}")" class="wizard-step @(CurrentStep == step.Number ? "active" : CurrentStep > step.Number ? "completed" : "")">
-            <div class="wizard-step-indicator">
-                @if (CurrentStep > step.Number)
-                {
-                    <span>✓</span>
-                }
-                else
-                {
-                    <span>@step.Number</span>
-                }
-            </div>
-
-            <span class="wizard-step-label">@step.Label</span>
+            <span class="wizard-step-indicator" aria-hidden="true">@if(CurrentStep>step.Number){<MudIcon Icon="@Icons.Material.Outlined.Check" Size="Size.Small" />}else{<MudIcon Icon="@Icon(step.Number)" Size="Size.Small" />}</span>
+            <div class="wizard-step-copy"><span class="wizard-step-label">@ShortLabel(step.Number)</span></div>
         </div>
-
-        @if (step.Number < Steps.Count)
-        {
-            <div class="wizard-step-connector @(CurrentStep > step.Number ? "completed" : "")"></div>
-        }
     }
-</div>
-<p class="wizard-current-step">Step @CurrentStep of @Steps.Count · @Steps.Single(s => s.Number == CurrentStep).Label</p>
-
+</nav>
+<p class="wizard-current-step">Step @CurrentStep of @Steps.Count · @Steps.Single(s=>s.Number==CurrentStep).Label</p>
 @code {
-    [Parameter]
-    public int CurrentStep { get; set; } = 1;
-
-    private readonly List<WizardStep> Steps = new()
-    {
-        new(1, "Project Basics"),
-        new(2, "Management Methodology"),
-        new(3, "Work Structure"),
-        new(4, "Team Members"),
-        new(5, "Review"),
-        new(6, "Views and Launch")
-    };
-
-    private record WizardStep(int Number, string Label);
+    [Parameter] public int CurrentStep { get; set; } = 1;
+    private readonly List<WizardStep> Steps = new() { new(1,"Project Basics"),new(2,"Management Methodology"),new(3,"Work Structure"),new(4,"Team Members"),new(5,"Review"),new(6,"Views and Launch") };
+    private static string ShortLabel(int number)=>number switch {1=>"Basics",2=>"Method",3=>"Structure",4=>"Team",5=>"Review",_=>"Launch"};
+    private static string Icon(int number)=>number switch {1=>Icons.Material.Outlined.FolderOpen,2=>Icons.Material.Outlined.Tune,3=>Icons.Material.Outlined.AccountTree,4=>Icons.Material.Outlined.Groups,5=>Icons.Material.Outlined.FactCheck,_=>Icons.Material.Outlined.RocketLaunch};
+    private record WizardStep(int Number,string Label);
 }

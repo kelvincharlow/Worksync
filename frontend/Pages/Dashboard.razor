@@ -10,20 +10,13 @@
 
 <MudStack Spacing="4">
 
-    <div class="d-flex justify-space-between align-start flex-wrap gap-3">
-
-        @if (Auth.IsActiveAdmin)
-        {
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Outlined.Refresh"
-                       Disabled="@_isLoading"
-                       OnClick="LoadOverviewAsync">
-                @(_isLoading ? "Refreshing…" : "Refresh")
-            </MudButton>
-        }
-
-    </div>
+    @if (Auth.IsActiveAdmin)
+    {
+        <header class="admin-heading">
+            <div><span class="admin-eyebrow">ADMINISTRATION</span><h1>Account overview</h1><p>Accounts, approvals and application oversight.</p></div>
+            <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Outlined.Refresh" Disabled="@_isLoading" OnClick="LoadOverviewAsync">@(_isLoading ? "Refreshing…" : "Refresh")</MudButton>
+        </header>
+    }
 
     @if (!string.IsNullOrWhiteSpace(_errorMessage))
     {
@@ -34,69 +27,31 @@
 
     @if (Auth.IsActiveAdmin)
     {
-        <MudGrid Spacing="3">
-
-            <MudItem xs="6" md="3">
-                <div class="ws-stat-card">
-                    <div class="ws-stat-head">
-                        <span>Pending Approval</span>
-                        <span class="ws-stat-icon amber">
-                            <MudIcon Icon="@Icons.Material.Outlined.Schedule"
-                                     Size="Size.Small" />
-                        </span>
-                    </div>
-                    <div class="ws-stat-value">
-                        @(_isLoading ? "—" : _pendingCount.ToString())
-                    </div>
-                </div>
-            </MudItem>
-
-            <MudItem xs="6" md="3">
-                <div class="ws-stat-card">
-                    <div class="ws-stat-head">
-                        <span>Active Accounts</span>
-                        <span class="ws-stat-icon green">
-                            <MudIcon Icon="@Icons.Material.Outlined.HowToReg"
-                                     Size="Size.Small" />
-                        </span>
-                    </div>
-                    <div class="ws-stat-value">
-                        @(_isLoading ? "—" : _activeCount.ToString())
-                    </div>
-                </div>
-            </MudItem>
-
-            <MudItem xs="6" md="3">
-                <div class="ws-stat-card">
-                    <div class="ws-stat-head">
-                        <span>Rejected Accounts</span>
-                        <span class="ws-stat-icon red">
-                            <MudIcon Icon="@Icons.Material.Outlined.Close"
-                                     Size="Size.Small" />
-                        </span>
-                    </div>
-                    <div class="ws-stat-value">
-                        @(_isLoading ? "—" : _rejectedCount.ToString())
-                    </div>
-                </div>
-            </MudItem>
-
-            <MudItem xs="6" md="3">
-                <div class="ws-stat-card">
-                    <div class="ws-stat-head">
-                        <span>Blocked Accounts</span>
-                        <span class="ws-stat-icon indigo">
-                            <MudIcon Icon="@Icons.Material.Outlined.Block"
-                                     Size="Size.Small" />
-                        </span>
-                    </div>
-                    <div class="ws-stat-value">
-                        @(_isLoading ? "—" : _blockedCount.ToString())
-                    </div>
-                </div>
-            </MudItem>
-
-        </MudGrid>
+        <section class="admin-metrics" aria-label="Account counts" aria-busy="@(_isLoading ? "true" : "false")">
+            <article class="admin-metric pending"><span class="admin-metric-icon"><MudIcon Icon="@Icons.Material.Outlined.Schedule" /></span><span class="admin-metric-label">Pending Approval</span><strong>@(_isLoading || _errorMessage is not null ? "—" : _pendingCount.ToString())</strong><span class="admin-metric-caption">Awaiting your review</span></article>
+            <article class="admin-metric active"><span class="admin-metric-icon"><MudIcon Icon="@Icons.Material.Outlined.HowToReg" /></span><span class="admin-metric-label">Active Accounts</span><strong>@(_isLoading || _errorMessage is not null ? "—" : _activeCount.ToString())</strong><span class="admin-metric-caption">Approved to sign in</span></article>
+            <article class="admin-metric"><span class="admin-metric-icon"><MudIcon Icon="@Icons.Material.Outlined.Close" /></span><span class="admin-metric-label">Rejected Accounts</span><strong>@(_isLoading || _errorMessage is not null ? "—" : _rejectedCount.ToString())</strong><span class="admin-metric-caption">Registration declined</span></article>
+            <article class="admin-metric"><span class="admin-metric-icon"><MudIcon Icon="@Icons.Material.Outlined.Block" /></span><span class="admin-metric-label">Blocked Accounts</span><strong>@(_isLoading || _errorMessage is not null ? "—" : _blockedCount.ToString())</strong><span class="admin-metric-caption">Sign-in restricted</span></article>
+        </section>
+        <section class="admin-review" aria-labelledby="admin-review-title">
+            <span class="admin-section-icon"><MudIcon Icon="@Icons.Material.Outlined.FactCheck" /></span>
+            <div class="admin-review-copy"><span class="admin-review-kicker">YOUR NEXT STEP</span><h2 id="admin-review-title">@(_pendingCount>0?"Review new registrations":"Approval queue is clear")</h2>
+            @if(_isLoading){<p role="status">Checking registrations…</p>}
+            else if(_errorMessage is not null){<p>Refresh to check the latest registrations.</p>}
+            else{<p>@(_pendingCount>0?$"{_pendingCount} {(_pendingCount==1?"account needs":"accounts need")} your decision.":"No accounts are waiting for approval.")</p>}</div>
+            <a class="admin-primary" href="/admin/approvals">Review approvals<MudIcon Icon="@Icons.Material.Outlined.ArrowForward" Size="Size.Small" /></a>
+        </section>
+        <section class="admin-registrations" aria-labelledby="admin-registration-title">
+            <header><div><h2 id="admin-registration-title">Recent registrations</h2><p>Latest accounts awaiting approval</p></div><a href="/admin/approvals">View all<MudIcon Icon="@Icons.Material.Outlined.ChevronRight" Size="Size.Small" /></a></header>
+            @if(_isLoading){<p class="admin-empty" role="status">Loading registrations…</p>}
+            else if(_errorMessage is not null){<p class="admin-empty">Registrations could not be loaded. Use Refresh to retry.</p>}
+            else if(_pendingAccounts.Count==0){<p class="admin-empty">All caught up. New registrations will appear here.</p>}
+            else{<ul>@foreach(var account in _pendingAccounts){<li><span class="admin-person">@GetInitials(account)</span><div class="admin-person-copy"><strong>@account.FirstName @account.LastName</strong><span>@account.Email</span></div><time>@FormatDate(account.CreatedAt)</time><span class="admin-pending-label">Pending</span></li>}</ul>}
+        </section>
+        <nav class="admin-shortcuts" aria-label="Administration shortcuts">
+            <a href="/admin/users"><MudIcon Icon="@Icons.Material.Outlined.ManageAccounts" /><span><strong>User management</strong><small>Account status &amp; permissions</small></span><MudIcon Icon="@Icons.Material.Outlined.ChevronRight" Size="Size.Small" /></a>
+            <a href="/admin/projects"><MudIcon Icon="@Icons.Material.Outlined.FolderOpen" /><span><strong>All Projects</strong><small>Application project directory</small></span><MudIcon Icon="@Icons.Material.Outlined.ChevronRight" Size="Size.Small" /></a>
+        </nav>
     }
     else
     {

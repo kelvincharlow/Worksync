@@ -1,0 +1,33 @@
+@page "/admin/projects"
+@attribute [Authorize(Policy = "ActiveAdmin")]
+@using Worksync.Frontend.Models.Projects.Api
+@using Worksync.Frontend.Services.Projects
+@inject ProjectApiService Projects
+<PageTitle>All Projects · WorkSync</PageTitle>
+<section class="admin-projects">
+    <header class="directory-heading"><div><span class="directory-eyebrow">ADMINISTRATION</span><h1>All Projects</h1><p>Project oversight across WorkSync. Workspace access requires membership.</p></div><MudButton Variant="Variant.Outlined" Disabled="@_loading" OnClick="Load" StartIcon="@Icons.Material.Outlined.Refresh">Refresh</MudButton></header>
+    <div class="directory-toolbar"><label>Status<select value="@_status" @onchange="ChangeStatus" disabled="@_loading"><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="ARCHIVED">Archived</option></select></label><span>@(_loading?"Loading projects…":$"{_total} projects")</span></div>
+    @if(_error is not null){<MudAlert Severity="Severity.Error">@_error</MudAlert><MudButton OnClick="Load">Retry</MudButton>}
+    else if(_loading){<div class="directory-empty" role="status">Loading project directory…</div>}
+    else if(_rows.Count==0){<div class="directory-empty">No projects match this status.</div>}
+    else{
+        <div class="directory-table-wrap" tabindex="0" role="region" aria-label="Project directory, scroll horizontally on small screens">
+        <table><caption class="directory-sr">Administrative project metadata. No project workspace links.</caption><thead><tr><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Owner</th><th scope="col">Created</th><th scope="col">Memberships</th></tr></thead><tbody>
+        @foreach(var project in _rows){<tr><th scope="row">@project.Name</th><td><span class="directory-status @(project.Status=="ARCHIVED"?"archived":"")">@(project.Status=="ARCHIVED"?"Archived":"Active")</span></td><td>@project.OwnerDisplayName</td><td><time datetime="@project.CreatedAt.ToString("O")">@project.CreatedAt.ToLocalTime().ToString("d MMM yyyy")</time></td><td>@project.MembershipCount</td></tr>}
+        </tbody></table></div>
+    }
+    <footer><span>Page @(_page+1) of @Math.Max(1,(_total+19)/20)</span><div><MudButton Disabled="@(_loading||_page==0)" OnClick="Previous">Previous</MudButton><MudButton Disabled="@(_loading||((long)_page+1)*20>=_total)" OnClick="Next">Next</MudButton></div></footer>
+</section>
+@code{
+    private List<AdminProjectResponse> _rows=[];
+    private bool _loading;
+    private string? _error;
+    private string _status="";
+    private int _page;
+    private long _total;
+    protected override Task OnInitializedAsync()=>Load();
+    private async Task Load(){if(_loading)return;_loading=true;_error=null;try{var result=await Projects.GetAdminProjectsAsync(_page,20,_status);if(result.IsSuccess&&result.Data is not null){_rows=result.Data.Content;_total=result.Data.TotalElements;}else{_rows=[];_error=result.ErrorMessage??"Could not load the project directory.";}}finally{_loading=false;}}
+    private async Task ChangeStatus(ChangeEventArgs e){_status=e.Value?.ToString()??"";_page=0;await Load();}
+    private async Task Previous(){if(_page>0){_page--;await Load();}}
+    private async Task Next(){if(((long)_page+1)*20<_total){_page++;await Load();}}
+}

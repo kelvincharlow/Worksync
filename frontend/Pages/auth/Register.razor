@@ -14,7 +14,7 @@
     <div class="text-center">
         <img src="/images/logo.png" alt="WorkSync Logo" class="auth-card-logo" />
         <h1 class="auth-title">Create your account</h1>
-        @* <p class="auth-subtitle">Join your workspace. New accounts require administrator approval.</p> *@
+        <p class="auth-subtitle">Join WorkSync. An administrator will approve your account.</p>
     </div>
 
     @if (!string.IsNullOrEmpty(_errorMessage))
@@ -56,7 +56,7 @@
                         type="email"
                         class="form-control"
                         @bind-Value="_register.Email"
-                        placeholder="johnbrown@example.com"
+                        placeholder="you@example.com"
                         autocomplete="email" />
                 <ValidationMessage For="@(() => _register.Email)" />
             </div>
@@ -88,7 +88,11 @@
                         aria-label="@(_showPassword ? "Hide password" : "Show password")"
                         aria-pressed="@_showPassword"
                         @onclick="() => _showPassword = !_showPassword">
-                    @(_showPassword ? "Hide" : "Show")
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                        <circle cx="12" cy="12" r="3" />
+                        @if (_showPassword) { <path d="m3 3 18 18" /> }
+                    </svg>
                 </button>
             </div>
             @* <span class="auth-hint">Must be 12–128 characters long.</span> *@

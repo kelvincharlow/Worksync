@@ -22,6 +22,16 @@ public class ProjectContextState : IDisposable
     public ProjectConfigurationModel? ActiveConfiguration { get; private set; }
     public ProjectPreferenceModel? ActivePreference { get; private set; }
 
+    public string CardPalette { get; private set; } = "DEFAULT";
+    public string DisplayDensity { get; private set; } = "COMPACT";
+    public void SetPersonalAppearance(string projectId,string palette,string density)
+    {
+        if (ActiveProject?.Id != projectId || ActivePermissions?.Role != ProjectRole.MEMBER) return;
+        CardPalette = palette is "PLAIN" or "OCEAN" or "FOREST" or "SUNSET" ? palette : "DEFAULT";
+        DisplayDensity = density == "COMFORTABLE" ? density : "COMPACT";
+        OnChange?.Invoke();
+    }
+
     public string? SetupProjectId { get; private set; }
     public void SetSetupProject(string? projectId)
     {
@@ -98,6 +108,7 @@ public class ProjectContextState : IDisposable
         ProjectConfigurationModel configuration,
         ProjectPreferenceModel? preference = null)
     {
+        CardPalette="DEFAULT";DisplayDensity="COMPACT";
         ActiveProject = project;
         ActivePermissions = permissions;
         ActiveConfiguration = configuration;
@@ -121,6 +132,7 @@ public class ProjectContextState : IDisposable
 
     public void ClearActiveProject()
     {
+        CardPalette="DEFAULT";DisplayDensity="COMPACT";
         ActiveProject = null;
         ActivePermissions = null;
         ActiveConfiguration = null;
@@ -135,6 +147,7 @@ public class ProjectContextState : IDisposable
     {
         SetupProjectId = null;
         AccessibleProjects = Array.Empty<ProjectSummary>();
+        CardPalette="DEFAULT";DisplayDensity="COMPACT";
         ActiveProject = null;
         ActivePermissions = null;
         ActiveConfiguration = null;

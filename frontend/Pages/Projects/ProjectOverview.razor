@@ -6,193 +6,167 @@
 
 @using Worksync.Frontend.Models.Projects
 @using Worksync.Frontend.Models.WorkItems.Api
+@using Worksync.Frontend.Models.Projects.Api
 @using Worksync.Frontend.Services.Projects
 
 @inject ProjectWorkspaceContextLoader WorkspaceLoader
 @inject WorkItemApiService WorkItemApi
+@inject BugApiService BugApi
+@inject ProjectApiService ProjectApi
+@inject Worksync.Frontend.Services.AuthState Auth
 @inject NavigationManager Navigation
 @inject ProjectContextState ProjectContext
 
 <PageTitle>Project Overview · WorkSync</PageTitle>
 
-<div class="project-overview-page">
+<div class="project-overview-page @(ProjectContext.IsManagerOrOwner?"overview-owner-colors":WorkspaceLoader.IsViewer?"overview-viewer-colors":null)">
     @if (_isLoading)
     {
-        <MudPaper Class="pa-6" Elevation="0" Outlined="true">
-            <MudProgressCircular Indeterminate="true" Size="Size.Medium" Class="mr-3" />
-            <MudText Typo="Typo.body1" Inline="true">Loading project workspace...</MudText>
-        </MudPaper>
+        <div class="overview-loading" role="status"><MudProgressCircular Indeterminate="true" Size="Size.Small" /><span>Loading project overview…</span></div>
     }
     else if (!string.IsNullOrWhiteSpace(_errorMessage))
     {
-        <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
-        <MudButton Variant="Variant.Outlined" OnClick="GoBack">Back to Home</MudButton>
+        <MudAlert Severity="Severity.Error" role="alert">@_errorMessage</MudAlert>
+        <div class="overview-error-actions"><MudButton Variant="Variant.Outlined" OnClick="OnParametersSetAsync">Retry</MudButton><MudButton OnClick="GoBack">My Projects</MudButton></div>
     }
     else if (_project is not null)
     {
         @if (WorkspaceLoader.IsArchived)
         {
-            <MudAlert Severity="Severity.Warning" Class="mb-4">
-                This project is archived and in read-only mode. Creating, editing, triaging, and verifying items are disabled.
-            </MudAlert>
+            <MudAlert Severity="Severity.Info" Class="mb-4">Archived project · historical information is read-only.</MudAlert>
         }
-
-        <div class="overview-header mb-4">
-            <div>
-                <p class="overview-eyebrow">@(WorkspaceLoader.IsViewer ? "DELIVERY SUMMARY" : "PROJECT OVERVIEW")</p>
+        <header class="overview-header">
+            <div class="overview-heading">
+                <div class="overview-heading-meta"><span class="overview-eyebrow">@(WorkspaceLoader.IsViewer ? "DELIVERY SUMMARY" : "PROJECT OVERVIEW")</span><span class="overview-status @(WorkspaceLoader.IsArchived?"overview-status-archived":"overview-status-active")"><span aria-hidden="true"></span>@(WorkspaceLoader.IsArchived?"Archived":"Active")</span></div>
                 <h1>@_project.Name</h1>
-                <p class="overview-subtitle">
-                    @(WorkspaceLoader.IsViewer ? "Published updates for this project appear here." : string.IsNullOrWhiteSpace(_project.Description) ? "No description provided." : _project.Description)
-                </p>
+                @if(WorkspaceLoader.IsViewer){<p class="overview-subtitle">Published updates for this project appear here.</p>}
+                else if(!string.IsNullOrWhiteSpace(_project.Description)){<p class="overview-subtitle">@_project.Description</p>}
+                @if(!WorkspaceLoader.IsViewer && _project.Methodology=="SIMPLE_TASKING"){<span class="overview-method"><MudIcon Icon="@Icons.Material.Outlined.Checklist" Size="Size.Small" />Simple Tasking</span>}
             </div>
-            <span class="overview-status">@_project.Status</span>
-        </div>
-
-        @if (!WorkspaceLoader.IsViewer)
-        {
-            <nav class="ws-next-actions" aria-label="Project next steps">
-                @if (ProjectContext.Can(Worksync.Frontend.Models.Projects.ProjectAction.VIEW_INTERNAL_WORK))
-                {
-                    <a href="@($"/projects/{ProjectId}/planning")">Open Planning →</a>
-                    @if (WorkspaceLoader.IsManagerOrLead || WorkspaceLoader.IsDeveloper) { <a href="@($"/projects/{ProjectId}/my-work")">My Assigned Tasks →</a> }
-                    @if (WorkspaceLoader.ListViewEnabled || WorkspaceLoader.BoardViewEnabled) { <a href="@($"/projects/{ProjectId}/views")">Track work in Views →</a> }
-                }
-                @if (ProjectContext.Can(Worksync.Frontend.Models.Projects.ProjectAction.VIEW_PROJECT_TEAM)) { <a href="@($"/projects/{ProjectId}/team")">Team &amp; Access →</a> }
-            </nav>
-        }
-        else { <p><a href="/projects">My Projects / Switch project →</a></p> }
-        <MudGrid Spacing="3">
-            <!-- Client Delivery Progress Widget (Visible to all roles including VIEWER) -->
-            @if(WorkspaceLoader.IsViewer || _deliveryProgress?.PublicationStatus == "PUBLISHED")
+            @if(!WorkspaceLoader.IsViewer && ProjectContext.Can(ProjectAction.VIEW_INTERNAL_WORK))
             {
-            <MudItem xs="12" md="12">
-                <MudPaper Class="pa-5" Elevation="0" Outlined="true">
-                    <MudText Typo="Typo.h6" Class="mb-3">@(_deliveryProgress?.PublicationStatus == "PUBLISHED" ? "Delivery Progress" : "Awaiting published updates")</MudText>
-
-                    @if (_deliveryProgress is { PublicationStatus: "PUBLISHED", ProgressPercentage: not null })
-                    {
-                        <MudStack Spacing="2">
-                            <div class="d-flex justify-space-between">
-                                <MudText Typo="Typo.body2">Overall Completion</MudText>
-                                <MudText Typo="Typo.subtitle2">@($"{_deliveryProgress.ProgressPercentage:0.#}%")</MudText>
+                <div class="overview-header-action">
+                @if(WorkspaceLoader.IsManagerOrLead){<a class="overview-primary" href="@($"/projects/{ProjectId}/planning")"><MudIcon Icon="@Icons.Material.Outlined.Layers" Size="Size.Small" />Open Planning</a>}
+                else if(WorkspaceLoader.IsDeveloper){<a class="overview-primary" href="@($"/projects/{ProjectId}/my-work")">My Assigned Tasks</a>}
+                @if(ProjectContext.IsManagerOrOwner){
+                    @if(WorkspaceLoader.ListViewEnabled||WorkspaceLoader.BoardViewEnabled){<a class="overview-secondary" href="@($"/projects/{ProjectId}/views?scope=all&type=TASK&status=ALL&page=0&kind=tasks")"><MudIcon Icon="@Icons.Material.Outlined.Groups" Size="Size.Small" />Team progress</a>}
+                    <a class="overview-secondary" href="@($"/projects/{ProjectId}/my-work")"><MudIcon Icon="@Icons.Material.Outlined.Assignment" Size="Size.Small" />My Assigned Tasks</a>
+                }
+                </div>
+            }
+        </header>
+        @if(WorkspaceLoader.IsViewer || _deliveryProgress?.PublicationStatus == "PUBLISHED")
+        {
+            @if(_deliveryProgress is { PublicationStatus: "PUBLISHED", ProgressPercentage: not null })
+            {
+                <section class="overview-panel" aria-label="Published delivery progress"><header class="overview-panel-heading"><h2>Delivery Progress</h2><strong>@($"{_deliveryProgress.ProgressPercentage:0.#}%")</strong></header><div class="viewer-published"><MudProgressLinear Color="Color.Success" Rounded="true" Size="Size.Large" Value="@_deliveryProgress.ProgressPercentage.Value" /><dl><div><dt>Total</dt><dd>@_deliveryProgress.TotalDeliverables</dd></div><div><dt>In progress</dt><dd>@_deliveryProgress.InProgressDeliverables</dd></div><div><dt>Completed</dt><dd>@_deliveryProgress.CompletedDeliverables</dd></div></dl></div></section>
+            }
+            else
+            {
+                <section class="viewer-unpublished" aria-label="Client delivery workspace"><span class="viewer-lock" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.Lock" /></span><span class="viewer-eyebrow">CLIENT WORKSPACE</span><h2>Awaiting published updates</h2><p>@(_deliveryNotice ?? "Delivery information has not been published.")</p><small>Approved delivery updates will appear here when available.</small><a href="/projects">Back to My Projects</a></section>
+            }
+        }
+        @if(!WorkspaceLoader.IsViewer && _workSummary is not null)
+        {
+            @if(ProjectContext.IsManagerOrOwner)
+            {
+                <div class="overview-dashboard-top">
+                    <section class="overview-panel overview-task-panel" aria-label="Task progress">
+                        <header class="overview-panel-heading"><div><h2>Task progress</h2><p>Main tasks only · excludes subtasks</p></div><a class="overview-panel-link" href="@TaskViewLink">View tasks <MudIcon Icon="@Icons.Material.Outlined.ArrowForward" Size="Size.Small" /></a></header>
+                        @if(_taskProgress is { } progress)
+                        {
+                            <div class="overview-task-progress">
+                                <div class="overview-task-ring" style="@($"--completion:{progress.Percentage}%;")" role="img" aria-label="@($"{progress.DoneTasks} of {progress.TotalTasks} main tasks done")"><div><strong>@(progress.TotalTasks==0?"—":$"{progress.Percentage}%")</strong><span>@(progress.TotalTasks==0?"No tasks yet":"complete")</span></div></div>
+                                <div class="overview-task-breakdown">
+                                    @foreach(var row in new[]{("done","Done",progress.DoneTasks,progress.Percentage),("remaining","Remaining",progress.TotalTasks-progress.DoneTasks,progress.TotalTasks==0?0:100-progress.Percentage)})
+                                    {
+                                        <div class="overview-task-stat" data-task-stat="@row.Item1"><span class="overview-stat-label"><i aria-hidden="true"></i>@row.Item2</span><div class="overview-task-bar" aria-hidden="true"><span style="@($"width:{row.Item4}%;")"></span></div><strong>@row.Item3</strong><small>@row.Item4%</small></div>
+                                    }
+                                    <p>@progress.DoneTasks of @progress.TotalTasks main tasks done</p>
+                                </div>
                             </div>
-                            <MudProgressLinear Color="Color.Success"
-                                               Rounded="true"
-                                               Size="Size.Large"
-                                               Value="@_deliveryProgress.ProgressPercentage.Value" />
-                            <MudGrid Class="mt-2">
-                                <MudItem xs="4">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Total</MudText>
-                                    <MudText Typo="Typo.h6">@_deliveryProgress.TotalDeliverables</MudText>
-                                </MudItem>
-                                <MudItem xs="4">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">In Progress</MudText>
-                                    <MudText Typo="Typo.h6">@_deliveryProgress.InProgressDeliverables</MudText>
-                                </MudItem>
-                                <MudItem xs="4">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Completed</MudText>
-                                    <MudText Typo="Typo.h6">@_deliveryProgress.CompletedDeliverables</MudText>
-                                </MudItem>
-                            </MudGrid>
-                        </MudStack>
+                        }
+                        else{<div class="overview-metric-unavailable" role="status"><p>@(_taskProgressError??"Task progress is unavailable.")</p><MudButton OnClick="OnParametersSetAsync">Retry task progress</MudButton></div>}
+                    </section>
+                    <section class="overview-panel overview-bug-panel" aria-label="Bugs overview">
+                        <header class="overview-panel-heading"><div><h2>Bugs overview</h2><p>Issues, fixes and verification</p></div><a class="overview-panel-link" href="@($"/projects/{ProjectId}/bugs")">View bugs <MudIcon Icon="@Icons.Material.Outlined.ArrowForward" Size="Size.Small" /></a></header>
+                        @if(_bugCounts is not null)
+                        {
+                            <div class="overview-bug-grid">
+                                @foreach(var row in new[]{("reported","Reported",BugCount(WorkItemStatus.REPORTED)),("triage","Triage / reopened",BugCount(WorkItemStatus.TRIAGE,WorkItemStatus.REOPENED)),("fixing","Assigned / in progress",BugCount(WorkItemStatus.ASSIGNED,WorkItemStatus.IN_PROGRESS)),("verification","Awaiting verification",BugCount(WorkItemStatus.READY_FOR_VERIFICATION))})
+                                {<div class="overview-bug-tile overview-bug-@row.Item1" data-bug-stage="@row.Item1"><strong>@row.Item3</strong><span>@row.Item2</span></div>}
+                            </div>
+                            <footer class="overview-bug-footer"><span>Completed Bug reports</span><span class="overview-bug-closed" data-bug-stage="closed"><MudIcon Icon="@Icons.Material.Outlined.CheckCircle" Size="Size.Small" /><strong>@BugCount(WorkItemStatus.CLOSED)</strong> closed</span></footer>
+                        }
+                        else{<div class="overview-metric-unavailable" role="status"><p>@(_bugCountsError??"Bug counts are unavailable.")</p><MudButton OnClick="OnParametersSetAsync">Retry Bug counts</MudButton></div>}
+                    </section>
+                </div>
+            }
+            else
+            {
+            <section class="overview-metrics" aria-label="Work status summary">
+                @foreach(var metric in new[] {
+                    ("todo","To do",_workSummary.TodoCount,"Includes triage",Icons.Material.Outlined.RadioButtonUnchecked),
+                    ("progress","In progress",_workSummary.InProgressCount,"Work underway",Icons.Material.Outlined.Timelapse),
+                    ("review","In review",_workSummary.InReviewCount,"Includes verification",Icons.Material.Outlined.FactCheck),
+                    ("done","Done",_workSummary.DoneCount,"Includes closed Bugs",Icons.Material.Outlined.TaskAlt) })
+                {
+                    <article class="overview-metric overview-metric-@metric.Item1" data-status="@metric.Item1">
+                        <div class="overview-metric-top"><span>@metric.Item2</span><span class="overview-metric-icon" aria-hidden="true"><MudIcon Icon="@metric.Item5" Size="Size.Small" /></span></div>
+                        <strong>@metric.Item3</strong><small>@metric.Item4</small>
+                    </article>
+                }
+            </section>
+            }
+            <div class="overview-columns">
+                <section class="overview-panel" aria-label="@(ProjectContext.IsManagerOrOwner?"Work structure":"Work summary")">
+                    <header class="overview-panel-heading"><div><h2>@(ProjectContext.IsManagerOrOwner?"Work structure":"Work summary")</h2><p>How this project is organized</p></div><span class="overview-total">@(ProjectContext.IsManagerOrOwner?_workSummary.EpicCount+_workSummary.StoryCount+_workSummary.TaskCount:_workSummary.TotalItems) items</span></header>
+                    <div class="overview-work-types">
+                        @foreach(var type in new[] {
+                            ("epic","Epics",_workSummary.EpicCount,"Planning structures",Icons.Material.Outlined.Layers),
+                            ("story","Stories",_workSummary.StoryCount,"User requirements",Icons.Material.Outlined.AutoStories),
+                            ("task","Tasks",_workSummary.TaskCount,"Includes subtasks",Icons.Material.Outlined.TaskAlt),
+                            ("bug","Bugs",_workSummary.BugCount,"Reported issues",Icons.Material.Outlined.BugReport) }.Where(type=>!ProjectContext.IsManagerOrOwner||type.Item1!="bug"))
+                        {
+                            <div class="overview-type overview-type-@type.Item1" data-work-type="@type.Item1"><span class="overview-type-icon" aria-hidden="true"><MudIcon Icon="@type.Item5" Size="Size.Small" /></span><div><h3>@type.Item2</h3><p>@type.Item4</p></div><strong>@type.Item3</strong></div>
+                        }
+                    </div>
+                    @if(_workSummary.TotalItems==0){<p class="overview-empty">No work recorded yet.</p>}
+                    <footer class="overview-panel-footer">
+                        <span>@(ProjectContext.IsManagerOrOwner?"Task counts include subtasks. Bugs are shown separately.":"Counts include structures, subtasks and Bugs.")</span>
+                        @if((WorkspaceLoader.IsManagerOrLead || WorkspaceLoader.IsDeveloper) && (WorkspaceLoader.ListViewEnabled || WorkspaceLoader.BoardViewEnabled)){<a href="@($"/projects/{ProjectId}/views")">View task progress</a>}
+                    </footer>
+                </section>
+                <section class="overview-panel overview-checkpoints" aria-label="Project milestones">
+                    <header class="overview-panel-heading"><div><h2>Milestones</h2><p>Project journey</p></div><span class="overview-milestone-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.Flag" Size="Size.Small" /></span></header>
+                    @if(_milestones.Count == 0)
+                    {
+                        <div class="overview-milestone-empty"><span aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.Flag" /></span><h3>No milestones yet.</h3><p>Project checkpoints will appear here.</p></div>
                     }
                     else
                     {
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">
-                            @(_deliveryNotice ?? "Delivery information has not been published.")
-                        </MudText>
+                        <ol class="overview-milestones">
+                        @foreach(var milestone in _milestones.Take(5))
+                        {
+                            <li class="overview-milestone @(milestone.Status=="ACHIEVED"?"overview-milestone-achieved":null)">
+                                <span class="overview-milestone-dot" aria-hidden="true"><MudIcon Icon="@(milestone.Status=="ACHIEVED"?Icons.Material.Outlined.Check:Icons.Material.Outlined.Flag)" /></span><span class="overview-checkpoint-date" aria-hidden="true"><strong>@milestone.DueDate.ToString("dd")</strong><small>@milestone.DueDate.ToString("MMM",System.Globalization.CultureInfo.InvariantCulture)</small></span><div><h3>@milestone.Title</h3><time datetime="@milestone.DueDate.ToString("yyyy-MM-dd")">Due @milestone.DueDate.ToString("dd MMM yyyy")</time><Worksync.Frontend.Components.Projects.MilestoneCountdown DueDate="@milestone.DueDate" Status="@milestone.Status" Compact="true" /></div>
+                            </li>
+                        }
+                        </ol>
                     }
-                </MudPaper>
-            </MudItem>
-
-            }
-
-            <!-- Work summary Widget (Hidden & never called for VIEWER) -->
-            @if (!WorkspaceLoader.IsViewer)
-            {
-                <MudItem xs="12" md="12">
-                    <MudPaper Class="pa-5" Elevation="0" Outlined="true">
-                        <MudText Typo="Typo.h6" Class="mb-3">Work summary</MudText>
-
-                        @if (_workSummary is not null)
-                        {
-                            <MudText Typo="Typo.subtitle2" Class="mb-2">
-                                Total Items: @_workSummary.TotalItems
-                            </MudText>
-                            <MudGrid Spacing="2" Class="mb-3">
-                                <MudItem xs="3">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">To Do</MudText>
-                                    <MudText Typo="Typo.h6">@_workSummary.TodoCount</MudText>
-                                </MudItem>
-                                <MudItem xs="3">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">In Progress</MudText>
-                                    <MudText Typo="Typo.h6">@_workSummary.InProgressCount</MudText>
-                                </MudItem>
-                                <MudItem xs="3">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">In Review</MudText>
-                                    <MudText Typo="Typo.h6">@_workSummary.InReviewCount</MudText>
-                                </MudItem>
-                                <MudItem xs="3">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Done</MudText>
-                                    <MudText Typo="Typo.h6">@_workSummary.DoneCount</MudText>
-                                </MudItem>
-                            </MudGrid>
-                            <MudDivider Class="my-2" />
-                            <MudGrid Spacing="2">
-                                <MudItem xs="3">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Epics</MudText>
-                                    <MudText Typo="Typo.subtitle1">@_workSummary.EpicCount</MudText>
-                                </MudItem>
-                                <MudItem xs="3">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Stories</MudText>
-                                    <MudText Typo="Typo.subtitle1">@_workSummary.StoryCount</MudText>
-                                </MudItem>
-                                <MudItem xs="3">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Tasks</MudText>
-                                    <MudText Typo="Typo.subtitle1">@_workSummary.TaskCount</MudText>
-                                </MudItem>
-                                <MudItem xs="3">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Bugs</MudText>
-                                    <MudText Typo="Typo.subtitle1">@_workSummary.BugCount</MudText>
-                                </MudItem>
-                            </MudGrid>
-                        }
-                        else
-                        {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">
-                                @(_summaryNotice ?? "Internal work summary is currently unavailable.")
-                            </MudText>
-                        }
-                    </MudPaper>
-                </MudItem>
-            }
-        </MudGrid>
-
-        @if (!WorkspaceLoader.IsViewer)
-        {
-        <details class="overview-card ws-details mt-5">
-            <summary>Project details</summary>
-            <div class="overview-detail">
-                <span>Project name</span>
-                <strong>@_project.Name</strong>
+                    <footer class="overview-panel-footer"><span>@(_milestones.Count>5?"Showing the first 5 milestones in due-date order.":"")</span><a href="@($"/projects/{ProjectId}/milestones")">View all milestones</a></footer>
+                </section>
             </div>
-            <div class="overview-detail">
-                <span>Start date</span>
-                <strong>@(_project.StartDate?.ToString("dd MMM yyyy") ?? "Not set")</strong>
-            </div>
-            <div class="overview-detail">
-                <span>Target date</span>
-                <strong>@(_project.DueDate?.ToString("dd MMM yyyy") ?? "Not set")</strong>
-            </div>
-            @if (!WorkspaceLoader.IsViewer)
-            {
-            @foreach(var field in new[] { ("Requirements",_project.Requirements), ("Project Scope",_project.Scope), ("Expected Deliverables",_project.Deliverables), ("Success Criteria",_project.Expectations) })
-            {
-                @if(!string.IsNullOrWhiteSpace(field.Item2))
-                { <div class="overview-detail"><span>@field.Item1</span><strong style="white-space:pre-wrap">@field.Item2</strong></div> }
-            }
-            }
-        </details>
+            <details class="overview-brief">
+                <summary><span><MudIcon Icon="@Icons.Material.Outlined.Description" Size="Size.Small" />Project details</span><span class="overview-brief-chevron" aria-hidden="true">⌄</span></summary>
+                <div class="overview-brief-body">
+                    <div class="overview-dates"><div><span>Start date</span><strong>@(_project.StartDate?.ToString("dd MMM yyyy") ?? "Not set")</strong></div><div><span>Target date</span><strong>@(_project.DueDate?.ToString("dd MMM yyyy") ?? "Not set")</strong></div></div>
+                    @foreach(var field in new[] { ("Requirements",_project.Requirements), ("Project Scope",_project.Scope), ("Expected Deliverables",_project.Deliverables), ("Success Criteria",_project.Expectations) })
+                    {
+                        @if(!string.IsNullOrWhiteSpace(field.Item2)){<div class="overview-brief-field"><h3>@field.Item1</h3><p>@field.Item2</p></div>}
+                    }
+                </div>
+            </details>
         }
     }
 </div>
@@ -201,26 +175,40 @@
     [Parameter] public string ProjectId { get; set; } = string.Empty;
 
     private ProjectDetail? _project;
+    private List<MilestoneApiResponse> _milestones = new();
+    private int _loadVersion;
     private ClientWorkProgressSummary? _deliveryProgress;
     private WorkItemSummaryResponse? _workSummary;
     private string? _deliveryNotice;
-    private string? _summaryNotice;
+    private TaskProgressResponse? _taskProgress;
+    private Dictionary<WorkItemStatus,long>? _bugCounts;
+    private string? _taskProgressError,_bugCountsError;
+    private long BugCount(params WorkItemStatus[] statuses)=>statuses.Sum(status=>_bugCounts?.GetValueOrDefault(status)??0);
+    private string TaskViewLink=>WorkspaceLoader.ListViewEnabled||WorkspaceLoader.BoardViewEnabled
+        ? $"/projects/{ProjectId}/views?scope=all&type=TASK&status=ALL&page=0&kind=tasks"
+        : $"/projects/{ProjectId}/planning?scope=all&type=TASK&status=ALL&page=0";
     private bool _isLoading = true;
     private string? _errorMessage;
 
     protected override async Task OnParametersSetAsync()
     {
+        var request = ++_loadVersion;
+        var projectId = ProjectId;
+        var accountId = Auth.User?.Id;
+        bool Current() => request == _loadVersion && projectId == ProjectId && accountId == Auth.User?.Id;
         _isLoading = true;
+        _milestones.Clear();
         _errorMessage = null;
         _project = null;
         _deliveryProgress = null;
         _workSummary = null;
         _deliveryNotice = null;
-        _summaryNotice = null;
+        _taskProgress=null;_bugCounts=null;_taskProgressError=_bugCountsError=null;
 
         try
         {
-            var loadResult = await WorkspaceLoader.LoadAsync(ProjectId, forceRefresh: true);
+            var loadResult = await WorkspaceLoader.LoadAsync(projectId, forceRefresh: true);
+            if (!Current()) return;
             if (!loadResult.IsSuccess || loadResult.Project is null)
             {
                 _errorMessage = loadResult.ErrorMessage ?? "Unable to load this project.";
@@ -229,16 +217,17 @@
 
             _project = loadResult.Project;
 
-            var deliveryTask = WorkItemApi.GetDeliveryProgressAsync(ProjectId);
-            Task<ApiResult<WorkItemSummaryResponse>>? summaryTask = WorkspaceLoader.IsViewer
+            var deliveryTask = WorkItemApi.GetDeliveryProgressAsync(projectId);
+            Task<ApiResult<ProjectOverviewApiResponse>>? overviewTask = WorkspaceLoader.IsViewer
                 ? null
-                : WorkItemApi.GetWorkSummaryAsync(ProjectId);
+                : ProjectApi.GetOverviewAsync(projectId);
 
-            if (summaryTask is not null)
-                await Task.WhenAll(deliveryTask, summaryTask);
+            if (overviewTask is not null)
+                await Task.WhenAll(deliveryTask, overviewTask);
             else
                 await deliveryTask;
 
+            if (!Current()) return;
             if (deliveryTask.Result.IsSuccess && deliveryTask.Result.Data is not null)
             {
                 _deliveryProgress = deliveryTask.Result.Data;
@@ -249,23 +238,64 @@
                     ? "Delivery progress is unavailable on this backend."
                     : deliveryTask.Result.ErrorMessage;
 
-            if (summaryTask is not null)
+            if (overviewTask is not null)
             {
-                if (summaryTask.Result.IsSuccess && summaryTask.Result.Data is not null)
-                    _workSummary = summaryTask.Result.Data;
-                else
-                    _summaryNotice = summaryTask.Result.StatusCode == 404
-                        ? "Work summary is unavailable on this backend."
-                        : summaryTask.Result.ErrorMessage;
+                var overview = overviewTask.Result;
+                if (!overview.IsSuccess || overview.Data is null)
+                {
+                    _errorMessage = overview.ErrorMessage ?? "Unable to load project overview.";
+                    return;
+                }
+                var data = overview.Data;
+                if (!Guid.TryParse(projectId, out var expectedProjectId)
+                    || !Guid.TryParse(data.Project.Id, out var responseProjectId) || responseProjectId != expectedProjectId
+                    || data.WorkSummary.ProjectId != expectedProjectId
+                    || data.Milestones.Any(milestone => !Guid.TryParse(milestone.ProjectId, out var milestoneProjectId) || milestoneProjectId != expectedProjectId))
+                {
+                    _errorMessage = "Unable to load project overview.";
+                    return;
+                }
+                var project = data.Project;
+                _project = new ProjectDetail {
+                    Id=project.Id, Name=project.Name, Methodology=project.Methodology,
+                    Description=project.Description??"", Requirements=project.Requirements, Scope=project.Scope,
+                    Deliverables=project.Deliverables, Expectations=project.SuccessCriteria,
+                    StartDate=project.StartDate, DueDate=project.DueDate, Status=project.Status,
+                    OwnerUserId=project.OwnerUserId, CreatorUserId=project.CreatorUserId,
+                    CreatedAt=project.CreatedAt, UpdatedAt=project.UpdatedAt
+                };
+                _workSummary = data.WorkSummary;
+                _milestones = data.Milestones;
+                if(ProjectContext.IsManagerOrOwner && ProjectContext.Can(ProjectAction.VIEW_INTERNAL_WORK))
+                {
+                    var taskProgress=WorkItemApi.GetTaskProgressAsync(projectId);
+                    var statuses=WorkItemStatusGroups.BugStatuses;
+                    var bugRequests=statuses.Select(status=>BugApi.GetBugsAsync(projectId,status:status,page:0,size:1)).ToArray();
+                    await Task.WhenAll(bugRequests.Cast<Task>().Append(taskProgress));
+                    if(!Current())return;
+                    var tasks=taskProgress.Result;
+                    if(tasks.IsSuccess&&tasks.Data is {IsValid:true})_taskProgress=tasks.Data;
+                    else _taskProgressError="Main-task progress could not be loaded. Retry to refresh it.";
+                    var counts=new Dictionary<WorkItemStatus,long>();
+                    for(var i=0;i<statuses.Length;i++)
+                    {
+                        var response=bugRequests[i].Result;
+                        if(!response.IsSuccess||response.Data is null||response.Data.TotalElements<0
+                            ||response.Data.Content.Any(bug=>bug.ProjectId!=expectedProjectId||bug.Status!=statuses[i]))
+                        { _bugCountsError="Bug counts could not be loaded. Retry to refresh them.";break; }
+                        counts[statuses[i]]=response.Data.TotalElements;
+                    }
+                    if(_bugCountsError is null)_bugCounts=counts;
+                }
             }
         }
         catch
         {
-            _errorMessage = "Something went wrong while loading the project.";
+            if (Current()) _errorMessage = "Something went wrong while loading the project.";
         }
         finally
         {
-            _isLoading = false;
+            if (Current()) _isLoading = false;
         }
     }
 

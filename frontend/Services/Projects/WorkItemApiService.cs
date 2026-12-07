@@ -78,6 +78,10 @@ public class WorkItemApiService
             $"projects/{Uri.EscapeDataString(projectId)}/work-items/{workItemId}",
             request);
 
+    public Task<ApiResult<WorkItemResponse>> UpdateParentAsync(string projectId, Guid workItemId, Guid? parentId)
+        => SendJsonAsync<WorkItemResponse>(HttpMethod.Patch,
+            $"projects/{Uri.EscapeDataString(projectId)}/work-items/{workItemId}/parent", new { parentId });
+
     // 5. PATCH /api/v1/projects/{projectId}/work-items/{workItemId}/assignee
     public Task<ApiResult<WorkItemResponse>> AssignWorkItemAsync(
         string projectId,
