@@ -32,6 +32,11 @@ public class ProjectMember {
     public boolean isRoleResponsibilityValid() {
         return role != null && (role == ProjectRole.MEMBER ? responsibility != null : responsibility == null);
     }
+    /** Only the actor-aware locked membership service may call this operation. */
+    public void replaceRole(ProjectRole next,ProjectResponsibility primary) {
+        if(next==null || (next==ProjectRole.MEMBER ? primary==null : primary!=null))throw new InvalidProjectMembershipException();
+        role=next;responsibility=primary;
+    }
     @PrePersist private void insertTimestamps() { createdAt = updatedAt = Instant.now(); }
     @PreUpdate private void updateTimestamp() { updatedAt = Instant.now(); }
     // Membership changes must eventually use an actor-aware, locked service, not unrestricted setters.

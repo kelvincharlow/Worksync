@@ -43,13 +43,11 @@ public class DefaultProjectAccessService implements ProjectAccessService {
     public ProjectMemberAccess getMemberAccess(UUID projectId, UUID actorUserId) {
         Project project = requireProject(projectId);
         requireActive(actorUserId);
-        ProjectMember member = members.findByProjectIdAndUserId(projectId, actorUserId)
-                .orElseThrow(ProjectAccessDeniedException::new);
-        if (!member.isRoleResponsibilityValid()) throw new ProjectAccessDeniedException();
-        boolean owner = project.getOwnerUserId().equals(actorUserId);
-        if (owner && member.getRole() != ProjectRole.MANAGER) throw new ProjectAccessDeniedException();
-        return new ProjectMemberAccess(projectId, actorUserId, member.getRole(), member.getResponsibility(),
-                owner, project.getStatus());
+        // Constructor projection is authoritative even if an older membership entity is already managed.
+        var member=members.findCurrentAccess(projectId,actorUserId).orElseThrow(ProjectAccessDeniedException::new);
+        if(member.role()==null || (member.role()==ProjectRole.MEMBER ? member.responsibility()==null : member.responsibility()!=null))throw new ProjectAccessDeniedException();
+        if(member.isOwner() && member.role()!=ProjectRole.MANAGER)throw new ProjectAccessDeniedException();
+        return member;
     }
     @Override
     public void requireAction(UUID projectId, UUID actorUserId, ProjectAction action) {
@@ -60,7 +58,7 @@ public class DefaultProjectAccessService implements ProjectAccessService {
         boolean developer = member.responsibility() == ProjectResponsibility.DEVELOPER;
         boolean internal = member.role() != ProjectRole.VIEWER;
         boolean allowed = switch (action) {
-            case VIEW_PROJECT,VIEW_PROJECT_TEAM,UPDATE_PROJECT_DETAILS,SELECT_ELIGIBLE_USERS,
+            case UPDATE_PROJECT_MEMBER,UPDATE_PROJECT_MANAGER,REMOVE_PROJECT_MEMBER,REMOVE_PROJECT_MANAGER,VIEW_PROJECT,VIEW_PROJECT_TEAM,UPDATE_PROJECT_DETAILS,SELECT_ELIGIBLE_USERS,
                     ADD_PROJECT_MEMBER,ADD_PROJECT_MANAGER,TRANSFER_PROJECT_OWNERSHIP,VIEW_PROJECT_CONFIGURATION,UPDATE_PROJECT_CONFIGURATION,VIEW_PROJECT_MILESTONES,CREATE_PROJECT_MILESTONE,UPDATE_PROJECT_MILESTONE,ARCHIVE_PROJECT,VIEW_PROJECT_PREFERENCES,UPDATE_PROJECT_PREFERENCES -> ProjectCapabilities.roleAllows(member.role(),member.isOwner(),action);
             case VIEW_DELIVERY -> true;
             case VIEW_INTERNAL_WORK, REPORT_BUG -> internal;

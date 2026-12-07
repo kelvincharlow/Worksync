@@ -40,7 +40,11 @@ public class ProjectPreferenceService {
   if(project.getStatus()==ProjectStatus.ARCHIVED)throw new ProjectArchivedException();
   var id=new ProjectPreferenceId(projectId,actor);
   var saved=preferences.findById(id).orElse(null);
-  if(saved==null){saved=new ProjectWorkspacePreference(id);em.persist(saved);}else em.refresh(saved);
+  if(saved==null){saved=new ProjectWorkspacePreference(id);
+   // Creating appearance settings must not turn a role-default entry into Planning.
+   if(request.landingPage()==null&&(request.cardPalette()!=null||request.density()!=null))
+    saved.initializeMemberLanding(members.findByProjectIdAndUserId(projectId,actor).orElseThrow(ProjectNotFoundException::new).getResponsibility());
+   em.persist(saved);}else em.refresh(saved);
   saved.apply(request);em.flush();
   return ProjectPreferenceResponse.resolve(projectId,actor,saved,project,
    members.findByProjectIdAndUserId(projectId,actor).orElseThrow(ProjectNotFoundException::new),true);

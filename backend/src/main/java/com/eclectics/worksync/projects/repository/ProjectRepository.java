@@ -17,4 +17,13 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
             @org.springframework.data.repository.query.Param("actor") UUID actor,
             @org.springframework.data.repository.query.Param("status") com.eclectics.worksync.projects.entity.ProjectStatus status,
             org.springframework.data.domain.Pageable page);
+
+    @org.springframework.data.jpa.repository.Query(value="""
+        select new com.eclectics.worksync.projects.dto.AdminProjectRow(p.id,p.name,p.status,p.ownerUserId,p.createdAt,
+            (select count(m) from ProjectMember m where m.projectId=p.id))
+        from Project p where (:status is null or p.status=:status)
+        """, countQuery="select count(p) from Project p where (:status is null or p.status=:status)")
+    org.springframework.data.domain.Page<com.eclectics.worksync.projects.dto.AdminProjectRow> findAdministrativeDirectory(
+        @org.springframework.data.repository.query.Param("status") com.eclectics.worksync.projects.entity.ProjectStatus status,
+        org.springframework.data.domain.Pageable page);
 }

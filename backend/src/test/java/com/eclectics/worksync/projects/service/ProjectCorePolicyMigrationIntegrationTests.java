@@ -63,7 +63,7 @@ class ProjectCorePolicyMigrationIntegrationTests {
             }
             var before=fingerprints(schema);
             var history=jdbc.queryForList("SELECT * FROM "+schema+".flyway_schema_history ORDER BY installed_rank");
-            var migrated=flyway(schema,null);assertThat(migrated.migrate().migrationsExecuted).isEqualTo(1);migrated.validate();
+            var migrated=flyway(schema,"13");assertThat(migrated.migrate().migrationsExecuted).isEqualTo(1);migrated.validate();
             assertThat(fingerprints(schema)).isEqualTo(before);
             assertThat(jdbc.queryForList("SELECT * FROM "+schema+".flyway_schema_history WHERE version IS DISTINCT FROM '13' ORDER BY installed_rank")).isEqualTo(history);
             for(int i=0;i<ids.size();i++) {
@@ -81,7 +81,7 @@ class ProjectCorePolicyMigrationIntegrationTests {
     @Test void freshSchemaAppliesThroughV13AndRetainsEmptyDomainTables() {
         String schema="fresh_core_"+UUID.randomUUID().toString().replace("-","");
         try {
-            var fresh=flyway(schema,null);assertThat(fresh.migrate().migrationsExecuted).isEqualTo(12);fresh.validate();
+            var fresh=flyway(schema,"13");assertThat(fresh.migrate().migrationsExecuted).isEqualTo(12);fresh.validate();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM "+schema+".projects",Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM "+schema+".flyway_schema_history WHERE success AND version IS NOT NULL",Integer.class)).isEqualTo(12);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM information_schema.columns WHERE table_schema=? AND table_name='projects' AND column_name='methodology' AND is_nullable='NO'",Integer.class,schema)).isOne();
