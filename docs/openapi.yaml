@@ -300,6 +300,43 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /admin/projects:
+    get:
+      tags: [Administration]
+      operationId: listProjectsForAdmin
+      summary: Read administrative project metadata
+      x-required-role: ADMIN
+      description: |
+        Currently ACTIVE ADMIN only, rechecked against the database. Read-only directory,
+        ordered by createdAt DESC then id DESC with database pagination. Includes archived
+        projects. Does not grant participant access or expose briefs, configuration, work,
+        member identities or project permissions. Only status, page and size are supported;
+        duplicate query parameters and offsets greater than 2147483647 are rejected.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ProjectStatus'
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+        - name: size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+      responses:
+        '200':
+          description: Administrative metadata only; no workspace access is implied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminProjectPageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /admin/users:
     get:
       tags: [Administration]
@@ -973,13 +1010,15 @@ paths:
       - Projects
       operationId: updateProjectMember
       summary: Change role or responsibility
-      x-implementation-status: planned
+      x-implementation-status: implemented
       description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
         per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
         non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
         returns 403. Authorization: Owner or additional MANAGER; not ordinary MEMBER/VIEWER. Only Owner may change
         a membership whose old or new role is MANAGER. Current owner membership cannot be removed/demoted; serialize
-        competing changes to preserve owner/Manager invariant.'
+        competing changes to preserve owner/Manager invariant. Complete role/responsibility replacement with strict
+        string enums, duplicate/unknown-key rejection; target must be ACTIVE. Lifecycle -> Project -> membership locks
+        remain held through the M3 impact check and commit. Incompatible unfinished work returns 409 without mutation.'
       security:
       - BearerAuth: []
       x-authorization: Owner or additional MANAGER; not ordinary MEMBER/VIEWER. Only Owner may change a membership
@@ -1015,13 +1054,12 @@ paths:
       - Projects
       operationId: removeProjectMember
       summary: Remove project participant
-      x-implementation-status: planned
+      x-implementation-status: implemented
       description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
         per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
         non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
         returns 403. Authorization: Owner or additional MANAGER; not ordinary MEMBER/VIEWER. Only Owner may remove
-        MANAGER; cannot remove current Owner. No implicit reassignment or cascading history deletion; unresolved assignment/reference
-        handling is a foundation review gate. Conflicting ownership/reference invariant returns 409.'
+        MANAGER; cannot remove current Owner. No implicit reassignment or cascading history deletion; unresolved operational assignments block removal with safe 409. Conflicting ownership/reference invariant returns 409.'
       security:
       - BearerAuth: []
       x-authorization: Owner or additional MANAGER; not ordinary MEMBER/VIEWER. Only Owner may remove MANAGER; cannot
@@ -1400,11 +1438,14 @@ paths:
       - Projects
       operationId: getProjectOverview
       summary: Read role-aware internal overview
-      x-implementation-status: planned
-      description: 'Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
-        per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
-        non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
-        returns 403. Authorization: Owner/MANAGER or MEMBER (TECHNICAL_LEAD, DEVELOPER, QA_TESTER); never VIEWER. '
+      x-implementation-status: implemented
+      description: 'Implemented locally on the current integration branch; not yet merged. Current ACTIVE
+        Owner/MANAGER or MEMBER only; never VIEWER. ADMIN and PROJECT_CREATE grant no implicit access.
+        Missing or nondisclosable projects return safe 404, Viewer participants receive 403.
+        Archived projects remain readable. Returns the internal ProjectResponse with current configuration
+        and permissions, all internal milestones ordered by dueDate/id ascending, and the actor-authorized
+        M3 work summary. Summary counts include structures and subtasks; they are not task-only completion
+        or personal queue counts. No delivery publication or membership mutations are introduced.'
       security:
       - BearerAuth: []
       x-authorization: Owner/MANAGER or MEMBER (TECHNICAL_LEAD, DEVELOPER, QA_TESTER); never VIEWER.
@@ -1691,6 +1732,48 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateWorkItemRequest'
+  /projects/{projectId}/work-items/{workItemId}/parent:
+    patch:
+      tags: [Work Items]
+      operationId: updateWorkItemParent
+      summary: Change or clear a Story or Task parent
+      description: >-
+        Implemented. Current ACTIVE Owner, MANAGER or MEMBER/TECHNICAL_LEAD only.
+        Story may belong to an Epic; Task may belong to a Story or one eligible root Task.
+        Explicit null makes it standalone. Parent must be in the same project; cycles, self-parenting
+        and deeper Task nesting are rejected. EPIC and BUG cannot use this operation.
+        Uses lifecycle then Project then Work Item locking in a writable READ_COMMITTED transaction.
+        Existing descriptions, statuses, assignments and independent related links are preserved.
+        Disabled optional types do not prevent organizing existing records. Archived projects reject writes.
+        Canonical UUID text is required for both path IDs and a non-null parentId.
+      security:
+      - BearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/WorkItemId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkItemParentRequest'
+      responses:
+        '200':
+          description: Updated record; repeating its current parent is a no-op.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdinaryWorkItemResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/M2M3Conflict'
   /projects/{projectId}/work-items/{workItemId}/assignee:
     patch:
       tags:
@@ -3254,6 +3337,10 @@ components:
       - SELECT_ELIGIBLE_USERS
       - ADD_PROJECT_MEMBER
       - ADD_PROJECT_MANAGER
+      - UPDATE_PROJECT_MEMBER
+      - UPDATE_PROJECT_MANAGER
+      - REMOVE_PROJECT_MEMBER
+      - REMOVE_PROJECT_MANAGER
       - TRANSFER_PROJECT_OWNERSHIP
       - VIEW_PROJECT_CONFIGURATION
       - UPDATE_PROJECT_CONFIGURATION
@@ -3266,7 +3353,7 @@ components:
       - VERIFY_DESIGNATED_BUG
       description: 'Implemented Projects and Work Items capabilities from current ACTIVE membership/responsibility,
         ownership, configuration and archived state. Creation actions require enabled types; existing-work actions remain
-        available when types are disabled. Only Owner receives Manager appointment, ownership transfer and archive.
+        available when types are disabled. Only Owner receives Manager appointment/update/removal, ownership transfer and archive. Additional Managers may update/remove ordinary Members and Viewers, subject to the unresolved-work guard.
         VERIFY_DESIGNATED_BUG is internal eligibility only: each request still requires independent designated verifier.
         Archived projects advertise authorized reads only. Viewer receives only VIEW_PROJECT; no publication capability.'
     ProjectView:
@@ -3579,6 +3666,35 @@ components:
       description: Role-specific safe current-participant permissions. Manager/Member receive the internal variant;
         Viewer receives only the restricted client-facing variant. Never serialize internal configuration and redact
         it afterward. The two closed shapes reject extra fields.
+    AdminProjectPageResponse:
+      type: object
+      additionalProperties: false
+      required: [content, page, size, totalElements]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminProjectResponse'
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 1, maximum: 100}
+        totalElements: {type: integer, format: int64, minimum: 0}
+    AdminProjectResponse:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, ownerDisplayName, createdAt, membershipCount]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        status:
+          $ref: '#/components/schemas/ProjectStatus'
+        ownerDisplayName: {type: string}
+        createdAt: {type: string, format: date-time}
+        membershipCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: All current project memberships, including Owner and Viewer memberships.
+
     ProjectSummaryResponse:
       type: object
       additionalProperties: false
@@ -3693,6 +3809,16 @@ components:
       type: object
       additionalProperties: false
       properties:
+        cardPalette:
+          type: string
+          enum: [DEFAULT, PLAIN, OCEAN, FOREST, SUNSET]
+          default: DEFAULT
+          description: Personal overview-card palette; never changes status colors or permissions.
+        density:
+          type: string
+          enum: [COMPACT, COMFORTABLE]
+          default: COMPACT
+          description: Personal card and desktop table spacing.
         preferredView:
           $ref: '#/components/schemas/ProjectView'
         landingPage:
@@ -3751,7 +3877,7 @@ components:
         are stored choices; group NONE/STATUS/ASSIGNEE/TYPE. Current list consumption applies type/status/assignedToMe and CREATED_AT_DESC with id ASC tie-breaker; priority filtering, non-default sorting and grouping are not yet applied. No arbitrary query/property
         expressions. Unknown/structurally invalid values return 400. A recognized but disabled/disallowed saved choice
         falls back to PLANNING; role changes re-resolve permissions. No preference enables features or expands record/action
-        access. Manager/Viewer preference editing deferred. V11 stores normalized personal settings. Stored defaults are PLANNING view/landing, empty filters, CREATED_AT_DESC sort and NONE grouping. A missing row has a responsibility-specific effective overview without insertion. Enabled LIST/BOARD and matching responsibility overviews resolve; explicit PLANNING is honored. Nulls and duplicate keys are rejected.'
+        access. Manager/Viewer preference editing deferred. V11 stores normalized personal settings; additive V14 adds cardPalette and density for the same MEMBER-only scope. Appearance-only PATCH preserves all saved filters and landing choices. Creating the first row through appearance PATCH preserves responsibility-specific overview entry. Stored defaults are PLANNING view/landing, empty filters, CREATED_AT_DESC sort and NONE grouping. A missing row has a responsibility-specific effective overview without insertion. Enabled LIST/BOARD and matching responsibility overviews resolve; explicit PLANNING is honored. Nulls and duplicate keys are rejected.'
     UpdateProjectPreferenceRequest:
       allOf:
       - $ref: '#/components/schemas/ProjectPreferenceFields'
@@ -4012,6 +4138,17 @@ components:
         optional milestone association and numeric limits pending review. Initial ordinary status TODO and omitted priority
         MEDIUM are proposed defaults.'
       x-contract-decision: proposed-pending-review
+    UpdateWorkItemParentRequest:
+      type: object
+      additionalProperties: false
+      required: [parentId]
+      description: Duplicate keys and unsupported fields are rejected. Omission is invalid; null detaches.
+      properties:
+        parentId:
+          type: string
+          format: uuid
+          nullable: true
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
     UpdateWorkItemRequest:
       type: object
       additionalProperties: false

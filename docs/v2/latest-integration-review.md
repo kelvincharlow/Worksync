@@ -1,91 +1,77 @@
-# Latest V2 integration for team review
+# Current local integration review — 7 December 2026
 
-Review branch: `integration/v2-latest`, based on `origin/main` commit
-`4d0a0748fa6942608157b85a5bad7db20727ff8a`. This work is prepared for a draft PR;
-it is not merged or deployed. The older review packages record earlier milestones.
+Branch: `integration/v2-latest`. Base: `f4fb9d4` (the merge of PR #34).
+PR #34 contains the earlier V13 core-policy/workspace integration. The changes below
+are the subsequent work prepared for review; publication does not authorize a merge or deployment.
+Older module review documents describe their dated milestones, not the current total scope.
 
-## Projects and migration
+## Kelvin: Projects
 
-- Persist create-time/read-only SIMPLE_TASKING. Omission defaults it; explicit null,
-  unsupported Agile, unknown values and incorrect JSON types are rejected.
-- TASK and BUG are mandatory; EPIC/STORY are optional. Explicit configuration must
-  retain both core types; omitted collections preserve existing settings.
-- Add V13 only. It defaults methodology and inserts missing core pairs for existing
-  projects, including archived projects, preserving status, views and optional types.
-  V1–V12, users, memberships, ownership, work records and history are unchanged.
-- Preserve PROJECT_CREATE checks, current account/membership authorization, lifecycle
-  lock ordering, Owner/MANAGER invariants and Viewer-safe DTOs.
+- Internal `GET /projects/{projectId}/overview` aggregates authorized project details,
+  milestones and the Work Items-owned summary. Viewers cannot read this internal response.
+- Membership PATCH/DELETE recheck the actor and target, preserve Owner/MANAGER invariants,
+  reject archived mutations and use the Work Items-owned unresolved-reference assessment.
+  Only the Owner administers Managers; additional Managers administer ordinary participants.
+- Current membership authorization uses an authoritative database projection even when a
+  stale membership entity exists in the caller's persistence context.
+- Admin project directory is metadata-only, requires current ACTIVE ADMIN status and does
+  not grant access to private workspaces, internal briefs or work records.
+- MEMBER-only preferences add personal card palettes and density; current principal and
+  project determine ownership. Owners, Managers and Viewers do not receive these preferences.
+- V14 adds appearance columns with DEFAULT/COMPACT defaults. V15 adds PLAIN to the palette
+  constraint without rewriting saved preferences. Existing V1–V13 migrations are untouched.
+  Users, ownership, membership, work, Bug history and existing preferences are preserved.
+- No Users or Notifications production implementation is changed in this update.
 
-## Approved Work Items policy and progress
+## Phoebe: Work Items / Authentication review
 
-- Owner/Manager/Technical Lead create and assign official Tasks. Developers cannot
-  create Tasks or subtasks, including self-assigned requests. QA/Viewer are excluded.
-- Only the current Task assignee progresses it, including when the caller is an Owner,
-  Manager or Lead. Management details remain editable by authorized planning roles.
-- Epics and Stories are unassigned structures. Existing legacy assignments are not
-  rewritten. Task/Story parent and independent Epic associations use existing APIs.
-- Task-progress reads return totalTasks/doneTasks for main Tasks from all creators,
-  including unassigned Tasks and Story-parented Tasks. Task-parented subtasks and
-  non-TASK types are excluded. Only DONE is complete; no Tasks is not 100% completion.
-- Progress is internal-only, requires ACTIVE status and VIEW_INTERNAL_WORK, and is
-  available for authorized archived reads. ADMIN/PROJECT_CREATE alone grant no access.
-- Specialized Bug lifecycle, reporter/fixer eligibility and independent verification
-  are unchanged. The proposed description-preservation/fixer changes are **deferred**.
+- Approved parent-change PATCH permits Owner/Manager/Technical Lead to change or clear
+  Story/Task parents, with same-project hierarchy validation and lifecycle → Project locks.
+  Cached ancestors are refreshed before validation. Existing status/assignment rules remain.
+- Work Items-owned membership impact assessment protects unresolved assignments and verifier
+  responsibilities while allowing historical references and completed work to remain intact.
+- Browser CORS permits DELETE for the existing authorized removal APIs; origins, credentials,
+  authentication and endpoint authorization are unchanged.
+- No new Bug lifecycle, description-preservation policy or fixer-eligibility policy is introduced.
 
-## Frontend
+## Frontend review
 
-- Six-step wizard persists methodology, core/optional types, team and Views, with
-  account-bound checkpoints and no duplicate project creation on retry/recovery.
-- Planning navigation belongs to Owner/Manager/Lead. Developer/QA retain authorized
-  read-only legacy routes where the backend allows them, without creation controls.
-- Planning organizes work and provides explicit Open actions. Task detail supports
-  authorized editing, current-assignee status changes and existing subtask editing.
-- Task Views are separate from specialized sidebar Bugs. Views titles are deliberately
-  non-clickable and contain no Open/action column or repeated Epic/Story annotations.
-  All Project Work monitors; My Work is authenticated-assignee scoped and offers only
-  valid progress transitions. Developers cannot switch to other users' Task Views.
-- Bugs retains role-filtered database queues, independent lifecycle actions, and its
-  List/Board/filter context. QA and Viewer privacy remain enforced server-side.
-- Team & Access, configuration toggles, role workspaces, accessibility and responsive
-  layouts use existing safe API fields; no email directory or impersonation is added.
-- My Projects supports membership summaries, search, complete pagination, cards/list,
-  explicit workspace entry and visible-page task-only progress with bounded requests.
-  Viewer cards never request internal progress. No overdue Tasks or participant avatars
-  are fabricated from unavailable backend fields.
+- Six-step wizard, authoritative recovery and account-bound checkpoint retain saved IDs and
+  prevent duplicate projects. TASK/BUG remain core; optional structures and Views persist.
+- Planning uses compact hierarchy summaries and explicit Open entry. Details show the real
+  Epic → Story → Task chain; independent old links remain separately identified.
+- Structured subtasks have titles/descriptions. Parent changes call the approved backend API.
+- Views monitors Tasks; My Assigned Tasks is current-assignee scoped. Specialized Bugs retain
+  reporting, triage, fixing and independent-verifier flows and role-filtered queues.
+- Team & Access uses edit dialogs and removal confirmations with refreshed permissions.
+- Real project progress, safe team initials, compact cards/list, role-specific overviews,
+  configuration, settings, Milestones and Admin pages share the refined layouts.
+- Milestone countdowns use date-only calendar differences; they do not invent completion
+  percentages. Achieved milestones remain complete and Viewers see no internal milestones.
+- Bug Details follows report → role-specific next step → collapsed history. Fix evidence
+  precedes verification. Mobile moves people/details before actions; desktop uses a side panel.
+- Personal appearance changes presentation only, preserves existing saved workspace choices,
+  and never grants permissions or activates unavailable functionality.
 
-## Review gates and remaining limitations
+## Verification
 
-Kelvin reviews Projects/V13/contracts. Phoebe reviews Work Items authorization changes,
-new task-progress reads and test compatibility changes. The frontend developer reviews
-screens, accessibility, navigation and recovery behavior before merge.
+Final published-app browser verification: **265 scenarios passed** across acceptance (93), configuration (17), wizard (17), launcher (30), assigned Tasks (30), Task/QA testing (27) and workflow refinement (51). The workflow suite now asserts compact Planning summaries through the real Open/detail hierarchy journey and distinguishes QA’s completed-Task count from Bug Views queries. No assertions were skipped and no production behavior was changed to accommodate tests.
+The full Maven suite passed 1,225 tests with zero failures, errors or skips against disposable
+PostgreSQL 17 with max_connections=100. Fresh/populated migration checks and Hibernate validation
+passed. Frontend assertions: 253 passed; Release build/publish passed.
+OpenAPI 3.0.3 validation: 547 references, 63 unique operation IDs and 30 matching ProjectAction
+values across Java, C# and OpenAPI. Browser tests use generated accounts and disposable databases.
+Normal development services and databases are not changed by publication verification.
 
-Milestone-to-Work-Item persistence, arbitrary parent changes/unlink, Suggest Task,
-Agile methodology, Bug description preservation/fixer eligibility changes, and additional
-Viewer publication are not implemented by this branch. Existing link deletion is not
-advertised as usable where browser DELETE CORS is unsupported. No applied migration is edited.
+## Review and rollout boundaries
 
-## Publishing and rollout
+Kelvin reviews Projects, migrations and contracts. Phoebe reviews the Work Items parent and
+membership-impact boundary plus Auth CORS compatibility. The frontend developer reviews screens,
+recovery, accessibility and responsive flows. No impersonation or fake application data is added.
+Milestone/work-item persistence, Agile, Suggest Task and additional Viewer publication remain deferred.
 
-Only this review branch is pushed. A branch-specific Vercel deployment guard disables
-its automatic previews without changing main or other branch rules. No production
-settings, databases or deployment are changed. Merging remains a separate team decision.
-
-Before any future rollout, reserve migration allocation again, verify the production
-Flyway history/checksums, take and restore-test a current backup, rehearse V13, and deploy
-compatible backend contracts before the frontend. Do not roll an old backend back across
-the mandatory-core policy without reviewing the compatibility implications.
-
-Verification results are recorded in the draft PR from the consolidated source.
-
-## Consolidated verification — 4 December 2026
-
-- Maven clean verify: 1,093 passed, zero failures/errors/skips. Projects: 593; Users: 227; Work Items: 146 (including 17 task-progress cases).
-- Fresh and populated V12→V13 migration tests: 2 passed; Flyway through V13 and Hibernate validation passed. Existing V1–V12 unchanged.
-- Frontend harness: 200 assertions passed; Release publish passed.
-- Published-app browser tests: 193 scenarios passed across workflow (49), launcher (22), team (17), wizard (11), configuration (17), usability (15), visual (10) and broad acceptance (52).
-- Three browser suites were aligned with the approved non-clickable Views behavior; task visibility, assignee scope, missing links/actions and safe historical return-context coverage remain explicit. No application behavior was changed to accommodate tests.
-- OpenAPI 3.0.3: 531 local references, 61 unique operation IDs, parity with 26 ProjectAction values.
-- git diff --check, sensitive-artifact scan and the branch-specific deployment guard passed.
-- Tests used separate disposable PostgreSQL databases and generated authenticated accounts. No development/production records or credentials were imported into tests or source.
-
-Existing frontend nullable/build optimization warnings remain; these are not test failures. Automated keyboard/responsive checks are not a formal accessibility certification.
+Before rollout, verify migration allocation/checksums, take and restore-test a current database
+backup, rehearse V14/V15 and deploy compatible backend contracts before the frontend. V14/V15 DDL
+requires short table locks. Never repair/delete Flyway history to roll back an application.
+The existing branch-only Vercel guard remains false for `integration/v2-latest`; no deployment
+settings or workflows are changed. Historical branches, worktrees and private backups are retained.

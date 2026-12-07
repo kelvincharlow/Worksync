@@ -434,7 +434,7 @@ See [Users permissions](users-permissions.md) for persistence, the Admin replace
 API and Projects transaction contract. V5 Projects foundation, V6 Work Items foundation
 and V7 organization permissions (including PROJECT_CREATE) are merged into main.
 POST `/api/v1/projects` is merged into main through PR #17. It creates the creator's designated Owner/MANAGER membership
-automatically. Eligible-user selection and membership GET/POST are merged through PR #18; membership updates/removal remain planned.
+automatically. Eligible-user selection and membership GET/POST are merged through PR #18; membership updates/removal are implemented locally in the membership lifecycle slice below.
 Existing migrations are preserved; the verified sequence is V1/V3/V4/V5/V6/V7.
 
 Compatibility clarification: the legacy draft permission route used an opaque
@@ -634,10 +634,9 @@ TRANSFER_PROJECT_OWNERSHIP. Archived projects expose neither action. Transfer hi
 represent role/lifecycle authority, not a promise that an eligible target exists;
 the mutation always validates the selected target again.
 
-Membership PATCH/DELETE and eligibility-reducing changes remain deferred pending
-agreement with Work Items on membership-impact assessment and a shared writer lock/
-recheck protocol. No cross-module reference query, Work Items change, migration,
-member role update/removal or new public user-directory endpoint is introduced.
+Membership PATCH/DELETE are now implemented locally on the current integration branch under the
+approved M2/M3 impact-check contract below; they are not yet merged. Ownership transfer
+remains separate and is required before changing the designated Owner.
 
 
 ## Project configuration — merged through PR #22
@@ -765,7 +764,7 @@ Archived state is checked under that lock, which is retained until transaction c
 The previously documented unlocked-write race is addressed by this coordinated change;
 a standalone `requireWritable` check remains insufficient for new mutation paths.
 Record-specific role, fixer/verifier and transition checks still apply. Viewer publication
-and ownership-impact checks for membership removal remain deferred.
+remains deferred; membership removal now uses the Work Items-owned unresolved-reference guard documented below.
 
 
 ## Personal workspace preferences — V11
@@ -916,3 +915,109 @@ concurrent requests. Failures display unavailable rather than invented zero coun
 Viewer cards use only the safe project summary and never request internal progress.
 Task records currently have no persisted due date; no overdue-task counts are fabricated.
 No new migration, lifecycle transition or permission grant is introduced.
+
+
+### Work hierarchy and QA Testing (current local integration)
+
+`PATCH /api/v1/projects/{projectId}/work-items/{workItemId}/parent` changes or clears an existing Story/Task parent. The authenticated ACTIVE Owner, Manager or Technical Lead must retain `UPDATE_ASSIGNED_WORK`; Developer, QA Tester, Viewer and non-member Admin cannot use it. Supply exactly `{"parentId":"canonical-uuid"}` or `{"parentId":null}`. Unknown/duplicate fields, omitted parentId, non-string/non-null values and noncanonical UUIDs return 400. Missing or cross-project work IDs return 404; archived mutations return 409. Existing project nondisclosure and account-status checks remain authoritative.
+
+Stories may optionally belong to an Epic; Tasks may optionally belong to a Story or an eligible root Task under the existing single-subtask-level rule. Standalone records remain supported. Self-parenting, cycles, invalid parent types and deeper Task nesting are rejected. Existing independent Task–Epic related links remain intact and are distinct from hierarchy; changing a parent does not remove those links. Parent changes do not change descriptions, assignments, work status or other history. Current-parent repetition is a no-op. No migration or new action enum is required; the existing broad action is additionally constrained by the planner role and record rules on the server.
+
+The operation uses writable READ_COMMITTED, Users lifecycle → Project pessimistic write lock → Work Item lock. It refreshes the affected item and proposed ancestor chain after obtaining the Project lock, including when an outer transaction already holds managed entities. All current Work Items hierarchy writers use the same Project lock; future writers must preserve that boundary.
+
+The frontend QA-only Testing page uses the existing database-paginated `GET .../work-items?type=TASK&status=DONE` API (including completed child Tasks where returned). It allows read-only inspection and specialized Bug reporting with the existing persisted `relatedWorkItemId`; it grants no Task editing or progression permissions. DONE records implementation completion, not a persisted QA pass/fail outcome. Archived projects allow historical reads but no Bug reports. Viewer remains excluded. Structured subtask Title/Description fields use the existing subtask request and persistence; no schema addition is needed.
+
+
+## Project Overview — current local integration branch
+
+GET `/api/v1/projects/{projectId}/overview` returns `project`, `milestones`, and
+`workSummary` for a current ACTIVE Owner/MANAGER/MEMBER. It is implemented locally,
+not yet merged. VIEWER receives 403; missing/nondisclosable projects receive safe
+404. ADMIN and PROJECT_CREATE alone grant no access. Archived historical reads
+remain available. Canonical UUID path text is validated locally.
+
+The read-only service refreshes Project/membership state and delegates to the
+actor-authorized Work Items summary service; it does not access M3 repositories.
+All internal milestones use dueDate/id ascending order. Existing summary metrics
+include structures and subtasks and must not be presented as task-only completion
+or personal queue totals. Personal role queues retain their existing APIs.
+No schema change or new ProjectAction is needed: VIEW_INTERNAL_WORK already
+represents the same internal participant authorization. Viewer delivery publication
+and membership PATCH/DELETE remain separate, unimplemented work.
+
+
+## Project membership lifecycle — local integration branch
+
+PATCH and DELETE `/api/v1/projects/{projectId}/members/{userId}` require a current
+ACTIVE Owner/MANAGER and an active project. ADMIN and PROJECT_CREATE give no bypass.
+Only Owner can administer an old or new MANAGER; the designated Owner is protected
+with 409 and must first transfer ownership. PATCH completely replaces role and
+responsibility, requiring an ACTIVE target and exactly one MEMBER responsibility.
+DELETE can remove inactive participants. Canonical UUID paths, strict string enums,
+unknown/duplicate properties, required roles and bodyless DELETE are validated.
+
+Writable READ_COMMITTED acquires the existing Users lifecycle lock, Project write
+lock, then affected memberships in UUID order; refreshed authorization and a fresh
+scalar membership projection prevent cached role/target bypasses. Every Work Items
+mutation uses the same lifecycle/Project boundary through commit.
+
+M3-owned MembershipImpactService executes a scalar query inside that locked transaction.
+Removal or incompatible role changes fail with 409 PROJECT_MEMBERSHIP_HAS_UNRESOLVED_WORK
+when ordinary work is unfinished and assigned to the target, or an unresolved Bug
+retains the target as fixer/assignee or designated verifier. Task execution requires
+Manager/Lead/Developer; legacy assigned structures require Manager/Lead. Verification
+keeps existing internal-designation and independence rules; no new QA-only rule.
+DONE ordinary work, CLOSED Bugs, creators/reporters and historical actors alone do
+not block removal. No reassignment, deletion of work/history, lifecycle changes or
+new fixer eligibility rules are introduced. Existing assignment-to-QA eligibility
+limitations remain a separate Work Items concern.
+
+PATCH retains preferences and recalculates effective role behavior; removal cascades
+only that membership's V11 personal preferences. No migration is required.
+UPDATE_PROJECT_MEMBER/REMOVE_PROJECT_MEMBER are Manager capabilities; the corresponding
+UPDATE_PROJECT_MANAGER/REMOVE_PROJECT_MANAGER capabilities are Owner-only. All four
+are absent on archived projects. Per-target and impact checks remain authoritative.
+DELETE CORS is enabled only for the existing configured origins/headers; no cookie
+authentication or origin widening is introduced.
+
+### Administrative project directory (local implementation)
+
+`GET /api/v1/admin/projects` is a separate read-only ACTIVE ADMIN directory. It returns only
+`id`, `name`, `status`, `ownerDisplayName`, `createdAt` and `membershipCount` per project,
+with `content`, `page`, `size` and `totalElements`. Membership count includes all roles.
+Optional `status` is ACTIVE or ARCHIVED; page defaults to 0 and size to 20 (maximum 100).
+Ordering is database-level createdAt DESC, id DESC. Unsupported or duplicate parameters
+and offsets above Integer.MAX_VALUE receive safe 400 responses.
+
+The frontend All Projects page is oversight only, with no Open workspace or work-record
+controls. My Projects remains membership-scoped. ADMIN and PROJECT_CREATE alone still
+grant no private project detail, work, configuration or participant access. Owner names
+are resolved through the Users-owned directory service; no Users repository is accessed
+by Projects. No migration or data mutation is required.
+
+### Personal appearance (local implementation, V14)
+
+The existing GET/PATCH `/projects/{projectId}/preferences/me` remains restricted to
+currently ACTIVE MEMBER participants with TECHNICAL_LEAD, DEVELOPER or QA_TESTER
+responsibility. Owner, MANAGER and VIEWER remain excluded. Archived GET is allowed;
+archived PATCH remains 409. Users lifecycle → Project locking is unchanged.
+
+Additive V14 adds `card_palette` and `density` to `project_workspace_preferences`.
+`cardPalette` is DEFAULT/PLAIN/OCEAN/FOREST/SUNSET; `density` is COMPACT/COMFORTABLE.
+Existing rows default to DEFAULT/COMPACT and retain all old settings and timestamps.
+GET defaults do not insert rows. Strict parsing rejects nulls, invalid types, unknown
+enums and duplicate fields. Omitted fields are preserved. Appearance-only PATCH
+creates the first row with the actor's responsibility overview as its landing page,
+so saving a palette cannot unexpectedly switch project entry to Planning.
+
+The Member UI previews palettes and density before Save, with Reset appearance
+selecting DEFAULT/COMPACT for an explicit subsequent Save. Changes are personal to
+one authenticated member within one project and persist across sessions/devices.
+The palette affects overview cards; status colors, shared navigation and buttons
+remain consistent. Density changes overview-card and desktop-row spacing. The
+previous saved landing and filter controls remain supported by the backend and
+existing consumers; appearance saves do not clear them. No Work Items, account,
+project configuration or authorization changes are introduced. Applying V14 to
+existing development or production databases requires separate rollout approval.
+
+Additive V15 extends only the palette CHECK constraint to allow PLAIN (neutral white overview cards). Existing V14 and saved preferences remain unchanged.

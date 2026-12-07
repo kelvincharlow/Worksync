@@ -55,9 +55,13 @@ QA has no Planning navigation. Its Views query only designated verification or o
 exclusive server filters and accurate totals; it does not fetch ordinary Task records for Views. The existing
 backend internal read permissions are not revoked. Bugs retain specialized fixer/triage/independent-verifier actions.
 
-Epic/Story creation has no assignee picker. A Task may have a valid optional Story/Task parent or an Epic RELATES_TO
-association. Epic association uses a second API request; a failed link retains the saved Task ID, disables editing
-that saved form and retries only the association, checking existing links first. Cancel retains the saved record.
+Epic/Story creation has no assignee picker. The current Task form selects an optional User story and derives its
+Epic through that Story. Story creation selects an optional Epic. The work detail card resolves the authoritative
+Epic → Story → Task → Subtask chain through existing same-project reads; failed context loads show a retry state,
+never a false standalone label. Approved parent PATCH controls change/clear Story and Task parents for current
+planners. Existing independent RELATES_TO associations remain intact and appear separately under Other associations;
+new generic link creation is no longer offered by this UI. Structured subtasks have Title and optional Description,
+preserve confirmed-save retry behavior, and appear as responsive detail cards with actual assignee/status and Open/Edit.
 
 These changes depend on the separately agreed Work Items backend guards in feature/v2-workitems-workflow. The
 running development integration was not overwritten or restarted. Backend description/fixer changes remain deferred.
@@ -66,3 +70,17 @@ running development integration was not overwritten or restarted. Backend descri
 ## Additional approved official Task planning policy
 
 Developer creation controls and obsolete self-creation dialog mode removed. Planning remains readable; existing assigned-work navigation, content updates, progress and specialized Bug reporting remain supported. UI requires a current planning role as well as backend creation capability. The corresponding backend rejects direct Task/subtask creation and assignment requests. Suggest Task remains deferred. No frontend identity simulation or database fixtures enter application state.
+
+
+### Planning table hierarchy alignment
+
+Planning resolves only the actual parentId chain, ordered Epic → User story → parent Task. Task rows with a Task parent are labeled Subtask. Stories show their parent Epic; Epics retain structure-only columns. Older independent associations appear separately as Other links, and matching inherited records are not repeated. A missing or invalid ancestor shows Hierarchy unavailable rather than a false standalone label; a separate association lookup failure does not hide a valid parent chain. Database filters, pagination, totals, authorization and Open actions are unchanged.
+
+
+### Six-step setup visual consistency
+
+The current local wizard uses a single setup canvas with horizontal icon progress, large chapter headings, split Basics/timeline layout, visual methodology choices and a two-column work-type grid. Review uses a project hero and grouped real data. Back/Continue/Launch actions stay unobstructed. All six original stages remain: Basics, Methodology, Work Structure, Team, Review, Views and Launch. The eight project fields, strict validation, saved-project identity, account-bound checkpoints, authoritative recovery and duplicate-creation protection are unchanged.
+
+Methodology uses readable available/coming-later cards. Core Tasks/Bugs are non-toggleable; optional Epics/Stories and List/Board use accessible native switches. Team selection retains current ACTIVE eligible participants and required MEMBER responsibility. Review groups the saved project, schedule, work types, optional brief and actual team instead of repeating empty cards. List/Board choices include decorative layout previews, not fabricated work records. Launch still waits for persistence and fresh permissions.
+
+Verification: 228 frontend assertions; 103 browser scenarios (17 wizard, 17 configuration, 17 Team & Access, 52 acceptance); Release build/publish and diff check. Wizard browser checks cover all six stages at 1280px, 820px and 390px, including keyboard access and no overflow. A configuration test reused an Owner token after logout; API checks now use the active authenticated session, preserving actual authorization assertions. No Auth, Projects, Work Items production code or migration was changed for this visual work.
