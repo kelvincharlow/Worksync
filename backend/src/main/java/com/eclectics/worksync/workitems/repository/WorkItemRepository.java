@@ -59,4 +59,19 @@ public interface WorkItemRepository extends JpaRepository<WorkItem, UUID>, org.s
     long countByProjectIdAndStatus(UUID projectId, WorkItemStatus status);
 
     long countByProjectIdAndType(UUID projectId, WorkItemType type);
+    // M3-owned scalar query; historical creator/reporter/verification/history references are preserved.
+    @org.springframework.data.jpa.repository.Query(value="""
+        SELECT count(*) FROM work_items w LEFT JOIN bug_details b ON b.work_item_id=w.id
+        WHERE w.project_id=:project AND (
+          (w.type='TASK' AND w.status<>'DONE' AND w.assignee_id=:userId AND :tasks=false)
+          OR (w.type IN ('EPIC','STORY') AND w.status<>'DONE' AND w.assignee_id=:userId AND :structures=false)
+          OR (w.type='BUG' AND w.status<>'CLOSED' AND (
+             ((w.assignee_id=:userId OR b.fixer_id=:userId) AND :tasks=false)
+             OR (b.verifier_id=:userId AND :internal=false))))
+        """,nativeQuery=true)
+    long countBlockingMembershipReferences(@org.springframework.data.repository.query.Param("project") UUID project,
+            @org.springframework.data.repository.query.Param("userId") UUID user,
+            @org.springframework.data.repository.query.Param("internal") boolean internal,
+            @org.springframework.data.repository.query.Param("tasks") boolean tasks,
+            @org.springframework.data.repository.query.Param("structures") boolean structures);
 }

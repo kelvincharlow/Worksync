@@ -78,7 +78,7 @@ class CorsSecurityTests {
     @Test
     void unnecessaryMethodAndHeaderAreNotAllowed() throws Exception {
         mvc.perform(options("/api/v1/users/me").header("Origin", PREVIEW)
-                .header("Access-Control-Request-Method", "DELETE"))
+                .header("Access-Control-Request-Method", "TRACE"))
                 .andExpect(status().isForbidden());
         mvc.perform(options("/api/v1/auth/login").header("Origin", PREVIEW)
                 .header("Access-Control-Request-Method", "POST")

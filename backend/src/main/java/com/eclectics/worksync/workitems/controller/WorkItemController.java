@@ -105,6 +105,19 @@ public class WorkItemController {
         return ResponseEntity.ok(response);
     }
 
+    @PatchMapping("/{workItemId}/parent")
+    public ResponseEntity<WorkItemResponse> updateParent(
+            @PathVariable String projectId,
+            @PathVariable String workItemId,
+            @AuthenticationPrincipal WorkSyncPrincipal principal,
+            @RequestBody com.eclectics.worksync.workitems.dto.UpdateWorkItemParentRequest request) {
+        UUID actorId = requireAuthenticatedUserId(principal);
+        return ResponseEntity.ok(workItemService.updateParent(
+                com.eclectics.worksync.workitems.dto.UpdateWorkItemParentRequest.canonicalUuid(projectId),
+                com.eclectics.worksync.workitems.dto.UpdateWorkItemParentRequest.canonicalUuid(workItemId),
+                actorId, request.parentId()));
+    }
+
     private UUID requireAuthenticatedUserId(WorkSyncPrincipal principal) {
         if (principal == null || principal.userId() == null) {
             throw new ResponseStatusException(
