@@ -13,6 +13,8 @@ import java.util.UUID;
 
 public interface WorkItemService {
 
+    WorkItemResponse updateParent(UUID projectId, UUID workItemId, UUID actorId, UUID parentId);
+
     /**
      * Creates a new EPIC, STORY, or TASK within a project with role authorization.
      */

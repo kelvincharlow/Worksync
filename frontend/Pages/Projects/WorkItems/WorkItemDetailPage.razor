@@ -22,12 +22,15 @@ else if(_item is not null){
         @if(!CanEditFields){<span class="ws-detail-readonly">Read only</span>}
         @if(_item.Type==WorkItemType.TASK){<MudChip T="string" Color="@WorkItemUiHelpers.StatusColor(_item.Status)">@_item.Status.ToString().Replace("_"," ")</MudChip>}
     </header>
+    <WorkItemHierarchyCard Item="@_item" ProjectId="@ProjectId" ReturnTo="@ReturnTo">
+        @if(CanEditFields && WorkspaceLoader.IsManagerOrLead && _parentItem?.Type!=WorkItemType.TASK){<WorkItemParentEditor ProjectId="@ProjectId" Item="@_item" OnSaved="ParentSavedAsync" />}
+    </WorkItemHierarchyCard>
     @if(_actionError is not null){<MudAlert Severity="Severity.Error" role="alert">@_actionError</MudAlert>}
     @if(_notice is not null){<p class="ws-detail-notice" role="status">@_notice</p>}
     <div class="ws-detail-layout">
         <div class="ws-detail-main">
             <section class="ws-detail-panel ws-detail-editor" aria-label="Work details">
-                <div class="ws-detail-section-heading"><MudIcon Icon="@Icons.Material.Outlined.EditNote" Size="Size.Small" /><h2>Details</h2></div>
+                <div class="ws-detail-section-heading"><MudIcon Icon="@Icons.Material.Outlined.EditNote" Size="Size.Small" /><h2>@(_item.Type==WorkItemType.STORY?"Story details":_item.Type==WorkItemType.EPIC?"Epic details":"Task details")</h2></div>
                 <EditForm Model="_editModel" OnValidSubmit="SaveWorkItemAsync"><DataAnnotationsValidator />
                     <fieldset class="ws-detail-fields" disabled="@(_isSaving || !CanEditFields)">
                         <div class="ws-simple-field"><label for="edit-work-title">Title</label><InputText id="edit-work-title" aria-label="Title" class="ws-simple-input" @bind-Value="_editModel.Title" maxlength="255" /><ValidationMessage For="@(()=>_editModel.Title)" /></div>
@@ -37,38 +40,43 @@ else if(_item is not null){
                             @if(CanProgress){<div class="ws-simple-field"><label for="edit-work-status">Status</label><InputSelect @key="_item.Status" TValue="WorkItemStatus?" id="edit-work-status" class="ws-simple-input" @bind-Value="_editModel.Status">@foreach(var status in new[]{_item.Status}.Concat(WorkItemUiHelpers.NextStatuses(_item.Status)).Distinct()){<option value="@status">@Friendly(status.ToString())</option>}</InputSelect></div>}
                         </div>
                     </fieldset>
-                    @if(CanEditFields){<div class="ws-detail-save"><span>Changes apply to this work item.</span><MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="@_isSaving">@(_isSaving?"Saving…":"Save Changes")</MudButton></div>}
+                    @if(CanEditFields){<div class="ws-detail-save"><span class="ws-detail-save-hint"><MudIcon Icon="@Icons.Material.Outlined.CheckCircle" Size="Size.Small" /> Save when you’re ready</span><MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="@_isSaving">@(_isSaving?"Saving…":"Save Changes")</MudButton></div>}
                 </EditForm>
             </section>
             <section class="ws-detail-panel ws-detail-children" aria-label="@ChildrenLabel"><div class="ws-detail-section-heading"><MudIcon Icon="@Icons.Material.Outlined.Checklist" Size="Size.Small" /><h2>@ChildrenLabel</h2>@if(!_childrenLoading && _childrenError is null){<span class="ws-detail-count">@_subtasks.Count</span>}</div>
                 @if(_childrenLoading){<p role="status">Loading @ChildrenLabel.ToLowerInvariant()…</p>}
                 @if(_childrenError is not null){<MudAlert Severity="Severity.Error" role="alert">@_childrenError</MudAlert><MudButton OnClick="RetryChildrenAsync">Retry @ChildrenLabel.ToLowerInvariant()</MudButton>}
                 else if(!_childrenLoading && _subtasks.Count==0){<p class="ws-detail-empty">No @ChildrenLabel.ToLowerInvariant() yet.</p>}
-                @if(_subtasks.Count>0){<div class="ws-detail-child-scroll" role="region" aria-label="@($"{ChildrenLabel} list")" tabindex="0"><table class="ws-detail-child-table"><thead><tr><th scope="col">Title</th><th scope="col">Assigned to</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>
-                    @foreach(var child in _subtasks.Skip(_childPage*10).Take(10)){<tr><td><a href="@ChildLink(child)">@child.Title</a></td><td>@(child.Type==WorkItemType.TASK?WorkItemUiHelpers.ResolveUserName(child.AssigneeId,_members):"—")</td><td>@(child.Type==WorkItemType.TASK?Friendly(child.Status.ToString()):"—")</td><td><a class="ws-plan-open" href="@ChildLink(child)" aria-label="@($"{(CanEditChild(child)?"Edit":"Open")} {child.Title}")">@(CanEditChild(child)?"Edit":"Open")</a></td></tr>}
-                </tbody></table></div>
-                @if(_subtasks.Count>10){<div class="ws-detail-page"><MudButton Disabled="@(_childPage==0)" OnClick="()=>_childPage--">Previous @ChildrenLabel.ToLowerInvariant()</MudButton><span>Page @(_childPage+1)</span><MudButton Disabled="@((_childPage+1)*10>=_subtasks.Count)" OnClick="()=>_childPage++">Next @ChildrenLabel.ToLowerInvariant()</MudButton></div>}}
+                @if(_subtasks.Count>0){
+                    <div class="ws-child-cards">
+                    @foreach(var child in _subtasks.Skip(_childPage*10).Take(10)){
+                        <article class="ws-child-card" data-child-id="@child.Id">
+                            <div class="ws-child-symbol"><MudIcon Icon="@Icons.Material.Outlined.SubdirectoryArrowRight" Size="Size.Small" /></div>
+                            <div class="ws-child-copy"><a class="ws-child-title" href="@ChildLink(child)">@child.Title</a>
+                                @if(!string.IsNullOrWhiteSpace(child.Description)){<p class="ws-child-description">@child.Description</p>}
+                                @if(child.Type==WorkItemType.TASK){<div class="ws-child-meta"><span>@WorkItemUiHelpers.ResolveUserName(child.AssigneeId,_members)</span><span class="ws-child-status">@Friendly(child.Status.ToString())</span></div>}
+                            </div>
+                            <a class="ws-plan-open" href="@ChildLink(child)" aria-label="@($"{(CanEditChild(child)?"Edit":"Open")} {child.Title}")">@(CanEditChild(child)?"Edit":"Open")</a>
+                        </article>
+                    }
+                    </div>
+                    @if(_subtasks.Count>10){<div class="ws-detail-page"><MudButton Disabled="@(_childPage==0)" OnClick="()=>_childPage--">Previous @ChildrenLabel.ToLowerInvariant()</MudButton><span>Page @(_childPage+1)</span><MudButton Disabled="@((_childPage+1)*10>=_subtasks.Count)" OnClick="()=>_childPage++">Next @ChildrenLabel.ToLowerInvariant()</MudButton></div>}
+                }
             </section>
-            @if(_item.Type==WorkItemType.TASK || _parentItem is not null){
-                <section class="ws-detail-panel" aria-label="Associations"><div class="ws-detail-section-heading"><MudIcon Icon="@Icons.Material.Outlined.AccountTree" Size="Size.Small" /><h2>Associations</h2></div>
-                    @if(_parentItem is not null){<div class="ws-detail-association"><span>@(_parentItem.Type==WorkItemType.STORY?"Parent story":_parentItem.Type==WorkItemType.EPIC?"Parent Epic":"Parent task")</span><a href="@ProjectWorkNavigation.DetailLink(ProjectId,_parentItem.Id,ReturnTo)">@_parentItem.Title</a><span class="ws-detail-fixed">Set at creation</span></div>}
+            @if(_associationError is not null || AssociationLinks.Any()){
+                <section class="ws-detail-panel" aria-label="Associations">
                     @if(_associationError is not null){<MudAlert Severity="Severity.Error" role="alert">@_associationError</MudAlert><MudButton OnClick="ReloadAssociationsAsync">Retry associations</MudButton>}
-                    else {
-                        @foreach(var relation in AssociationLinks){var target=LinkedRecord(relation);<div class="ws-detail-association"><span>@(target!.Type==WorkItemType.EPIC?"Related Epic":"Related story")</span><a href="@ProjectWorkNavigation.DetailLink(ProjectId,target.Id,ReturnTo)">@target.Title</a>@if(CanManageAssociations){<button type="button" class="ws-detail-unlink" disabled title="Removing associations is not available yet." aria-label="@($"Unlink {target.Title}")">Unlink</button>}</div>}
-                        @if(_parentItem is null && !AssociationLinks.Any()){<p class="ws-detail-empty">No Epic or Story linked.</p>}
-                        @if(CanManageAssociations && AssociationLinks.Any()){<p class="ws-detail-empty">You can connect existing Epics and Stories. Removing associations is not available yet.</p>}
-                        @if(CanManageAssociations){<details class="ws-detail-connect"><summary>Connect to an Epic or Story</summary><div class="ws-simple-grid"><div class="ws-simple-field"><label for="association-kind">Work type</label><select id="association-kind" class="ws-simple-input" value="@_associationType" disabled="@_isLinking" @onchange="ChangeAssociationTypeAsync"><option value="EPIC">Epic</option><option value="STORY">User story</option></select></div><div class="ws-simple-field"><label for="association-target">Existing work</label><select id="association-target" class="ws-simple-input" value="@(_associationTarget?.ToString()??"")" disabled="@(_candidatesLoading||_isLinking)" @onchange="e=>_associationTarget=ParseId(e.Value)"><option value="">Choose…</option>@foreach(var candidate in _candidates){<option value="@candidate.Id">@candidate.Title</option>}</select></div></div>
-                            @if(_candidateError is not null){<MudAlert Severity="Severity.Error" role="alert">@_candidateError</MudAlert><MudButton OnClick="LoadCandidatesAsync">Retry existing work</MudButton>}
-                            @if(_candidatesLoading){<p role="status">Loading existing work…</p>}
-                            @if(_candidatePage>0||!_lastCandidatePage){<div class="ws-detail-page"><MudButton Disabled="@(_candidatePage==0||_candidatesLoading||_isLinking)" OnClick="PreviousCandidatesAsync">Previous choices</MudButton><span>Page @(_candidatePage+1)</span><MudButton Disabled="@(_lastCandidatePage||_candidatesLoading||_isLinking)" OnClick="NextCandidatesAsync">Next choices</MudButton></div>}
-                            <MudButton Variant="Variant.Outlined" Disabled="@(!_associationTarget.HasValue||_isLinking||_candidatesLoading)" OnClick="ConnectAssociationAsync">Connect</MudButton>
-                        </details>}
+                    else if(AssociationLinks.Any()){
+                        <details class="ws-legacy-context"><summary>Other associations <span>@AssociationLinks.Count()</span></summary>
+                        <p>Separate from the parent hierarchy.</p>
+                        @foreach(var relation in AssociationLinks){var target=LinkedRecord(relation);<div class="ws-detail-association"><span>@(target!.Type==WorkItemType.EPIC?"Related Epic":"Related story")</span><a href="@ProjectWorkNavigation.DetailLink(ProjectId,target.Id,ReturnTo)">@target.Title</a></div>}
+                        </details>
                     }
                 </section>
             }
         </div>
         <aside class="ws-detail-panel ws-detail-meta" aria-label="Work metadata">
-            <div class="ws-detail-section-heading"><MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" /><h2>Information</h2></div>
+            <div class="ws-detail-section-heading"><MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" /><h2>@(_item.Type==WorkItemType.TASK?"Assignment & activity":"Activity")</h2></div>
             @if(_item.Type==WorkItemType.TASK){<div class="ws-simple-field"><label for="work-assignee">Assigned to</label>@if(CanAssign){<select @key="_assignmentKey" id="work-assignee" class="ws-simple-input" value="@(_item.AssigneeId?.ToString()??"")" disabled="@_isAssigning" @onchange="e=>AssignWorkItemAsync(ParseId(e.Value))">@if(!_item.AssigneeId.HasValue){<option value="" disabled>Unassigned</option>}@if(_item.AssigneeId.HasValue && _members.All(m=>m.UserId!=_item.AssigneeId.ToString())){<option value="@_item.AssigneeId">Current assignee</option>}@foreach(var member in _members){<option value="@member.UserId">@member.DisplayName</option>}</select><span class="ws-detail-empty">Assignment saves immediately.</span>}else{<p>@WorkItemUiHelpers.ResolveUserName(_item.AssigneeId,_members)</p>}</div>}
             <dl><dt>Created by</dt><dd>@WorkItemUiHelpers.ResolveUserName(_item.CreatorId,_members)</dd><dt>Created</dt><dd>@_item.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</dd><dt>Updated</dt><dd>@_item.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</dd></dl>
         </aside>
@@ -85,19 +93,16 @@ else if(_item is not null){
     private WorkItemResponse? _item,_parentItem;
     private UpdateWorkItemRequest _editModel=new();
     private List<ProjectMemberApiResponse> _members=new();
-    private List<WorkItemResponse> _subtasks=new(),_candidates=new();
+    private List<WorkItemResponse> _subtasks=new();
     private List<WorkItemLinkResponse> _links=new();
     private Dictionary<Guid,WorkItemResponse> _linkedRecords=new();
-    private bool _isLoading=true,_isViewerBlocked,_isSaving,_isAssigning,_childrenLoading,_isLinking,_candidatesLoading,_lastCandidatePage=true;
-    private string? _errorMessage,_actionError,_notice,_childrenError,_associationError,_candidateError;
-    private int _version,_candidateVersion,_childPage,_candidatePage,_assignmentKey;
-    private WorkItemType _associationType=WorkItemType.EPIC;
-    private Guid? _associationTarget;
+    private bool _isLoading=true,_isViewerBlocked,_isSaving,_isAssigning,_childrenLoading;
+    private string? _errorMessage,_actionError,_notice,_childrenError,_associationError;
+    private int _version,_childPage,_assignmentKey;
     private bool IsInternalWrite => !WorkspaceLoader.IsArchived && ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.UPDATE_ASSIGNED_WORK);
     private bool CanEditFields => _item is not null && _item.Type!=WorkItemType.BUG && IsInternalWrite && (WorkspaceLoader.IsManagerOrLead || _item.Type==WorkItemType.TASK && WorkspaceLoader.IsDeveloper && _item.AssigneeId==WorkspaceLoader.CurrentUserId);
     private bool CanProgress => _item?.Type==WorkItemType.TASK && CanEditFields && _item.AssigneeId==WorkspaceLoader.CurrentUserId;
     private bool CanAssign => _item?.Type==WorkItemType.TASK && WorkspaceLoader.IsManagerOrLead && !WorkspaceLoader.IsArchived && ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.ASSIGN_WORK);
-    private bool CanManageAssociations => _item?.Type==WorkItemType.TASK && WorkspaceLoader.IsManagerOrLead && IsInternalWrite;
     private bool CanEditChild(WorkItemResponse child)=>IsInternalWrite && (WorkspaceLoader.IsManagerOrLead || child.Type==WorkItemType.TASK && WorkspaceLoader.IsDeveloper && child.AssigneeId==WorkspaceLoader.CurrentUserId);
     private string ChildrenLabel => _item?.Type==WorkItemType.EPIC?"Stories":_item?.Type==WorkItemType.STORY?"Tasks":"Subtasks";
     private bool BackToParent => _item?.ParentId==ParentTask && ParentTask.HasValue && _parentItem?.Type==WorkItemType.TASK;
@@ -108,10 +113,10 @@ else if(_item is not null){
     private static Guid? ParseId(object? value)=>Guid.TryParse(value?.ToString(),out var id)?id:null;
     private WorkItemResponse? LinkedRecord(WorkItemLinkResponse link)=>_linkedRecords.GetValueOrDefault(link.SourceId==WorkItemId?link.TargetId:link.SourceId);
     private IEnumerable<WorkItemLinkResponse> AssociationLinks=>_links.Where(l=>l.LinkType==WorkItemLinkType.RELATES_TO && LinkedRecord(l)?.Type is WorkItemType.EPIC or WorkItemType.STORY);
-    public void Dispose(){_version++;_candidateVersion++;}
+    public void Dispose(){_version++;}
 
     protected override async Task OnParametersSetAsync(){
-        var version=++_version;_candidateVersion++;_isLoading=true;_isSaving=false;_isAssigning=false;_isLinking=false;_candidatesLoading=false;_isViewerBlocked=false;_errorMessage=null;_actionError=null;_notice=null;_parentItem=null;_subtasks=new();_childPage=0;_childrenError=null;_associationError=null;_candidatePage=0;_associationTarget=null;
+        var version=++_version;_isLoading=true;_isSaving=false;_isAssigning=false;_isViewerBlocked=false;_errorMessage=null;_actionError=null;_notice=null;_parentItem=null;_subtasks=new();_childPage=0;_childrenError=null;_associationError=null;
         var loaded=await WorkspaceLoader.LoadAsync(ProjectId,forceRefresh:true);if(version!=_version)return;
         if(!loaded.IsSuccess){_errorMessage=loaded.ErrorMessage??"Unable to load project.";_isLoading=false;return;}
         if(WorkspaceLoader.IsViewer){_isViewerBlocked=true;_isLoading=false;return;}
@@ -123,7 +128,20 @@ else if(_item is not null){
         if(_item.ParentId is { } parentId){var parent=await WorkItemApi.GetWorkItemAsync(ProjectId,parentId);if(version!=_version)return;_parentItem=parent.IsSuccess?parent.Data:null;}
         await ReloadAssociationsAsync();if(version!=_version)return;
         _isLoading=false;_childrenLoading=true;StateHasChanged();
-        await Task.WhenAll(LoadChildrenAsync(version),CanManageAssociations?LoadCandidatesAsync():Task.CompletedTask);
+        await LoadChildrenAsync(version);
+    }
+    private async Task ParentSavedAsync(WorkItemResponse item)
+    {
+        if (_item is null || item.Id != _item.Id || item.ProjectId != _item.ProjectId) return;
+        var version = _version;
+        _item.ParentId = item.ParentId; _item.UpdatedAt = item.UpdatedAt; _parentItem = null;
+        if (item.ParentId is { } parentId)
+        {
+            var parent = await WorkItemApi.GetWorkItemAsync(ProjectId, parentId);
+            if (version != _version) return;
+            _parentItem = parent.IsSuccess ? parent.Data : null;
+        }
+        _notice = "Parent updated. Existing related links and work details are unchanged.";
     }
     private async Task SaveWorkItemAsync(){
         if(_item is null||!CanEditFields||_isSaving)return;
@@ -160,23 +178,5 @@ else if(_item is not null){
             if(!record.IsSuccess||record.Data is null){_associationError="Some associations could not be loaded. Retry before changing them.";return;}metadata[id]=record.Data;
         }
         _links=result.Data;_linkedRecords=metadata;_associationError=null;
-    }
-    private async Task ChangeAssociationTypeAsync(ChangeEventArgs args){if(!Enum.TryParse<WorkItemType>(args.Value?.ToString(),out var type)||type is not (WorkItemType.EPIC or WorkItemType.STORY))return;_associationType=type;_candidatePage=0;await LoadCandidatesAsync();}
-    private async Task PreviousCandidatesAsync(){_candidatePage--;await LoadCandidatesAsync();}
-    private async Task NextCandidatesAsync(){_candidatePage++;await LoadCandidatesAsync();}
-    private async Task LoadCandidatesAsync(){
-        if(!CanManageAssociations)return;var version=++_candidateVersion;var pageVersion=_version;_candidatesLoading=true;_candidateError=null;_associationTarget=null;_candidates=new();
-        try {var result=await WorkItemApi.GetWorkItemsAsync(ProjectId,type:_associationType,page:_candidatePage,size:20);if(version!=_candidateVersion||pageVersion!=_version)return;
-            if(!result.IsSuccess||result.Data is null){_candidateError=result.ErrorMessage??"Could not load existing work.";return;}
-            var linked=AssociationLinks.Select(l=>LinkedRecord(l)!.Id).ToHashSet();_candidates=result.Data.Content.Where(c=>c.Type==_associationType&&c.Id!=WorkItemId&&c.Id!=_item?.ParentId&&!linked.Contains(c.Id)).ToList();_lastCandidatePage=result.Data.Last;
-        } finally {if(version==_candidateVersion&&pageVersion==_version)_candidatesLoading=false;}
-    }
-    private async Task ConnectAssociationAsync(){
-        if(!CanManageAssociations||!_associationTarget.HasValue||_isLinking||_candidates.All(c=>c.Id!=_associationTarget))return;
-        var version=_version;_isLinking=true;_actionError=null;
-        try {await ReloadAssociationsAsync();if(version!=_version||_associationError is not null)return;
-            if(!AssociationLinks.Any(l=>LinkedRecord(l)?.Id==_associationTarget)){var result=await WorkItemApi.CreateLinkAsync(ProjectId,WorkItemId,new CreateWorkItemLinkRequest{TargetId=_associationTarget.Value,LinkType=WorkItemLinkType.RELATES_TO});if(version!=_version)return;if(!result.IsSuccess){_actionError=result.ErrorMessage??"Could not connect work. Retry checks existing associations first.";return;}}
-            await ReloadAssociationsAsync();if(version!=_version)return;await LoadCandidatesAsync();_notice="Association saved.";
-        } finally {if(version==_version)_isLinking=false;}
     }
 }

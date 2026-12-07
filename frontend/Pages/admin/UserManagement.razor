@@ -9,8 +9,9 @@
 
 <PageTitle>User Management · Worksync</PageTitle>
 
+<div class="admin-user-screen">
 <MudStack Spacing="4">
-    <div class="d-flex justify-space-between align-start flex-wrap gap-3">
+    <div class="admin-users-heading">
         <div>
             <p class="ws-eyebrow">Administration</p>
             <h1 class="ws-page-title">User Management</h1>
@@ -37,34 +38,19 @@
                     All accounts
                     <span class="ws-pill ml-2">@_totalElements</span>
                 </h2>
-                <p>Filter accounts by status via the backend API or search the loaded page.</p>
+                <p>Review accounts and manage access.</p>
             </div>
 
-            <div class="d-flex align-center gap-2 flex-wrap">
-                <div style="min-width: 210px;">
-                    <MudTextField T="string"
-                                  @bind-Value="_search"
-                                  Placeholder="Filter loaded page…"
-                                  Variant="Variant.Outlined"
-                                  Margin="Margin.Dense"
-                                  Adornment="Adornment.Start"
-                                  AdornmentIcon="@Icons.Material.Outlined.Search"
-                                  Immediate="true" />
+            <div class="admin-user-filters">
+                <div class="admin-filter-field admin-user-search">
+                    <label for="admin-account-search">Search this page</label>
+                    <div class="admin-search-control"><MudIcon Icon="@Icons.Material.Outlined.Search" Size="Size.Small" /><input id="admin-account-search" type="search" placeholder="Filter loaded page…" @bind="_search" @bind:event="oninput" aria-label="Filter accounts on this page" /></div>
                 </div>
-
-                <div style="min-width: 170px;">
-                    <MudSelect T="string"
-                               Value="_statusFilter"
-                               ValueChanged="OnStatusFilterChangedAsync"
-                               Variant="Variant.Outlined"
-                               Margin="Margin.Dense"
-                               aria-label="Filter by account status">
-                        <MudSelectItem Value="@("ALL")">All statuses</MudSelectItem>
-                        <MudSelectItem Value="@("PENDING_APPROVAL")">Pending</MudSelectItem>
-                        <MudSelectItem Value="@("ACTIVE")">Active</MudSelectItem>
-                        <MudSelectItem Value="@("BLOCKED")">Blocked</MudSelectItem>
-                        <MudSelectItem Value="@("REJECTED")">Rejected</MudSelectItem>
-                    </MudSelect>
+                <div class="admin-filter-field admin-status-filter">
+                    <label for="admin-account-status">Status</label>
+                    <select id="admin-account-status" value="@_statusFilter" @onchange="@(async e => await OnStatusFilterChangedAsync(e.Value?.ToString() ?? "ALL"))" disabled="@_isLoading" aria-label="Filter by account status">
+                        <option value="ALL">All statuses</option><option value="PENDING_APPROVAL">Pending</option><option value="ACTIVE">Active</option><option value="BLOCKED">Blocked</option><option value="REJECTED">Rejected</option>
+                    </select>
                 </div>
             </div>
         </div>
@@ -87,15 +73,16 @@
         }
         else
         {
-            <div class="ws-table-wrap">
+            <div class="ws-table-wrap" role="region" aria-label="User accounts, scroll horizontally on small screens" tabindex="0">
                 <table class="ws-table">
+                    <caption class="admin-users-sr">User accounts. Search filters the current page only.</caption>
                     <thead>
                         <tr>
-                            <th>User</th>
-                            <th>Role</th>
-                            <th>Status</th>
-                            <th>Registered</th>
-                            <th>Action</th>
+                            <th scope="col">User</th>
+                            <th scope="col">Role</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Registered</th>
+                            <th scope="col">Action</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -113,7 +100,7 @@
                                         </div>
                                     </div>
                                 </td>
-                                <td>@user.Role</td>
+                                <td><span class="admin-role">@(user.Role=="ADMIN"?"Administrator":"User")</span></td>
                                 <td>
                                     <span class="ws-status-pill @user.Status">
                                         @FormatStatus(user.Status)
@@ -123,7 +110,8 @@
                                 <td>
                                     <MudButton Variant="Variant.Outlined"
                                                Size="Size.Small"
-                                               OnClick="@(() => OpenReviewAsync(user.Id))">
+                                               OnClick="@(() => OpenReviewAsync(user.Id))"
+                                               aria-label="@($"View details for {user.FirstName} {user.LastName}")">
                                         View details
                                     </MudButton>
                                 </td>
@@ -137,7 +125,7 @@
         <div class="d-flex justify-space-between align-center pa-4"
              style="border-top: 1px solid #E2E8F0; font-size: 0.78rem; color: #64748B;">
             <span>
-                Showing @RangeStart–@RangeEnd of @_totalElements accounts · Page @(_page + 1) / @_totalPages
+                Page @(_page + 1) of @_totalPages · @FilteredUsers.Count shown / @_totalElements accounts
             </span>
 
             <div class="d-flex gap-2">
@@ -158,3 +146,4 @@
         </div>
     </section>
 </MudStack>
+</div>

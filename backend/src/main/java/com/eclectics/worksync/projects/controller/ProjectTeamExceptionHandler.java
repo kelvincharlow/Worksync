@@ -11,8 +11,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.*;
 
-@RestControllerAdvice(assignableTypes={ProjectTeamController.class,ProjectDetailsController.class,ProjectPermissionController.class,ProjectOwnershipController.class,ProjectConfigurationController.class,ProjectMilestoneController.class,ProjectArchiveController.class,ProjectPreferenceController.class})
+@RestControllerAdvice(assignableTypes={AdminProjectDirectoryController.class,ProjectMembershipController.class,ProjectOverviewController.class,ProjectTeamController.class,ProjectDetailsController.class,ProjectPermissionController.class,ProjectOwnershipController.class,ProjectConfigurationController.class,ProjectMilestoneController.class,ProjectArchiveController.class,ProjectPreferenceController.class})
 public class ProjectTeamExceptionHandler {
+    @ExceptionHandler(ProjectMembershipImpactException.class)
+    public ResponseEntity<ProjectErrorResponse> impact(){return error(HttpStatus.CONFLICT,"PROJECT_MEMBERSHIP_HAS_UNRESOLVED_WORK","Reassign unresolved work before changing membership");}
     @ExceptionHandler(ProjectNotFoundException.class)
     public ResponseEntity<ProjectErrorResponse> missing() { return error(HttpStatus.NOT_FOUND,"PROJECT_NOT_FOUND","Project not found"); }
     @ExceptionHandler(MilestoneNotFoundException.class)

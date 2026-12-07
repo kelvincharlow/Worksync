@@ -95,7 +95,7 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(origins);
 
         // 2. Explicit HTTP methods allowed
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "OPTIONS"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 
         // 3. Explicit headers allowed from the browser
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));

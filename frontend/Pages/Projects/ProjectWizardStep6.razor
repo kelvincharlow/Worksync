@@ -1,40 +1,13 @@
-
 @namespace Worksync.Frontend.Components.Projects
-
 <div class="form-card">
-
-    <p class="eyebrow">Step @CurrentStep of @TotalSteps</p>
-
     <h2 class="form-title">Review</h2>
-
-    <p class="form-subtitle">
-        Review saved details and team, then continue to Views and Launch.
-    </p>
-
-    <div class="review-grid">
-
-        @foreach (var item in ReviewItems)
-        {
-            <div class="review-card">
-                <p class="review-label">@item.Label</p>
-                <p class="review-value">@item.Value</p>
-            </div>
-        }
-
-    </div>
-
-    <h3>Saved team members</h3>
-    <ul>
-        <li>You · Project Owner / MANAGER</li>
-        @foreach (var member in Members)
-        {
-            <li>@member.Name · @member.Role @member.Responsibility?.ToString().Replace("_", " ")</li>
-        }
-    </ul>
-
-    <div class="info-banner">
-        Tasks and Bugs remain enabled. Optional work structures can be changed in Project Configuration. List and Board are configured in the next step.
-    </div>
-
-
+    <p class="form-subtitle">Check your saved project. Views are configured next.</p>
+    <section class="review-project" aria-label="Saved project summary">
+        <span class="review-project-icon"><MudIcon Icon="@Icons.Material.Outlined.FolderOpen" /></span>
+        <div><h3>@ProjectName</h3><div class="review-pills"><span>@WorkApproach</span><span><MudIcon Icon="@Icons.Material.Outlined.Lock" Size="Size.Small" />@Visibility</span></div></div>
+    </section>
+    <section class="review-section" aria-label="Project schedule"><h3>Schedule</h3><dl class="review-dates"><div><dt>Start date</dt><dd>@(StartDate?.ToString("dd MMM yyyy")??"Not set")</dd></div><div><dt>Target completion</dt><dd>@(DueDate?.ToString("dd MMM yyyy")??"Not set")</dd></div></dl></section>
+    <section class="review-section" aria-label="Enabled work types"><h3>Work structure</h3><div class="review-pills">@foreach(var type in PlanningTools){<span>@type</span>}</div></section>
+    <details class="review-brief"><summary>Project brief</summary><dl>@foreach(var item in ReviewItems.Where(i=>new[]{"Description / Goal","Requirements","Project Scope","Expected Deliverables","Success Criteria"}.Contains(i.Label))){<div><dt>@item.Label</dt><dd>@item.Value</dd></div>}</dl></details>
+    <section class="review-section" aria-label="Saved team"><div class="review-section-heading"><h3>Saved team members</h3><span>@TeamMemberCount</span></div><ul class="review-team"><li>You · Project Owner / MANAGER</li>@foreach(var member in Members){<li>@member.Name · @member.Role @member.Responsibility?.ToString().Replace("_", " ")</li>}</ul></section>
 </div>

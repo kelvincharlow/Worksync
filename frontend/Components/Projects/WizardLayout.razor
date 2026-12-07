@@ -1,75 +1,36 @@
-
 @namespace Worksync.Frontend.Components.Projects
 
 <div class="wizard-page">
-
-    <!-- TOP WHITE CARD: Heading and progress -->
-    <div class="wizard-header-card">
-
-        <div class="wizard-header">
-            <div>
-                <h1>@Title</h1>
-                <p>@Subtitle</p>
-            </div>
-
-            <button type="button" disabled="@IsBusy"
-                    class="wizard-cancel-button"
-                    @onclick="OnCancel">
-                Exit setup
-            </button>
+    <header class="wizard-header">
+        <div class="wizard-wordmark"><span class="wizard-mark"><MudIcon Icon="@Icons.Material.Outlined.AutoAwesomeMotion" /></span><div><h1>@Title</h1><span class="wizard-overline">Build your next workspace</span></div></div>
+        <button type="button" disabled="@IsBusy" class="wizard-cancel-button" @onclick="OnCancel"><MudIcon Icon="@Icons.Material.Outlined.Close" Size="Size.Small" />Exit setup</button>
+    </header>
+    <div class="wizard-shell">
+        <div class="wizard-rail" aria-label="Project setup steps"><WizardStepper CurrentStep="@CurrentStep" /></div>
+        @if(HasSavedProject){<div class="wizard-saved-notice" role="status"><MudIcon Icon="@Icons.Material.Outlined.CheckCircle" Size="Size.Small" /><p>This project is saved. You can resume setup from My Projects.</p></div>}
+        <div class="wizard-bottom-card" aria-busy="@IsBusy.ToString().ToLowerInvariant()">
+            <div class="wizard-content"><span class="wizard-chapter" aria-hidden="true">@CurrentStep.ToString("00")</span><fieldset class="wizard-interaction" disabled="@IsBusy">@ChildContent</fieldset></div>
+            <footer class="wizard-footer">
+                <span role="status">@(IsBusy ? "Saving / loading…" : $"Step {CurrentStep} of {TotalSteps}")</span>
+                <div class="wizard-navigation">
+                    @if (CurrentStep > 1) { <button type="button" disabled="@IsBusy" class="wizard-secondary-button" @onclick="OnBack"><MudIcon Icon="@Icons.Material.Outlined.ArrowBack" Size="Size.Small" />Back</button> }
+                    <button type="button" disabled="@(IsBusy || ContinueDisabled)" class="wizard-primary-button" @onclick="OnContinue">@ContinueText<MudIcon Icon="@(CurrentStep==TotalSteps?Icons.Material.Outlined.Launch:Icons.Material.Outlined.ArrowForward)" Size="Size.Small" /></button>
+                </div>
+            </footer>
         </div>
-
-        <WizardStepper CurrentStep="@CurrentStep" />
-
     </div>
-
-    <!-- BOTTOM WHITE CARD: Step content and navigation -->
-    <div class="wizard-bottom-card">
-
-        <div class="wizard-content">
-            @ChildContent
-        </div>
-
-        <div class="wizard-footer">
-
-            <span role="status">@(IsBusy ? "Saving / loading…" : $"Step {CurrentStep} of {TotalSteps}")</span>
-
-            <div class="wizard-navigation">
-
-                @if (CurrentStep > 1)
-                {
-                    <button type="button" disabled="@IsBusy"
-                            class="wizard-secondary-button"
-                            @onclick="OnBack">
-                        Back
-                    </button>
-                }
-
-                <button type="button" disabled="@(IsBusy || ContinueDisabled)"
-                        class="wizard-primary-button"
-                        @onclick="OnContinue">
-                    @ContinueText
-                </button>
-
-            </div>
-
-        </div>
-
-    </div>
-
 </div>
 
 @code {
+    [Parameter] public bool HasSavedProject { get; set; }
     [Parameter] public bool ContinueDisabled { get; set; }
     [Parameter] public bool IsBusy { get; set; }
     [Parameter] public int TotalSteps { get; set; } = 6;
     [Parameter] public string Title { get; set; } = "Create a project";
-    [Parameter] public string Subtitle { get; set; } = "Set up your project in a few simple steps.";
+    [Parameter] public string Subtitle { get; set; } = "A clear plan. The right people. One workspace.";
     [Parameter] public int CurrentStep { get; set; } = 1;
     [Parameter] public string ContinueText { get; set; } = "Continue";
-
     [Parameter] public RenderFragment? ChildContent { get; set; }
-
     [Parameter] public EventCallback OnCancel { get; set; }
     [Parameter] public EventCallback OnSaveDraft { get; set; }
     [Parameter] public EventCallback OnBack { get; set; }

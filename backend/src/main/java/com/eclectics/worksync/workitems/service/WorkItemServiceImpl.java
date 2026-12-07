@@ -28,6 +28,9 @@ import java.util.UUID;
 @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
 public class WorkItemServiceImpl implements WorkItemService {
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     private final WorkItemRepository workItemRepository;
     private final WorkItemRelationshipService relationshipService;
     private final ProjectAccessService projectAccessService;
@@ -190,6 +193,35 @@ public class WorkItemServiceImpl implements WorkItemService {
 
         WorkItem updated = workItemRepository.save(item);
         return WorkItemResponse.fromEntity(updated);
+    }
+
+    /** Project lock serializes hierarchy writers, including ancestor changes, until commit. */
+    @Override
+    public WorkItemResponse updateParent(UUID projectId, UUID workItemId, UUID actorId, UUID parentId) {
+        projectAccessService.lockForMutation(projectId, actorId, ProjectAction.UPDATE_ASSIGNED_WORK, null);
+        ProjectMemberAccess actor = projectAccessService.getMemberAccess(projectId, actorId);
+        if (actor.role() != com.eclectics.worksync.projects.entity.ProjectRole.MANAGER
+                && actor.responsibility() != ProjectResponsibility.TECHNICAL_LEAD) {
+            throw new ProjectAccessDeniedException();
+        }
+        WorkItem item = workItemRepository.findByIdAndProjectId(workItemId, projectId)
+                .orElseThrow(() -> new WorkItemNotFoundException("Work item not found"));
+        entityManager.refresh(item, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        if (item.getType() != WorkItemType.STORY && item.getType() != WorkItemType.TASK) {
+            throw new IllegalArgumentException("Only Stories and Tasks have editable parents");
+        }
+        // A writable outer transaction may have cached ancestors before acquiring the Project lock.
+        var seen = new java.util.HashSet<UUID>();
+        for (UUID ancestorId = parentId; ancestorId != null;) {
+            if (!seen.add(ancestorId)) throw new IllegalArgumentException("Invalid parent hierarchy");
+            WorkItem ancestor = workItemRepository.findByIdAndProjectId(ancestorId, projectId)
+                    .orElseThrow(() -> new WorkItemNotFoundException("Parent work item not found"));
+            entityManager.refresh(ancestor);
+            ancestorId = ancestor.getParentId();
+        }
+        relationshipService.validateParentRelationship(projectId, workItemId, item.getType(), parentId);
+        if (!java.util.Objects.equals(item.getParentId(), parentId)) item.setParent(parentId);
+        return WorkItemResponse.fromEntity(workItemRepository.save(item));
     }
 
     private void validateDeveloperUpdateOwnership(

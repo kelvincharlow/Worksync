@@ -41,7 +41,7 @@ class ProjectAccessServiceTests {
     private void setupMember(ProjectRole role, ProjectResponsibility responsibility) {
         when(projects.findById(projectId)).thenReturn(Optional.of(project));
         when(directory.findActive(actor)).thenReturn(Optional.of(new com.eclectics.worksync.users.dto.UserSelection(actor,"Test","User","test@example.invalid")));
-        when(members.findByProjectIdAndUserId(projectId, actor)).thenReturn(Optional.of(new ProjectMember(projectId, actor, role, responsibility)));
+        when(members.findCurrentAccess(projectId, actor)).thenAnswer(inv -> Optional.of(new com.eclectics.worksync.projects.dto.ProjectMemberAccess(projectId,actor,role,responsibility,project.getOwnerUserId().equals(actor),project.getStatus())));
     }
     @ParameterizedTest @EnumSource(ProjectAction.class)
     void enforcesCapabilityMatrixForEveryRole(ProjectAction action) {
@@ -50,7 +50,7 @@ class ProjectAccessServiceTests {
         for (ProjectRole role : ProjectRole.values()) {
             var responsibilities = role == ProjectRole.MEMBER ? Arrays.asList(ProjectResponsibility.values()) : Collections.<ProjectResponsibility>singletonList(null);
             for (var responsibility : responsibilities) {
-                when(members.findByProjectIdAndUserId(projectId, actor)).thenReturn(Optional.of(new ProjectMember(projectId, actor, role, responsibility)));
+                when(members.findCurrentAccess(projectId, actor)).thenAnswer(inv -> Optional.of(new com.eclectics.worksync.projects.dto.ProjectMemberAccess(projectId,actor,role,responsibility,project.getOwnerUserId().equals(actor),project.getStatus())));
                 Set<ProjectAction> expected;
                 if (role == ProjectRole.MANAGER || responsibility == ProjectResponsibility.TECHNICAL_LEAD) {
                     expected = EnumSet.of(ProjectAction.VIEW_DELIVERY,ProjectAction.VIEW_INTERNAL_WORK,
@@ -71,7 +71,7 @@ class ProjectAccessServiceTests {
                 if(role==ProjectRole.MEMBER){expected.add(ProjectAction.VIEW_PROJECT_PREFERENCES);expected.add(ProjectAction.UPDATE_PROJECT_PREFERENCES);}
                 if(role!=ProjectRole.VIEWER) expected.addAll(Set.of(ProjectAction.VIEW_PROJECT_TEAM,ProjectAction.VIEW_PROJECT_CONFIGURATION,ProjectAction.VIEW_PROJECT_MILESTONES));
                 if(role==ProjectRole.MANAGER) expected.addAll(Set.of(ProjectAction.UPDATE_PROJECT_DETAILS,
-                        ProjectAction.SELECT_ELIGIBLE_USERS,ProjectAction.ADD_PROJECT_MEMBER,ProjectAction.UPDATE_PROJECT_CONFIGURATION,ProjectAction.CREATE_PROJECT_MILESTONE,ProjectAction.UPDATE_PROJECT_MILESTONE));
+                        ProjectAction.UPDATE_PROJECT_MEMBER,ProjectAction.REMOVE_PROJECT_MEMBER,ProjectAction.SELECT_ELIGIBLE_USERS,ProjectAction.ADD_PROJECT_MEMBER,ProjectAction.UPDATE_PROJECT_CONFIGURATION,ProjectAction.CREATE_PROJECT_MILESTONE,ProjectAction.UPDATE_PROJECT_MILESTONE));
                 boolean allowed = expected.contains(action);
                 if (allowed) assertThatCode(() -> service.requireAction(projectId, actor, action)).doesNotThrowAnyException();
                 else assertThatThrownBy(() -> service.requireAction(projectId, actor, action)).isInstanceOf(ProjectAccessDeniedException.class);
@@ -103,7 +103,7 @@ class ProjectAccessServiceTests {
         if (action == ProjectAction.VIEW_DELIVERY || action == ProjectAction.VIEW_INTERNAL_WORK
                 || action == ProjectAction.VIEW_PROJECT || action == ProjectAction.VIEW_PROJECT_TEAM || action == ProjectAction.VIEW_PROJECT_CONFIGURATION || action == ProjectAction.VIEW_PROJECT_MILESTONES)
             assertThatCode(() -> service.requireAction(projectId, actor, action)).doesNotThrowAnyException();
-        else if(action==ProjectAction.VIEW_PROJECT_PREFERENCES || action==ProjectAction.UPDATE_PROJECT_PREFERENCES || action==ProjectAction.ADD_PROJECT_MANAGER || action==ProjectAction.TRANSFER_PROJECT_OWNERSHIP || action==ProjectAction.ARCHIVE_PROJECT)
+        else if(action==ProjectAction.VIEW_PROJECT_PREFERENCES || action==ProjectAction.UPDATE_PROJECT_PREFERENCES || action==ProjectAction.UPDATE_PROJECT_MANAGER || action==ProjectAction.REMOVE_PROJECT_MANAGER || action==ProjectAction.ADD_PROJECT_MANAGER || action==ProjectAction.TRANSFER_PROJECT_OWNERSHIP || action==ProjectAction.ARCHIVE_PROJECT)
             assertThatThrownBy(() -> service.requireAction(projectId, actor, action)).isInstanceOf(ProjectAccessDeniedException.class);
         else assertThatThrownBy(() -> service.requireAction(projectId, actor, action)).isInstanceOf(ProjectArchivedException.class);
     }

@@ -10,22 +10,23 @@
     <h2 class="form-title">Team Members</h2>
 
     <p class="form-subtitle">
-        Add approved WorkSync employees now, or invite them later from Team.
+        Add approved participants now, or later from Team & Access.
     </p>
 
     <!-- Project Owner -->
     <div class="owner-row">
+        <span class="wizard-member-avatar"><MudIcon Icon="@Icons.Material.Outlined.PersonOutline" /></span>
         <div class="owner-text">
             <h3 class="owner-title">
-                @OwnerName · Project Owner (Manager)
+                @OwnerName · Project Owner
             </h3>
 
             <p class="owner-description">
-                Included automatically, and protected during setup.
+                Manager membership · Added automatically
             </p>
         </div>
 
-        <span class="role-pill">Manager</span>
+        <span class="role-pill">Owner</span>
     </div>
 
     }
@@ -37,6 +38,7 @@
             @foreach (var member in AddedMembers)
             {
                 <div class="added-row" @key="member.EmployeeId">
+                    @if(ShowWizardHeader){<span class="wizard-member-avatar">@(string.IsNullOrWhiteSpace(member.Name)?"?":member.Name.Trim()[..1].ToUpperInvariant())</span>}
 
                     <div class="owner-text">
                         <h3 class="owner-title">@member.Name</h3>
@@ -59,6 +61,7 @@
         </div>
     }
 
+    @if(ShowWizardHeader){<h3 class="wizard-team-form-heading">Add a participant</h3>}
     <!-- Add Member Form -->
     <div class="field-row">
 
@@ -91,7 +94,7 @@
                 @foreach (var role in ProjectRoles)
                 {
                     <option value="@role">
-                        @role.ToString().Replace("_", " ")
+                        @System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(role.ToString().ToLowerInvariant())
                     </option>
                 }
 
@@ -118,15 +121,13 @@
                 @foreach (var responsibility in ResponsibilityOptions)
                 {
                     <option value="@responsibility">
-                        @responsibility.ToString().Replace("_", " ")
+                        @(responsibility.ToString() switch {"TECHNICAL_LEAD"=>"Technical Lead","QA_TESTER"=>"QA Tester",_=>"Developer"})
                     </option>
                 }
 
             </select>
 
-            <span class="field-hint">
-                Choose this only for a Member; Managers and Viewers do not require one.
-            </span>
+            @if(!ShowWizardHeader){<span class="field-hint">Choose this only for a Member; Managers and Viewers do not require one.</span>}
 
         </div>
     }
@@ -145,16 +146,16 @@
     <!-- API Error -->
     @if (!string.IsNullOrWhiteSpace(_errorMessage))
     {
-        <p class="error-message">@_errorMessage</p>
+        <p class="error-message" role="alert">@_errorMessage</p>
     }
 
     <!-- Team Hint -->
-    <p class="hint-text">
-        You can skip this step.
+    @if(!ShowWizardHeader){<p class="hint-text">
+        Adding your team is optional.
 
         @(AddedMembers.Count == 0
             ? "No additional members selected."
             : $"{AddedMembers.Count} additional member(s) selected.")
-    </p>
+    </p>}
 
 </div>

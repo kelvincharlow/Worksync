@@ -7,9 +7,11 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 /** Streaming DTO-local parsing rejects duplicate keys before a JSON tree could discard them. */
 @JsonDeserialize(using=UpdateProjectPreferenceRequest.Parser.class)
 public record UpdateProjectPreferenceRequest(PreferenceView preferredView,PreferenceLandingPage landingPage,
- ProjectPreferenceFilters filters,PreferenceSort sort,PreferenceGroup groupBy) {
+ ProjectPreferenceFilters filters,PreferenceSort sort,PreferenceGroup groupBy,PreferenceCardPalette cardPalette,PreferenceDensity density) {
+ public UpdateProjectPreferenceRequest(PreferenceView view,PreferenceLandingPage landing,ProjectPreferenceFilters filters,PreferenceSort sort,PreferenceGroup group){this(view,landing,filters,sort,group,null,null);}
+
  public UpdateProjectPreferenceRequest {
-  if(preferredView==null&&landingPage==null&&filters==null&&sort==null&&groupBy==null)throw new IllegalArgumentException("Empty preference patch");
+  if(preferredView==null&&landingPage==null&&filters==null&&sort==null&&groupBy==null&&cardPalette==null&&density==null)throw new IllegalArgumentException("Empty preference patch");
   if(filters!=null)filters.validate();
  }
  public static class Parser extends ValueDeserializer<UpdateProjectPreferenceRequest> {
@@ -26,7 +28,7 @@ public record UpdateProjectPreferenceRequest(PreferenceView preferredView,Prefer
      if(!p.hasToken(JsonToken.VALUE_TRUE)&&!p.hasToken(JsonToken.VALUE_FALSE))throw new IllegalArgumentException("Boolean required");
      value=p.hasToken(JsonToken.VALUE_TRUE);
     }else{
-     Set<String> allowed=filters?Set.of("type","status","bugStatus","priority"):Set.of("preferredView","landingPage","sort","groupBy");
+     Set<String> allowed=filters?Set.of("type","status","bugStatus","priority"):Set.of("preferredView","landingPage","sort","groupBy","cardPalette","density");
      if(!allowed.contains(key)||!p.hasToken(JsonToken.VALUE_STRING))throw new IllegalArgumentException("Invalid preference field");
      value=p.getString();
     }
@@ -38,7 +40,7 @@ public record UpdateProjectPreferenceRequest(PreferenceView preferredView,Prefer
   @Override @SuppressWarnings("unchecked") public UpdateProjectPreferenceRequest deserialize(JsonParser p,DeserializationContext c){
    var m=object(p,false);ProjectPreferenceFilters f=null;
    if(m.containsKey("filters")){var v=(Map<String,Object>)m.get("filters");f=new ProjectPreferenceFilters(value(v,"type",PreferenceWorkType.class),value(v,"status",PreferenceWorkStatus.class),value(v,"bugStatus",PreferenceBugStatus.class),value(v,"priority",PreferencePriority.class),(Boolean)v.get("assignedToMe"));}
-   return new UpdateProjectPreferenceRequest(value(m,"preferredView",PreferenceView.class),value(m,"landingPage",PreferenceLandingPage.class),f,value(m,"sort",PreferenceSort.class),value(m,"groupBy",PreferenceGroup.class));
+   return new UpdateProjectPreferenceRequest(value(m,"preferredView",PreferenceView.class),value(m,"landingPage",PreferenceLandingPage.class),f,value(m,"sort",PreferenceSort.class),value(m,"groupBy",PreferenceGroup.class),value(m,"cardPalette",PreferenceCardPalette.class),value(m,"density",PreferenceDensity.class));
   }
  }
 }

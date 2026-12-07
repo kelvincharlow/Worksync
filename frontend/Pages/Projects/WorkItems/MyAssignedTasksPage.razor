@@ -1,0 +1,76 @@
+@page "/projects/{ProjectId}/my-work"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "ActiveUser")]
+@inherits ProjectPageBase
+@implements IDisposable
+@using Worksync.Frontend.Models.WorkItems.Api
+
+<PageTitle>My Assigned Tasks · WorkSync</PageTitle>
+<div class="ws-assigned-screen">
+    <header class="ws-assigned-heading">
+        <div><span class="ws-assigned-eyebrow"><MudIcon Icon="@Icons.Material.Outlined.Assignment" Size="Size.Small" /> Your work</span><h1>My Assigned Tasks</h1><p>Open a task or take its next step.</p></div>
+        @if (_authorized)
+        {
+            <button class="ws-assigned-refresh" type="button" aria-label="Refresh assigned tasks" disabled="@Busy" @onclick="LoadTasksAsync"><MudIcon Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" />Refresh</button>
+        }
+    </header>
+
+    @if (Loading)
+    {
+        <div class="ws-assigned-state" role="status"><MudProgressCircular Size="Size.Small" Indeterminate="true" /><p>Loading your assigned tasks…</p></div>
+    }
+    else
+    {
+        @if (_authorized)
+        {
+            @if (Loader.IsArchived) { <MudAlert Severity="Severity.Info" Class="mb-4">Archived project · Your tasks are read-only.</MudAlert> }
+            <div class="ws-assigned-toolbar">
+                <nav class="ws-assigned-tabs ws-work-tabs" aria-label="Assigned task status">
+                    @foreach (var option in StatusOptions)
+                    {
+                        <button type="button" aria-pressed="@(SelectedStatus == option.Status ? "true" : "false")" disabled="@_moving.HasValue" @onclick="() => ChangeStatusAsync(option.Status)">@option.Label</button>
+                    }
+                </nav>
+                @if (!_refreshing && Error is null) { <span class="ws-assigned-count">@_total @(_total == 1 ? "task" : "tasks")@(_status is null ? " assigned to you" : " matching this status")</span> }
+            </div>
+        }
+        @if (!string.IsNullOrWhiteSpace(Notice)) { <p class="ws-assigned-notice" role="status">@Notice</p> }
+        @if (Error is not null)
+        {
+            <div class="ws-assigned-error"><MudAlert Severity="Severity.Error" role="alert">@Error</MudAlert><button type="button" class="ws-assigned-open" @onclick="LoadTasksAsync">Try again</button></div>
+        }
+        else if (_authorized)
+        {
+            @if (_refreshing) { <p class="ws-assigned-updating" role="status">Updating tasks…</p> }
+            <section class="ws-assigned-results" aria-label="Your assigned tasks" aria-busy="@(_refreshing ? "true" : "false")" inert="@_refreshing">
+                @if (_items.Count == 0)
+                {
+                    <div class="ws-assigned-state ws-assigned-empty"><span class="ws-assigned-empty-icon"><MudIcon Icon="@Icons.Material.Outlined.TaskAlt" Size="Size.Large" /></span><h2>@(_status is null ? "No assigned tasks yet" : $"No {StatusLabel(_status.Value).ToLowerInvariant()} tasks")</h2><p>@(_status is null ? "Tasks appear here when they’re assigned to you." : "Choose another status to see the rest of your work.")</p>@if (_status is not null) { <button type="button" class="ws-assigned-open" @onclick='() => ChangeStatusAsync("ALL")' >Show all my tasks</button> }</div>
+                }
+                else
+                {
+                    <header class="ws-assigned-section-heading"><div><h2>Your assigned tasks</h2><p>Tasks assigned to your account.</p></div><span>@_total matching records</span></header>
+                    <div class="ws-assigned-table-wrap"><table class="ws-assigned-table" role="table"><caption class="ws-assigned-sr">Tasks assigned to you in this project</caption><thead role="rowgroup"><tr role="row"><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Updated</th><th scope="col">Actions</th></tr></thead><tbody role="rowgroup">
+                        @foreach (var item in _items)
+                        {
+                            <tr role="row" @key="item.Id" class="ws-assigned-row" data-task-id="@item.Id">
+                                <th role="rowheader" scope="row" class="ws-assigned-task"><h2><a href="@DetailLink(item)">@item.Title</a></h2>@if (!string.IsNullOrWhiteSpace(item.Description)) { <p>@item.Description</p> }</th>
+                                <td role="cell" data-label="Status"><span class="ws-assigned-status ws-assigned-status-@item.Status.ToString().ToLowerInvariant()">@StatusLabel(item.Status)</span></td>
+                                <td role="cell" data-label="Priority"><span class="ws-assigned-priority"><span class="ws-assigned-dot ws-assigned-priority-@item.Priority?.ToString().ToLowerInvariant()" aria-hidden="true"></span>@PriorityLabel(item.Priority)</span></td>
+                                <td role="cell" data-label="Updated"><time datetime="@item.UpdatedAt.ToString("O")">@item.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy")</time></td>
+                                <td role="cell" class="ws-assigned-action-cell"><div class="ws-assigned-actions">
+                                    <a class="ws-assigned-open" href="@DetailLink(item)" aria-label="@($"Open task {item.Title}")">Open</a>
+                                    @if (CanProgress(item))
+                                    {
+                                        @if (Forward(item) is { } next) { <button class="ws-assigned-next" type="button" disabled="@Busy" aria-label="@($"Move {item.Title} to {next}")" @onclick="() => MoveAsync(item, next)">@(_moving == item.Id ? "Saving…" : ForwardLabel(item.Status))<MudIcon Icon="@Icons.Material.Outlined.ArrowForward" Size="Size.Small" /></button> }
+                                        @if (Backward(item) is { } back) { <button class="ws-assigned-back" type="button" disabled="@Busy" aria-label="@($"Return {item.Title} to {back}")" @onclick="() => MoveAsync(item, back)"><MudIcon Icon="@Icons.Material.Outlined.Undo" Size="Size.Small" aria-hidden="true" /><span>@(item.Status == WorkItemStatus.DONE ? "Reopen" : "Back")</span></button> }
+                                    }
+                                </div></td>
+                            </tr>
+                        }
+                    </tbody></table></div>
+                }
+            </section>
+            <footer class="ws-assigned-footer"><span role="status">Page @(_page + 1) of @PageCount</span><div><button type="button" class="ws-assigned-open" aria-label="Previous queue page" disabled="@(Busy || _page == 0)" @onclick="() => ChangePageAsync(_page - 1)">Previous</button><button type="button" class="ws-assigned-open" aria-label="Next queue page" disabled="@(Busy || (long)(_page + 1) * PageSize >= _total)" @onclick="() => ChangePageAsync(_page + 1)">Next</button></div></footer>
+        }
+    }
+</div>

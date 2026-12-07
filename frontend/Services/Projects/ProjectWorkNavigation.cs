@@ -7,7 +7,7 @@ namespace Worksync.Frontend.Services.Projects;
 public static class ProjectWorkNavigation
 {
     private static readonly HashSet<string> Screens = new(StringComparer.Ordinal)
-    { "bugs", "planning", "views", "list", "board", "my-work", "technical-overview", "development-overview", "testing-overview", "team-workload" };
+    { "testing", "bugs", "planning", "views", "list", "board", "my-work", "technical-overview", "development-overview", "testing-overview", "team-workload" };
 
     public static string? Normalize(string projectId, string? candidate)
     {
@@ -34,7 +34,8 @@ public static class ProjectWorkNavigation
                 "kind" => screen is "views" or "list" or "board" && text is "tasks" or "bugs",
                 "scope" => screen is "planning" or "views" or "list" or "board" && text is "mine" or "all",
                 "type" => screen is "planning" or "views" or "list" or "board" && (text == "ALL" || Enum.GetNames<WorkItemType>().Contains(text)),
-                "status" => screen is "bugs" or "planning" or "views" or "list" or "board" && (text == "ALL" || Enum.GetNames<WorkItemStatus>().Contains(text)),
+                "status" => screen == "my-work" ? text == "ALL" || WorkItemStatusGroups.OrdinaryStatuses.Any(status => status.ToString() == text)
+                    : screen is "bugs" or "planning" or "views" or "list" or "board" && (text == "ALL" || Enum.GetNames<WorkItemStatus>().Contains(text)),
                 "page" => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var page) && (long)page * 20 <= int.MaxValue,
                 "unassigned" => screen == "team-workload" && text is "true" or "false",
                 _ => false
@@ -64,7 +65,7 @@ public static class ProjectWorkNavigation
         var path = ReturnPath(projectId, candidate).Split('?')[0];
         return path.Split('/').Last() switch
         {
-            "bugs" => "Back to Bugs Queue", "my-work" => "Back to My Assigned Tasks", "list" => "Back to List", "board" => "Back to Board",
+            "testing" => "Back to Testing", "bugs" => "Back to Bugs Queue", "my-work" => "Back to My Assigned Tasks", "list" => "Back to List", "board" => "Back to Board",
             "views" => "Back to Views", "technical-overview" => "Back to Technical Overview",
             "development-overview" => "Back to Development Overview", "testing-overview" => "Back to Testing Overview",
             "team-workload" => "Back to Team Workload", "projects" => "Back to My Projects", _ => "Back to Planning"

@@ -1,0 +1,71 @@
+@using Worksync.Frontend.Models.Projects
+@inject WorkItemApiService Work
+@inject ProjectWorkspaceContextLoader Loader
+@inject ProjectContextState Context
+@implements IDisposable
+
+<details class="ws-detail-connect">
+    <summary><span class="ws-parent-edit-icon" aria-hidden="true">＋</span><span>Change @ParentLabel</span><span class="ws-parent-edit-hint">Connect or make standalone</span></summary>
+    <div class="ws-parent-editor-body">
+    <p class="ws-parent-guidance">@(Item.Type==WorkItemType.STORY ? "Choose an Epic for this story, or select None to keep it standalone." : "Choose a User story for this task. If the story belongs to an Epic, that Epic appears automatically in the hierarchy.")</p>
+    @if (_error is not null) { <MudAlert Severity="Severity.Error" role="alert">@_error</MudAlert> }
+    <div class="ws-simple-field"><label for="work-parent">@ParentLabel</label><select id="work-parent" class="ws-simple-input" value="@(_selected?.ToString() ?? "")" disabled="@(_loading || _saving || _uncertain)" @onchange="SelectParent"><option value="">None — standalone</option>@if (Item.ParentId.HasValue && _choices.All(c=>c.Id!=Item.ParentId)){<option value="@Item.ParentId">Current @ParentLabel.ToLowerInvariant()</option>}@if (_selected.HasValue && _selected!=Item.ParentId && _choices.All(c=>c.Id!=_selected)){<option value="@_selected">@_labels.GetValueOrDefault(_selected.Value,"Selected parent")</option>}@foreach(var item in _choices){<option value="@item.Id">@item.Title</option>}</select></div>
+    @if (_loading) { <p role="status">Loading parent choices…</p> }
+    <div class="ws-detail-page"><MudButton Disabled="@(_page==0 || _loading || _saving || _uncertain)" OnClick="()=>LoadAsync(_page-1)">Previous choices</MudButton><span>Page @(_page+1)</span><MudButton Disabled="@(_last || _loading || _saving || _uncertain)" OnClick="()=>LoadAsync(_page+1)">Next choices</MudButton></div>
+    @if(_uncertain){<MudButton OnClick="ReloadAsync">Check saved parent</MudButton>}
+    else if (_loadFailed) { <MudButton OnClick="()=>LoadAsync(_page)">Retry parent choices</MudButton> }
+    else { <MudButton Variant="Variant.Outlined" Disabled="@(_saving || _loading || _selected==Item.ParentId)" OnClick="SaveAsync">@(_saving?"Saving…":"Save parent")</MudButton> }
+    </div>
+</details>
+
+@code {
+    [Parameter] public string ProjectId { get; set; } = "";
+    [Parameter] public WorkItemResponse Item { get; set; } = default!;
+    [Parameter] public EventCallback<WorkItemResponse> OnSaved { get; set; }
+    private List<WorkItemResponse> _choices = new();
+    private Guid? _selected;
+    private readonly Dictionary<Guid,string> _labels = new();
+    private void SelectParent(ChangeEventArgs e) => _selected=Guid.TryParse(e.Value?.ToString(),out var id)?id:null;
+    private Guid _loaded;
+    private string? _loadedProject, _error;
+    private int _page, _generation;
+    private bool _last=true, _loading, _saving, _loadFailed, _uncertain, _disposed;
+    private string ParentLabel => Item.Type==WorkItemType.STORY ? "Epic" : "User story";
+    protected override async Task OnParametersSetAsync() { if (_loaded!=Item.Id || _loadedProject!=ProjectId) { _loaded=Item.Id; _loadedProject=ProjectId; _labels.Clear(); _selected=Item.ParentId; await LoadAsync(0); } }
+    private async Task LoadAsync(int page)
+    {
+        var generation=++_generation; var project=ProjectId; var actor=Loader.CurrentUserId;
+        _loading=true; _loadFailed=false; _error=null;
+        try {
+            var result=await Work.GetWorkItemsAsync(project,type:Item.Type==WorkItemType.STORY?WorkItemType.EPIC:WorkItemType.STORY,page:page,size:20);
+            if(_disposed || generation!=_generation || actor!=Loader.CurrentUserId || project!=ProjectId)return;
+            if(!result.IsSuccess || result.Data is null){_loadFailed=true; _error=result.ErrorMessage??"Unable to load parent choices.";return;}
+            _choices=result.Data.Content; foreach(var item in _choices)_labels[item.Id]=item.Title; _page=page; _last=result.Data.Last;
+        } finally { if(generation==_generation && !_disposed)_loading=false; }
+    }
+    private async Task ReloadAsync()
+    {
+        var project=ProjectId;var actor=Loader.CurrentUserId;var generation=_generation;
+        var result=await Work.GetWorkItemAsync(project,Item.Id);
+        if(_disposed || generation!=_generation || actor!=Loader.CurrentUserId || project!=ProjectId)return;
+        if(!result.IsSuccess || result.Data is null){_error="Unable to confirm the current parent. Reload this work item.";return;}
+        _uncertain=false;_selected=result.Data.ParentId;await OnSaved.InvokeAsync(result.Data);await LoadAsync(_page);
+    }
+    private async Task SaveAsync()
+    {
+        if(_saving || _loading || _loadFailed || _uncertain || _selected==Item.ParentId)return;
+        var project=ProjectId;var actor=Loader.CurrentUserId;var generation=_generation;
+        _saving=true;_error=null;
+        try {
+            var access=await Loader.LoadAsync(project,forceRefresh:true);
+            if(_disposed || generation!=_generation || actor!=Loader.CurrentUserId || project!=ProjectId)return;
+            if(!access.IsSuccess || !Loader.IsManagerOrLead || !Context.CanMutate(ProjectAction.UPDATE_ASSIGNED_WORK)){_error="Your permissions or project status changed. Reload this work item.";return;}
+            var result=await Work.UpdateParentAsync(project,Item.Id,_selected);
+            if(_disposed || generation!=_generation || actor!=Loader.CurrentUserId || project!=ProjectId)return;
+            if(!result.IsSuccess || result.Data is null){_uncertain=result.StatusCode is not (>=400 and <500) || result.StatusCode==408;_error=_uncertain?"The parent update could not be confirmed. Check the saved parent before retrying.":result.ErrorMessage??"Parent update rejected.";return;}
+            if(result.Data.Id!=Item.Id || result.Data.ProjectId!=Item.ProjectId || result.Data.ParentId!=_selected){_uncertain=true;_error="Unexpected parent response. Check the saved parent before retrying.";return;}
+            await OnSaved.InvokeAsync(result.Data);
+        } finally {_saving=false;}
+    }
+    public void Dispose(){_disposed=true;_generation++;}
+}

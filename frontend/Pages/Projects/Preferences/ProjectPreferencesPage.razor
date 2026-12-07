@@ -3,85 +3,39 @@
 @inherits ProjectPageBase
 @using Worksync.Frontend.Models.Projects
 @using Worksync.Frontend.Models.Projects.Api
-<Worksync.Frontend.Components.Workspace.WorkspacePageHeader Title="My Preferences" Description="Personal display choices for your Member workspace. These never change project permissions." />
-@if (Loading) { <p role="status">Loading personal preferences…</p> }
-else if (Error is not null)
-{
-    <div role="alert"><MudAlert Severity="Severity.Error">@Error</MudAlert></div>
-    <MudButton OnClick="LoadAsync">Retry preferences</MudButton>
-}
-else if (Saved is not null)
-{
-    @if (Notice is not null) { <p role="status">@Notice</p> }
-    @if (SaveError is not null || Input.ValidationError is not null)
-    { <div role="alert"><MudAlert Severity="Severity.Error">@(Input.ValidationError ?? SaveError)</MudAlert></div> }
-    @if (Loader.IsArchived) { <p>Archived project: preferences are read-only.</p> }
-    <fieldset disabled="@(!CanWrite(ProjectAction.UPDATE_PROJECT_PREFERENCES)||Saving)" class="ws-panel ws-preference-grid pa-5">
-        <legend>Workspace and filters</legend>
-        <label>Preferred view <select aria-label="Preferred view" @bind="Input.View" @bind:after="SelectionChanged">@foreach (var v in new[]{"PLANNING","LIST","BOARD"}) { <option value="@v">@ChoiceLabel(v)</option> }</select></label>
-        <label>Project landing <select aria-label="Project landing" @bind="Input.Landing" @bind:after="SelectionChanged">@foreach (var v in new[]{"TECHNICAL_OVERVIEW","DEVELOPMENT_OVERVIEW","TESTING_OVERVIEW","PLANNING","LIST","BOARD"}) { <option value="@v">@ChoiceLabel(v)</option> }</select></label>
-        <p>Unavailable choices may be saved, but do not activate a feature. The backend's effective choices are shown below.</p>
-        <label>Work type <select aria-label="Preference type" @bind="Input.Type" @bind:after="SelectionChanged"><option value="">Any</option>@foreach (var v in new[]{"EPIC","STORY","TASK","BUG"}) { <option value="@v">@Friendly(v)</option> }</select></label>
-        <label>Ordinary status <select aria-label="Preference status" @bind="Input.Status" @bind:after="SelectionChanged"><option value="">Any</option>@foreach (var v in new[]{"TODO","IN_PROGRESS","IN_REVIEW","DONE"}) { <option value="@v">@Friendly(v)</option> }</select></label>
-        <label>Bug status <select aria-label="Preference bug status" @bind="Input.BugStatus" @bind:after="SelectionChanged"><option value="">Any</option>@foreach (var v in new[]{"REPORTED","TRIAGE","ASSIGNED","IN_PROGRESS","READY_FOR_VERIFICATION","REOPENED","CLOSED"}) { <option value="@v">@Friendly(v)</option> }</select></label>
-        <p>Use ordinary status for Epics, Stories and Tasks. Bug status requires Any or Bug as the work type.</p>
-        <label><input type="checkbox" @bind="Input.Mine" @bind:after="SelectionChanged" /> Assigned to me</label>
+<Worksync.Frontend.Components.Workspace.WorkspacePageHeader Title="My Preferences" Description="Make this project workspace feel like yours." />
+@if(Loading){<p role="status">Loading personal preferences…</p>}
+else if(Error is not null){<MudAlert Severity="Severity.Error">@Error</MudAlert><MudButton OnClick="LoadAsync">Retry preferences</MudButton>}
+else if(Saved is not null && string.IsNullOrEmpty(Saved.Preferences.CardPalette)){<MudAlert Severity="Severity.Info">Personal appearance needs the updated backend. Your saved workspace preferences are unchanged.</MudAlert>}
+else if(Saved is not null){
+    <div class="personal-settings">
+    @if(Notice is not null){<p role="status" class="personal-notice">@Notice</p>}
+    @if(SaveError is not null){<MudAlert Severity="Severity.Error">@SaveError</MudAlert>}
+    @if(Loader.IsArchived){<p class="personal-note">Archived project: preferences are read-only.</p>}
+    <fieldset disabled="@(!CanWrite(ProjectAction.UPDATE_PROJECT_PREFERENCES)||Saving)" class="personal-controls">
+        <legend class="personal-sr">Personal workspace appearance</legend>
+        <section class="personal-panel"><h2>Card palette</h2><p>Choose the colors for your overview cards.</p>
+            <div class="palette-options" role="group" aria-label="Card palette">
+            @foreach(var choice in Palettes){<button type="button" class="palette-choice" aria-pressed="@(Palette==choice.Id?"true":"false")" @onclick="()=>SelectPalette(choice.Id)"><span class="palette-swatches" aria-hidden="true">@foreach(var color in choice.Colors){<i style="background:@color"></i>}</span><strong>@choice.Name</strong><span>@(Palette==choice.Id?"Selected":"Choose palette")</span></button>}
+            </div>
+        </section>
+        <section class="personal-panel"><h2>Display density</h2><p>Choose how much space appears around cards and table rows.</p><div class="density-options" role="group" aria-label="Display density">@foreach(var density in new[]{"COMPACT","COMFORTABLE"}){<button type="button" aria-pressed="@(Density==density?"true":"false")" @onclick="()=>SelectDensity(density)">@((density=="COMPACT")?"Compact":"Comfortable")</button>}</div></section>
+        <div class="personal-save"><button type="button" class="personal-reset" @onclick="Reset">Reset appearance</button><MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@Saving" OnClick="SaveAsync">@(Saving?"Saving preferences…":"Save my preferences")</MudButton></div>
     </fieldset>
-    <fieldset disabled class="ws-panel ws-preference-grid pa-5 mt-4">
-        <legend>Saved only · not applied by current work screens</legend>
-        <p>These existing values are preserved when you save. Priority filtering, advanced sorting and grouping are not activated here.</p>
-        <label>Priority <select aria-label="Preference priority" @bind="Input.Priority"><option value="">Any</option>@foreach (var v in new[]{"LOW","MEDIUM","HIGH"}) { <option value="@v">@Friendly(v)</option> }</select></label>
-        <label>Sort <select aria-label="Preference sort" @bind="Input.Sort">@foreach (var v in new[]{"CREATED_AT_DESC","DUE_DATE_ASC","PRIORITY_DESC"}) { <option value="@v">@Friendly(v)</option> }</select></label>
-        <label>Group <select aria-label="Preference group" @bind="Input.Group">@foreach (var v in new[]{"NONE","STATUS","ASSIGNEE","TYPE"}) { <option value="@v">@Friendly(v)</option> }</select></label>
-    </fieldset>
-    <p>Saved effective view: @Friendly(Saved.EffectiveView) · Effective landing: @Friendly(Saved.EffectiveLandingPage)</p>
-    <p>Type, status and assigned-to-me filters apply to Planning and Views. Personal task and Bug queues retain their own filters.</p>
-    @if (CanWrite(ProjectAction.UPDATE_PROJECT_PREFERENCES))
-    { <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@Saving" OnClick="SaveAsync">@(Saving ? "Saving preferences…" : "Save my preferences")</MudButton> }
+    <aside class="personal-preview" aria-label="Appearance preview"><span class="preview-label">LIVE PREVIEW</span><h2>Your overview</h2><p>Preview colors and spacing. Your real workspace data stays unchanged.</p><div class="preview-cards @(Density=="COMFORTABLE"?"comfortable":"")">@foreach(var color in PreviewColors){<div class="preview-card" style="background:@color;color:@(new[]{"#ffffff","#f8fafc","#f1f5f9","#41d4ed","#ffc34a","#00bda5"}.Contains(color)?"#103f50":"#fff")"><span>Overview card</span><span class="preview-number" aria-hidden="true">Aa</span><small>Personal card style</small></div>}</div><p class="personal-note">Only your workspace in this project changes. Status colors, permissions and other people’s screens stay the same.</p><p class="personal-note">Your saved landing page and work filters are preserved.</p></aside>
+    </div>
 }
-@code {
+@code{
     private ProjectPreferenceApiResponse? Saved;
-    private ProjectPreferenceInput Input=new();
+    private string Palette="DEFAULT",Density="COMPACT";
     private string? SaveError;
     private int version;
+    private static readonly (string Id,string Name,string[] Colors)[] Palettes=[("DEFAULT","WorkSync",["#1763e8","#6550df","#115e59"]),("PLAIN","Plain",["#ffffff","#f8fafc","#f1f5f9"]),("OCEAN","Ocean",["#155e75","#1d4ed8","#4338ca"]),("FOREST","Forest",["#065f46","#115e59","#166534"]),("SUNSET","Sunset",["#9a3412","#9d174d","#6b21a8"])];
+    private string[] PreviewColors=>Palette=="DEFAULT"?(Loader.IsDeveloper?["#41d4ed","#1763e8","#6550df"]:Loader.IsQaTester?["#ffc34a","#00bda5","#7b36df"]:["#7b36df","#1763e8","#ffc34a"]):Palettes.First(p=>p.Id==Palette).Colors;
     protected override Task OnParametersSetAsync()=>LoadAsync();
-    private void SelectionChanged(){SaveError=Notice=null;}
-    private static string Friendly(string value)=>value switch { "TODO"=>"To do","CREATED_AT_DESC"=>"Created date (newest first)","DUE_DATE_ASC"=>"Due date (earliest first)","PRIORITY_DESC"=>"Priority (highest first)",_=>System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace("_"," ").ToLowerInvariant()) };
-    private string ChoiceLabel(string value)
-    {
-        var available=value switch { "LIST"=>Loader.ListViewEnabled,"BOARD"=>Loader.BoardViewEnabled,
-            "TECHNICAL_OVERVIEW"=>Loader.IsManagerOrLead,"DEVELOPMENT_OVERVIEW"=>Loader.IsDeveloper,"TESTING_OVERVIEW"=>Loader.IsQaTester,_=>true };
-        return Friendly(value)+(available?"":" — unavailable; saved choice only");
-    }
-    private async Task LoadAsync()
-    {
-        var request=++version;var id=ProjectId;Loading=true;Saved=null;SaveError=Notice=null;
-        try {
-            if(!await OpenAsync(ProjectAction.VIEW_PROJECT_PREFERENCES)||request!=version)return;
-            var result=await Api.GetPreferencesAsync(id);
-            if(request!=version||id!=ProjectId)return;
-            if(!result.IsSuccess||result.Data is null){Error=result.ErrorMessage??"Unable to load preferences.";return;}
-            Saved=result.Data;Input=ProjectPreferenceInput.From(result.Data);
-        } catch(Exception){if(request==version)Error="Preferences could not be loaded. Retry to check your current access.";}
-        finally{if(request==version)Loading=false;}
-    }
-    private async Task SaveAsync()
-    {
-        if(Saving||Loading||Saved is null)return;
-        Notice=SaveError=null;
-        if(Input.ValidationError is { } validation){SaveError=validation;return;}
-        var request=version;var id=ProjectId;var patch=Input.ToPatch();Saving=true;
-        try {
-            if(!await RecheckWriteAsync(ProjectAction.UPDATE_PROJECT_PREFERENCES)||request!=version)return;
-            var result=await Api.UpdatePreferencesAsync(id,patch);
-            if(request!=version||id!=ProjectId)return;
-            if(!result.IsSuccess||result.Data is null){
-                if(result.StatusCode is 401 or 403 or 404){Saved=null;Error=result.ErrorMessage??"Preference access is no longer available.";}
-                else SaveError=result.ErrorMessage??"Preferences could not be saved. Your selections are retained; retry saving.";
-                return;
-            }
-            Saved=result.Data;Input=ProjectPreferenceInput.From(result.Data);Notice="Personal preferences saved; effective choices are shown below.";
-        } catch(Exception){if(request==version)SaveError="The save could not be confirmed. Your selections are retained; reload to check the saved values before retrying.";}
-        finally{Saving=false;}
-    }
+    private void SelectPalette(string value){Palette=value;SaveError=Notice=null;}
+    private void SelectDensity(string value){Density=value;SaveError=Notice=null;}
+    private void Reset(){Palette="DEFAULT";Density="COMPACT";SaveError=null;Notice="Default appearance selected. Save to apply.";}
+    private async Task LoadAsync(){var request=++version;var id=ProjectId;Loading=true;Saved=null;SaveError=Notice=null;try{if(!await OpenAsync(ProjectAction.VIEW_PROJECT_PREFERENCES)||request!=version)return;var result=await Api.GetPreferencesAsync(id);if(request!=version||id!=ProjectId)return;if(!result.IsSuccess||result.Data is null){Error=result.ErrorMessage??"Unable to load preferences.";return;}Saved=result.Data;Palette=Palettes.Any(p=>p.Id==Saved.Preferences.CardPalette)?Saved.Preferences.CardPalette:"DEFAULT";Density=Saved.Preferences.Density=="COMFORTABLE"?"COMFORTABLE":"COMPACT";}catch(Exception){if(request==version)Error="Preferences could not be loaded. Retry to check your current access.";}finally{if(request==version)Loading=false;}}
+    private async Task SaveAsync(){if(Saving||Loading||Saved is null)return;Notice=SaveError=null;var request=version;var id=ProjectId;Saving=true;try{if(!await RecheckWriteAsync(ProjectAction.UPDATE_PROJECT_PREFERENCES)||request!=version)return;var result=await Api.UpdatePreferencesAsync(id,new{cardPalette=Palette,density=Density});if(request!=version||id!=ProjectId)return;if(!result.IsSuccess||result.Data is null){if(result.StatusCode is 401 or 403 or 404){Saved=null;Error=result.ErrorMessage??"Preference access is no longer available.";}else SaveError=result.ErrorMessage??"Could not save. Your selections are retained.";return;}Saved=result.Data;Context.SetPersonalAppearance(id,Saved.Preferences.CardPalette,Saved.Preferences.Density);Notice="Your workspace appearance is saved.";}catch(Exception){if(request==version)SaveError="Save could not be confirmed. Your selections are retained; reload to check before retrying.";}finally{Saving=false;}}
 }

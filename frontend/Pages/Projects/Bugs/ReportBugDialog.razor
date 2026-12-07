@@ -1,114 +1,32 @@
 @using Worksync.Frontend.Models.WorkItems.Api
 @using Worksync.Frontend.Pages.Projects.WorkItems
 @using Worksync.Frontend.Services.Projects
-
 @inject BugApiService BugApi
 @inject ISnackbar Snackbar
 
-<MudDialog>
+<MudDialog Class="ws-bug-report-dialog">
+    <TitleContent><div class="bug-report-heading"><span class="bug-report-symbol" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.BugReport" /></span><div><MudText Typo="Typo.h6">Report Bug</MudText><p>Help the team reproduce the issue.</p></div><MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Close bug report" Disabled="@_isSubmitting" OnClick="Cancel" /></div></TitleContent>
     <DialogContent>
         <EditForm Model="_model" OnValidSubmit="SubmitAsync">
             <DataAnnotationsValidator />
+            <div class="bug-report-body" aria-busy="@_isSubmitting.ToString().ToLowerInvariant()">
 
-            @if (!string.IsNullOrWhiteSpace(_error))
-            {
-                <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
-            }
-
-            <MudStack Spacing="3">
-                <MudTextField T="string"
-                              Label="Bug Title"
-                              @bind-Value="_model.Title"
-                              For="@(() => _model.Title)"
-                              Required="true"
-                              MaxLength="255"
-                              Variant="Variant.Outlined" />
-
-                <MudGrid Spacing="2">
-                    <MudItem xs="12" sm="6">
-                        <MudTextField T="string"
-                                      Label="Affected Area"
-                                      @bind-Value="_model.AffectedArea"
-                                      For="@(() => _model.AffectedArea)"
-                                      Required="true"
-                                      MaxLength="100"
-                                      Variant="Variant.Outlined" />
-                    </MudItem>
-                    <MudItem xs="12" sm="3">
-                        <MudSelect T="BugSeverity"
-                                   Label="Severity"
-                                   @bind-Value="_model.Severity"
-                                   Required="true"
-                                   Variant="Variant.Outlined">
-                            @foreach (var s in Enum.GetValues<BugSeverity>())
-                            {
-                                <MudSelectItem T="BugSeverity" Value="s">@s</MudSelectItem>
-                            }
-                        </MudSelect>
-                    </MudItem>
-                    <MudItem xs="12" sm="3">
-                        <MudSelect T="WorkItemPriority?"
-                                   Label="Priority (Optional)"
-                                   @bind-Value="_model.Priority"
-                                   Clearable="true"
-                                   Variant="Variant.Outlined">
-                            @foreach (var p in Enum.GetValues<WorkItemPriority>())
-                            {
-                                <MudSelectItem T="WorkItemPriority?" Value="@((WorkItemPriority?)p)">@p</MudSelectItem>
-                            }
-                        </MudSelect>
-                    </MudItem>
-                </MudGrid>
-
-                <MudTextField T="string"
-                              Label="Reproduction Steps"
-                              @bind-Value="_model.ReproductionSteps"
-                              For="@(() => _model.ReproductionSteps)"
-                              Required="true"
-                              Lines="3"
-                              Variant="Variant.Outlined" />
-
-                <MudTextField T="string"
-                              Label="Expected Result"
-                              @bind-Value="_model.ExpectedResult"
-                              For="@(() => _model.ExpectedResult)"
-                              Required="true"
-                              Lines="2"
-                              Variant="Variant.Outlined" />
-
-                <MudTextField T="string"
-                              Label="Actual Result"
-                              @bind-Value="_model.ActualResult"
-                              For="@(() => _model.ActualResult)"
-                              Required="true"
-                              Lines="2"
-                              Variant="Variant.Outlined" />
-
-                <MudSelect T="Guid?"
-                           Label="Related Work Item (Optional)"
-                           @bind-Value="_model.RelatedWorkItemId"
-                           Clearable="true"
-                           Variant="Variant.Outlined">
-                    @foreach (var item in RelatedWorkItems.Where(w => w.Type != WorkItemType.BUG))
-                    {
-                        <MudSelectItem T="Guid?" Value="@((Guid?)item.Id)">
-                            [@item.Type] @item.Title
-                        </MudSelectItem>
-                    }
-                </MudSelect>
-
-                <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-2">
-                    <MudButton Variant="Variant.Outlined" OnClick="Cancel" Disabled="@_isSubmitting">
-                        Cancel
-                    </MudButton>
-                    <MudButton ButtonType="ButtonType.Submit"
-                               Variant="Variant.Filled"
-                               Color="Color.Error"
-                               Disabled="@_isSubmitting">
-                        @(_isSubmitting ? "Submitting..." : "Report Bug")
-                    </MudButton>
-                </MudStack>
-            </MudStack>
+                <fieldset disabled="@_isSubmitting" class="bug-report-fields">
+                    <section class="bug-report-section"><header><h3>The issue</h3><span>Required fields</span></header>
+                        <div class="bug-report-field"><label for="report-bug-title">Bug Title</label><InputText id="report-bug-title" class="bug-report-input" aria-required="true" maxlength="255" placeholder="A short, specific summary" @bind-Value="_model.Title" /><ValidationMessage For="@(()=>_model.Title)" /></div>
+                        <div class="bug-report-field"><label for="report-bug-area">Affected Area</label><InputText id="report-bug-area" class="bug-report-input" aria-required="true" maxlength="100" placeholder="For example: login or project setup" @bind-Value="_model.AffectedArea" /><ValidationMessage For="@(()=>_model.AffectedArea)" /></div>
+                        <div class="bug-report-grid"><div class="bug-report-field"><label for="report-bug-severity">Severity</label><InputSelect id="report-bug-severity" class="bug-report-input" aria-required="true" @bind-Value="_model.Severity">@foreach(var severity in Enum.GetValues<BugSeverity>()){<option value="@severity">@FriendlyLabel(severity.ToString())</option>}</InputSelect></div>
+                        <div class="bug-report-field"><label for="report-bug-priority">Priority (Optional)</label><InputSelect id="report-bug-priority" class="bug-report-input" @bind-Value="_model.Priority"><option value="">Not set</option>@foreach(var priority in Enum.GetValues<WorkItemPriority>()){<option value="@priority">@FriendlyLabel(priority.ToString())</option>}</InputSelect></div></div>
+                    </section>
+                    <section class="bug-report-section"><header><h3>Reproduce &amp; compare</h3></header>
+                        <div class="bug-report-field"><label for="report-bug-steps">Reproduction Steps</label><InputTextArea id="report-bug-steps" class="bug-report-input" aria-required="true" rows="3" placeholder="1. Open…&#10;2. Select…&#10;3. Observe…" @bind-Value="_model.ReproductionSteps" /><ValidationMessage For="@(()=>_model.ReproductionSteps)" /></div>
+                        <div class="bug-report-grid"><div class="bug-report-field"><label for="report-bug-expected">Expected Result</label><InputTextArea id="report-bug-expected" class="bug-report-input" aria-required="true" rows="3" placeholder="What should happen?" @bind-Value="_model.ExpectedResult" /><ValidationMessage For="@(()=>_model.ExpectedResult)" /></div>
+                        <div class="bug-report-field"><label for="report-bug-actual">Actual Result</label><InputTextArea id="report-bug-actual" class="bug-report-input" aria-required="true" rows="3" placeholder="What happened instead?" @bind-Value="_model.ActualResult" /><ValidationMessage For="@(()=>_model.ActualResult)" /></div></div>
+                    </section>
+                    <section class="bug-report-section bug-report-related"><div class="bug-report-field"><label for="report-bug-related">Related Work Item (Optional)</label><InputSelect id="report-bug-related" class="bug-report-input" disabled="@(FixedRelatedWorkItem is not null||_isSubmitting)" @bind-Value="_model.RelatedWorkItemId"><option value="">No related work item</option>@foreach(var item in RelatedWorkItems.Where(w=>w.Type!=WorkItemType.BUG)){<option value="@item.Id">@FriendlyLabel(item.Type.ToString()) · @item.Title</option>}</InputSelect></div></section>
+                </fieldset>
+            </div>
+            <footer class="bug-report-footer">@if(!string.IsNullOrWhiteSpace(_error)){<MudAlert Severity="Severity.Error" role="alert">@_error</MudAlert>}<MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="@_isSubmitting">Cancel</MudButton><MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Disabled="@_isSubmitting">@if(_isSubmitting){<MudProgressCircular Indeterminate="true" Size="Size.Small" Class="mr-2" />}@(_isSubmitting?"Submitting...":"Report Bug")</MudButton></footer>
         </EditForm>
     </DialogContent>
 </MudDialog>
@@ -119,18 +37,31 @@
     [Parameter] public string ProjectId { get; set; } = string.Empty;
     [Parameter] public List<WorkItemResponse> RelatedWorkItems { get; set; } = new();
 
+    [Parameter] public WorkItemResponse? FixedRelatedWorkItem { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (FixedRelatedWorkItem is { } item)
+        {
+            _model.RelatedWorkItemId = item.Id;
+            RelatedWorkItems = new() { item };
+        }
+    }
+
     private readonly ReportBugRequest _model = new()
     {
         Severity = BugSeverity.MEDIUM
     };
 
+    private static string FriendlyLabel(string value)=>System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace("_"," ").ToLowerInvariant());
     private bool _isSubmitting;
     private string? _error;
 
-    private void Cancel() => MudDialog.Cancel();
+    private void Cancel() { if(!_isSubmitting)MudDialog.Cancel(); }
 
     private async Task SubmitAsync()
     {
+        if (_isSubmitting) return;
         _error = null;
         _isSubmitting = true;
 

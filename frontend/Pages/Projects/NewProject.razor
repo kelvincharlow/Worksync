@@ -9,6 +9,7 @@
 
 <WizardLayout 
     IsBusy="@IsBusy"
+    HasSavedProject="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
     ContinueDisabled="@RecoveryFailed"
     CurrentStep="@CurrentStep"
     TotalSteps="@TotalSteps"
@@ -30,10 +31,6 @@
     }
 }
 
-    @if (!string.IsNullOrWhiteSpace(CreatedProjectId))
-    {
-        <p role="status">This project is saved. Its new workspace opens only after Step 6. Leaving setup does not delete it; resume from My Projects.</p>
-    }
     @if (Setup.StorageUnavailable)
     {
         <p role="alert">Setup recovery storage is unavailable. Keep this tab open; the project remains saved on the server.</p>
@@ -51,10 +48,11 @@
             <h2 class="form-title">Project Basics</h2>
 
             <p class="form-subtitle">
-                Start with the essentials. You can update details and invite more people later.
+                Give your project a name and a clear purpose.
             </p>
 
-            <div class="field">
+            <div class="basics-grid">
+                <div class="basics-main">            <div class="field">
                 <label for="projectName">
                     Project Name <span class="required">*</span>
                 </label>
@@ -92,7 +90,41 @@
                 }
             </div>
 
-            <details class="ws-details ws-optional-brief"><summary>Optional project brief</summary>
+                </div>
+                <aside class="basics-support"><div class="basics-timeline"><div class="basics-section-label"><MudIcon Icon="@Icons.Material.Outlined.CalendarMonth" Size="Size.Small" />Timeline <span>Optional</span></div>            <div class="field-row">
+                <div class="field">
+                    <label for="startDate">Start date</label>
+
+                    <input id="startDate" disabled="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
+                            type="date"
+                            class="input"
+                            @bind="StartDate"
+                            @bind:after="HandleStartDateChanged" />
+                            
+                </div>
+
+                <div class="field">
+                    <label for="targetDate">Target date</label>
+
+                    <input id="targetDate" disabled="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
+                           type="date"
+                           class="input"
+                           min="@StartDate?.ToString("yyyy-MM-dd")"
+                           @bind="TargetDate" />
+
+                    @if (DateError is not null)
+                    {
+                        <span class="field-error">@DateError</span>
+                    }
+                </div>
+            </div>
+
+</div>            <div class="info-banner">
+                Private by default. You’ll be the Project Owner with Manager membership.
+            </div>
+</aside>
+            </div>
+            <details class="ws-details ws-optional-brief"><summary><span><MudIcon Icon="@Icons.Material.Outlined.Description" Size="Size.Small" />Optional project brief</span><span class="brief-extra">Add requirements, scope and outcomes</span><span class="brief-toggle" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.ExpandMore" Size="Size.Small" /></span></summary>
             <div class="field">
                 <label for="requirements">Requirements (optional)</label>
                 <textarea id="requirements" class="input" rows="3" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))" @bind="Requirements" @bind:event="oninput"></textarea>
@@ -111,37 +143,6 @@
             </div>
 
             </details>
-            <div class="field-row">
-                <div class="field">
-                    <label for="startDate">Start date (optional)</label>
-
-                    <input id="startDate" disabled="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
-                            type="date"
-                            class="input"
-                            @bind="StartDate"
-                            @bind:after="HandleStartDateChanged" />
-                            
-                </div>
-
-                <div class="field">
-                    <label for="targetDate">Target Completion Date (optional)</label>
-
-                    <input id="targetDate" disabled="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
-                           type="date"
-                           class="input"
-                           min="@StartDate?.ToString("yyyy-MM-dd")"
-                           @bind="TargetDate" />
-
-                    @if (DateError is not null)
-                    {
-                        <span class="field-error">@DateError</span>
-                    }
-                </div>
-            </div>
-
-            <div class="info-banner">
-                Private by default. You are automatically the first Project Manager.
-            </div>
 
         </div>
     }

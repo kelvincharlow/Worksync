@@ -87,7 +87,7 @@ try {
  for(const [label,role,responsibility] of [['manager','MANAGER',null],['lead','MEMBER','TECHNICAL_LEAD'],['member','MEMBER','DEVELOPER'],['qa','MEMBER','QA_TESTER'],['viewer','VIEWER',null]])
   assert.equal((await backend('projects/'+projectId+'/members',{userId:accounts[label].id,role,responsibility},ownerToken)).status,201);
  const configPath='projects/'+projectId+'/configuration';
- const readConfig=async()=>{const r=await backend(configPath,undefined,ownerToken);assert.equal(r.status,200);return r.json();};
+ const readConfig=async()=>{const session=page.url().startsWith(uiBase)?await snapshot():null;const r=await backend(configPath,undefined,session?.AccessToken??ownerToken);assert.equal(r.status,200);return r.json();};
  let configuration=await readConfig();assert.deepEqual(configuration.enabledWorkTypes.slice().sort(),['BUG','TASK']);
  await signIn(accounts.creator);await page.goto(uiBase+'/projects/'+projectId+'/configuration');
  const panel=()=>page.getByRole('region',{name:'Project configuration settings'});
@@ -186,11 +186,12 @@ await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:path.j
   const t=await login(label);assert.equal((await backend(configPath,undefined,t)).status,label==='viewer'?403:404);assert.equal((await backend(configPath,{enabledViews:[]},t,'PATCH')).status,label==='viewer'?403:404);
   pass(label+' cannot access internal configuration; project and organization roles alone grant no bypass');
  }
- // Archive only this synthetic project through the real Owner endpoint.
- assert.equal((await backend('projects/'+projectId+'/archive',undefined,ownerToken,'PATCH')).status,200);
- await logout();await signIn(accounts.creator);await page.goto(uiBase+'/projects/'+projectId+'/configuration');await configReady();await page.getByText('Archived project: configuration is read-only.',{exact:true}).waitFor();
+ // Use the current Owner session; the earlier browser logout may have revoked the setup token.
+ await logout();await signIn(accounts.creator);const currentOwnerToken=(await snapshot()).AccessToken;
+ assert.equal((await backend('projects/'+projectId+'/archive',undefined,currentOwnerToken,'PATCH')).status,200);
+ await page.goto(uiBase+'/projects/'+projectId+'/configuration');await configReady();await page.getByText('Archived project: configuration is read-only.',{exact:true}).waitFor();
  assert.equal(await save().count(),0);for(const option of ['EPIC','STORY','LIST','BOARD'])assert(await page.getByLabel('Enable '+option,{exact:true}).isDisabled());
- assert.equal((await backend(configPath,{enabledViews:[]},ownerToken,'PATCH')).status,409);
+ assert.equal((await backend(configPath,{enabledViews:[]},currentOwnerToken,'PATCH')).status,409);
  pass('Archived configuration remains readable but all UI mutations and backend PATCH are blocked');
  assert.equal(errors.length,0);console.log('RESULT: '+passed+' configuration browser scenarios passed');
 } finally {

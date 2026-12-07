@@ -1,0 +1,102 @@
+@page "/projects/{ProjectId}/testing"
+@attribute [Authorize(Policy = "ActiveUser")]
+@inherits ProjectPageBase
+@implements IDisposable
+@using Worksync.Frontend.Models.Projects
+@using Worksync.Frontend.Pages.Projects.Bugs
+@inject WorkItemApiService Work
+@inject IDialogService Dialogs
+@inject NavigationManager Navigation
+@inject AuthState ActorState
+
+<PageTitle>Testing · WorkSync</PageTitle>
+<section class="ws-testing">
+    <header><div><span class="ws-testing-eyebrow"><MudIcon Icon="@Icons.Material.Outlined.FactCheck" Size="Size.Small" /> Quality assurance</span><h1>Testing</h1><p>Inspect completed Tasks and report defects with their original context.</p></div>
+        @if (_authorized) { <MudButton Variant="Variant.Outlined" OnClick="LoadAsync" Disabled="@Loading" StartIcon="@Icons.Material.Outlined.Refresh">Refresh</MudButton> }
+    </header>
+    @if (Loading) { <p role="status">Loading completed Tasks…</p> }
+    else if (Error is not null) { <MudAlert Severity="Severity.Error" role="alert">@Error</MudAlert><MudButton OnClick="LoadAsync">Retry</MudButton> }
+    else if (_authorized)
+    {
+        @if (Loader.IsArchived) { <MudAlert Severity="Severity.Info">Archived project · Historical Tasks are read-only.</MudAlert> }
+        @if (Notice is not null) { <MudAlert Severity="Severity.Success" role="status">@Notice</MudAlert> }
+        <div class="ws-testing-context"><MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" /><p>Done means implementation is complete; it does not record a test result. Bug verification remains a separate workflow.</p></div>
+        @if (_items.Count == 0) { <div class="ws-testing-empty"><MudIcon Icon="@Icons.Material.Outlined.FactCheck" /><h2>No completed Tasks</h2><p>Tasks appear here when their assignee moves them to Done.</p></div> }
+        else
+        {
+            <section class="ws-testing-queue" aria-label="Completed task queue"><div class="ws-testing-queue-heading"><h2>Completed tasks</h2><span>@_total @(_total==1?"task":"tasks")</span></div>
+            <div class="ws-testing-table" role="region" aria-label="Completed Tasks" tabindex="0"><table><thead><tr><th scope="col">Task</th><th scope="col">Priority</th><th scope="col">Updated</th><th scope="col">Actions</th></tr></thead><tbody>
+            @foreach (var item in _items)
+            {
+                <tr data-testing-task="@item.Id"><td><strong>@item.Title</strong>@if (!string.IsNullOrWhiteSpace(item.Description)) { <p>@item.Description</p> }</td><td>@item.Priority</td><td>@item.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy")</td><td><div class="ws-testing-actions"><a class="ws-plan-open" href="@ProjectWorkNavigation.DetailLink(ProjectId, item.Id, $"/projects/{ProjectId}/testing?page={_page}")" aria-label="@($"Inspect {item.Title}")">Inspect</a>@if (CanWrite(ProjectAction.REPORT_BUG)) { <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Outlined.BugReport" OnClick="()=>ReportAsync(item)" Disabled="@Saving">Report Bug</MudButton> }</div></td></tr>
+            }
+            </tbody></table></div>
+            <nav aria-label="Completed Tasks pagination"><MudButton Disabled="@(_page == 0 || Saving)" OnClick="()=>ChangePage(_page-1)">Previous</MudButton><span>@_total completed Tasks · Page @(_page+1)</span><MudButton Disabled="@((_page+1L)*20 >= _total || Saving)" OnClick="()=>ChangePage(_page+1)">Next</MudButton></nav></section>
+        }
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "page")] public int? PageQuery { get; set; }
+    private List<WorkItemResponse> _items = new();
+    private bool _authorized, _disposed;
+    private int _request, _page;
+    private long _total;
+    private Guid? _actor;
+    protected override void OnInitialized() { _actor = Loader.CurrentUserId; ActorState.OnChange += AccountChanged; }
+    private void AccountChanged()
+    {
+        if (_actor == Loader.CurrentUserId && ActorState.IsActiveUser) return;
+        _actor = Loader.CurrentUserId; _request++; _authorized = false; _items.Clear(); _total = 0;
+        Error = "Your account changed. Reopen your project."; Loading = false;
+        _ = InvokeAsync(StateHasChanged);
+    }
+    protected override Task OnParametersSetAsync() => LoadAsync();
+    private bool Current(int request, string project, Guid? actor) => !_disposed && request == _request && project == ProjectId && actor == Loader.CurrentUserId;
+    private async Task LoadAsync()
+    {
+        var request = ++_request; var project = ProjectId; var actor = Loader.CurrentUserId;
+        Loading = true; Error = Notice = null; _authorized = false; _items.Clear(); _total = 0;
+        try
+        {
+            _page = PageQuery ?? 0;
+            if (_page < 0 || (long)_page*20 > int.MaxValue) { Error = "Unsupported page offset."; return; }
+            var access = await Loader.LoadAsync(project, forceRefresh: true);
+            if (!Current(request, project, actor)) return;
+            if (!access.IsSuccess) { Error = access.ErrorMessage ?? "Unable to open project."; return; }
+            if (!actor.HasValue || !Loader.IsQaTester || !Context.Can(ProjectAction.VIEW_INTERNAL_WORK)) { Error = "Testing is available to current project QA Testers only."; return; }
+            _authorized = true;
+            var result = await Work.GetWorkItemsAsync(project, type: WorkItemType.TASK, status: WorkItemStatus.DONE, page: _page, size: 20);
+            if (!Current(request, project, actor)) return;
+            if (!result.IsSuccess || result.Data is null) { Error = result.ErrorMessage ?? "Unable to load completed Tasks."; return; }
+            if (!Guid.TryParse(project, out var id) || result.Data.TotalElements < 0 || result.Data.Content.Any(item => item.ProjectId != id || item.Type != WorkItemType.TASK || item.Status != WorkItemStatus.DONE)) { Error = "Unexpected completed Task response. Refresh before continuing."; return; }
+            _items = result.Data.Content; _total = result.Data.TotalElements;
+            if (_page > 0 && _items.Count == 0) ChangePage(0);
+        }
+        catch (Exception) { if (Current(request, project, actor)) Error = "Unable to load completed Tasks. Please retry."; }
+        finally { if (request == _request && !_disposed) Loading = false; }
+    }
+    private void ChangePage(int page) => Navigation.NavigateTo($"/projects/{ProjectId}/testing?page={page}");
+    private async Task ReportAsync(WorkItemResponse item)
+    {
+        if (Saving || !_authorized || !CanWrite(ProjectAction.REPORT_BUG)) return;
+        var project = ProjectId; var actor = Loader.CurrentUserId; var request = _request;
+        Saving = true; Error = Notice = null;
+        try
+        {
+            var access = await Loader.LoadAsync(project, forceRefresh: true);
+            if (!Current(request, project, actor)) return;
+            if (!access.IsSuccess || !Loader.IsQaTester || !CanWrite(ProjectAction.REPORT_BUG)) { Error = "Your permissions or project status changed. Refresh before reporting."; return; }
+            var current = await Work.GetWorkItemAsync(project, item.Id);
+            if (!Current(request, project, actor)) return;
+            if (!current.IsSuccess || current.Data is not { Type: WorkItemType.TASK, Status: WorkItemStatus.DONE } task || task.Id != item.Id || task.ProjectId.ToString() != project) { Error = "This Task changed or is no longer available for testing. Refresh the list."; return; }
+            var parameters = new DialogParameters<ReportBugDialog> { { d => d.ProjectId, project }, { d => d.FixedRelatedWorkItem, task } };
+            var dialog = await Dialogs.ShowAsync<ReportBugDialog>("Report Bug", parameters, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Medium });
+            var outcome = await dialog.Result;
+            if (Current(request, project, actor) && outcome is { Canceled: false }) Notice = "Bug reported and linked to the Task.";
+        }
+        catch (Exception) { if (Current(request, project, actor)) Error = "The report could not be confirmed. Check Bugs before retrying."; }
+        finally { Saving = false; }
+    }
+    public void Dispose() { _disposed = true; _request++; ActorState.OnChange -= AccountChanged; }
+}

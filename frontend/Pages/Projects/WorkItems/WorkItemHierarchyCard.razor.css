@@ -1,0 +1,27 @@
+.ws-hierarchy { padding:18px 22px; border:1px solid #e2e5f0; border-radius:12px; background:#fff; margin-bottom:22px; }
+.ws-hierarchy-heading { display:flex; align-items:center; gap:8px; color:#6151cf; margin-bottom:14px; }
+h2 { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; }
+ol { display:flex; gap:12px 28px; flex-wrap:wrap; list-style:none; padding:0; margin:0; }
+li { min-width:0; max-width:100%; position:relative; flex:1 1 140px; }
+li+li::before { content:'›'; color:#9ca5b7; position:absolute; left:-18px; top:16px; }
+.ws-hierarchy-label { display:block; color:#69758c; font-size:11px; margin-bottom:5px; }
+a,strong { font-size:13px; font-weight:600; overflow-wrap:anywhere; }
+a { color:#4b3eaa; text-decoration:none; } a:hover { text-decoration:underline; } a:focus-visible { outline:2px solid #6854e8; outline-offset:4px; }
+.ws-hierarchy-standalone { display:flex; align-items:center; gap:8px; color:#53627b; }
+p { color:#64718a; font-size:13px; }
+.ws-hierarchy-compact { background:#f8f9fd; margin:12px 0 0; padding:14px 16px; border-color:#e9ebf4; }
+@media(max-width:600px) { .ws-hierarchy { padding:16px; } ol { gap:14px; flex-direction:column; } li { flex:auto; padding-left:14px; border-left:2px solid #e4e0fa; } li+li::before { content:none; } }
+
+/* Root-first relationship path; links remain real, same-project work records. */
+.ws-hierarchy{padding:20px 22px;border-radius:15px}.ws-hierarchy-heading{margin-bottom:18px}.ws-hierarchy ol{gap:12px 26px;align-items:stretch}.ws-hierarchy-step{display:flex;align-items:start;gap:10px;padding:14px 12px;border:1px solid #e7e7f0;border-radius:11px;background:#fafafe;flex:1 1 160px;min-width:0}.ws-hierarchy-step+li::before{left:-18px;top:22px;font-size:19px}.ws-hierarchy-step>div{min-width:0}.ws-hierarchy-node-icon{width:29px;height:29px;display:grid;place-items:center;flex-shrink:0;border-radius:8px;background:#eee7fc;color:#7955bc}.ws-hierarchy-step-story .ws-hierarchy-node-icon{background:#e7efff;color:#426cb7}.ws-hierarchy-step-task .ws-hierarchy-node-icon{background:#e3f4ee;color:#31795f}.ws-hierarchy-current{background:#f3f0fc;border-color:#dcd2f1}.ws-hierarchy-current .ws-hierarchy-node-icon{background:#e7def8;color:#6a4bb1}.ws-hierarchy-label{font-size:10px;margin-bottom:6px;color:#64748b}.ws-hierarchy-step a,.ws-hierarchy-step strong{font-size:12px;line-height:1.6}.ws-hierarchy-step a{color:#3d4e69}.ws-hierarchy-step a:hover{color:#6848bf;text-decoration:underline}.ws-hierarchy-compact .ws-hierarchy-step{padding:11px;flex-basis:140px}.ws-hierarchy-compact .ws-hierarchy-node-icon{width:25px;height:25px}
+@media(max-width:600px){.ws-hierarchy{padding:17px}.ws-hierarchy ol{gap:12px}.ws-hierarchy-step{flex:auto}.ws-hierarchy-step+li::before{display:block;content:"";width:1px;height:13px;background:#ded5ee;left:26px;top:-14px}.ws-hierarchy-compact .ws-hierarchy-step{flex-basis:auto}}
+@media(min-width:601px){.ws-hierarchy ol{flex-wrap:nowrap}.ws-hierarchy-step{flex:1 1 0}}
+/* A continuous, readable path rather than separate floating cards. */
+.ws-hierarchy:not(.ws-hierarchy-compact) ol{gap:0;border:1px solid #e5e8f1;border-radius:12px;background:#fafbfe;overflow:hidden}
+.ws-hierarchy:not(.ws-hierarchy-compact) .ws-hierarchy-step{border:0;border-radius:0;background:transparent;padding:20px 22px;align-items:center;position:relative}
+.ws-hierarchy:not(.ws-hierarchy-compact) .ws-hierarchy-step+li::before{content:'›';left:-5px;top:26px;font-size:22px;color:#9aa4b7;background:transparent;width:auto;height:auto}
+.ws-hierarchy:not(.ws-hierarchy-compact) .ws-hierarchy-current{background:#f0edfc}
+.ws-hierarchy:not(.ws-hierarchy-compact) .ws-hierarchy-label{font-size:11px;margin-bottom:4px}
+.ws-hierarchy:not(.ws-hierarchy-compact) .ws-hierarchy-step a,.ws-hierarchy:not(.ws-hierarchy-compact) .ws-hierarchy-step strong{font-size:14px;line-height:1.5}
+.ws-hierarchy:not(.ws-hierarchy-compact) .ws-hierarchy-node-icon{width:36px;height:36px;border-radius:10px}
+@media(max-width:600px){.ws-hierarchy:not(.ws-hierarchy-compact) .ws-hierarchy-step{padding:16px 20px}.ws-hierarchy:not(.ws-hierarchy-compact) .ws-hierarchy-step+li::before{content:'↓';left:32px;top:-12px;font-size:16px}.ws-hierarchy:not(.ws-hierarchy-compact) ol{overflow:visible}}

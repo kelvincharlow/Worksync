@@ -1,47 +1,18 @@
-
 @namespace Worksync.Frontend.Components.Projects
-
 <div class="form-card">
-
-    <p class="eyebrow">Step @CurrentStep of @TotalSteps</p>
-
     <h2 class="form-title">Work Structure</h2>
-
-    <p class="form-subtitle">
-        Choose which types of new work this project supports.
-    </p>
-
-    <p class="info-banner">Tasks and Bugs are core. Optional Epics and Stories can be changed later without deleting existing work.</p>
+    <p class="form-subtitle">Start with Tasks and Bugs. Add structure when your project needs it.</p>
+    <h3 class="selection-heading">Core work <span>Always included</span></h3>
     <div class="tool-list">
-        @foreach (var tool in PlanningTools)
-        {
-            <div class="tool-row">
-
-                <div class="tool-text">
-                    <h3 class="tool-title">@tool.Title</h3>
-                    <p class="tool-description">@tool.Description</p>
-                </div>
-
-                @if (tool.Locked)
-                {
-                    <span class="included-pill">Required · always enabled</span>
-                }
-                else
-                {
-                    <input id="@($"tool-{tool.Id}")"
-                           type="checkbox"
-                           class="tool-checkbox"
-                           checked="@tool.Enabled"
-                           aria-label="@($"Enable {tool.Title}")"
-                           @onchange="args => SetToolEnabledAsync(tool, args)" />
-                }
-
-            </div>
+        @foreach(var tool in PlanningTools.Where(t=>t.Locked)){
+            <div class="tool-row" data-core-type="@tool.Id"><span class="tool-icon"><MudIcon Icon="@(tool.Id=="TASK"?Icons.Material.Outlined.TaskAlt:Icons.Material.Outlined.BugReport)" Size="Size.Small" /></span><div class="tool-text"><h3>@tool.Title</h3><p>@tool.Description</p></div><span class="included-pill">Core<MudIcon Icon="@Icons.Material.Outlined.Check" Size="Size.Small" /></span></div>
         }
     </div>
-
-    <p class="hint-text">
-        Configuration does not grant additional permissions. Work Items access remains subject to backend authorization.
-    </p>
-
+    <h3 class="selection-heading">Optional structure</h3>
+    <div class="tool-list">
+        @foreach(var tool in PlanningTools.Where(t=>!t.Locked)){
+            <div class="tool-row"><span class="tool-icon"><MudIcon Icon="@(tool.Id=="EPIC"?Icons.Material.Outlined.AccountTree:Icons.Material.Outlined.Article)" Size="Size.Small" /></span><div class="tool-text"><label for="@($"tool-{tool.Id}")">@tool.Title</label><p>@tool.Description</p></div><input id="@($"tool-{tool.Id}")" type="checkbox" role="switch" class="tool-checkbox" checked="@tool.Enabled" aria-label="@($"Enable {tool.Title}")" @onchange="args=>SetToolEnabledAsync(tool,args)" /></div>
+        }
+    </div>
+    <p class="hint-text">Optional types can be changed later. Existing work is always preserved.</p>
 </div>

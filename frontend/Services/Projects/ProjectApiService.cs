@@ -21,6 +21,12 @@ public class ProjectApiService
         _logger = logger;
     }
 
+    public Task<ApiResult<ProjectOverviewApiResponse>> GetOverviewAsync(string projectId)
+        => GetAsync<ProjectOverviewApiResponse>($"projects/{Uri.EscapeDataString(projectId)}/overview");
+
+    public Task<ApiResult<AdminProjectPageResponse>> GetAdminProjectsAsync(int page=0,int size=20,string? status=null)
+        => GetAsync<AdminProjectPageResponse>($"admin/projects?page={page}&size={size}" + (string.IsNullOrEmpty(status)?"":"&status="+Uri.EscapeDataString(status)));
+
     // Create a project
 public async Task<ApiResult<ProjectResponse>> CreateProjectAsync(
     CreateProjectApiRequest request)
@@ -281,6 +287,11 @@ public async Task<ApiResult<ProjectResponse>> CreateProjectAsync(
         => SendAsync<MilestoneApiResponse>(HttpMethod.Post,$"projects/{Uri.EscapeDataString(projectId)}/milestones",new{title=input.Title.Trim(),dueDate=input.DueDate});
     public Task<ApiResult<MilestoneApiResponse>> UpdateMilestoneAsync(string projectId,string milestoneId,Dictionary<string,object?> changes)
         => SendAsync<MilestoneApiResponse>(HttpMethod.Patch,$"projects/{Uri.EscapeDataString(projectId)}/milestones/{Uri.EscapeDataString(milestoneId)}",changes);
+
+    public Task<ApiResult<ProjectMemberApiResponse>> UpdateMemberRoleAsync(string projectId,string userId,string role,string? responsibility)
+        => SendAsync<ProjectMemberApiResponse>(HttpMethod.Patch,$"projects/{Uri.EscapeDataString(projectId)}/members/{Uri.EscapeDataString(userId)}",new{role,responsibility});
+    public Task<ApiResult<object>> RemoveMemberAsync(string projectId,string userId)
+        => SendAsync<object>(HttpMethod.Delete,$"projects/{Uri.EscapeDataString(projectId)}/members/{Uri.EscapeDataString(userId)}");
 
     private async Task<ApiResult<T>> SendAsync<T>(HttpMethod method,string path,object? payload=null)
     {

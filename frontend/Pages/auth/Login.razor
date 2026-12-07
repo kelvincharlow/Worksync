@@ -13,8 +13,8 @@
 <div class="auth-shell auth-card auth-card-login">
     <div class="text-center">
         <img src="/images/logo.png" alt="WorkSync Logo" class="auth-card-logo" />
-        <h1 class="auth-title">sign in</h1>
-        @* <p class="auth-subtitle">Signing in </p> *@
+        <h1 class="auth-title">Welcome back</h1>
+        <p class="auth-subtitle">Sign in to your workspace.</p>
     </div>
 
     @if (!string.IsNullOrEmpty(_successMessage))
@@ -36,7 +36,7 @@
                        type="email"
                        class="form-control"
                        @bind-Value="_loginModel.Email"
-                       placeholder="johnbrown@example.com"
+                       placeholder="you@example.com"
                        autocomplete="username" />
             <ValidationMessage For="@(() => _loginModel.Email)" />
         </div>
@@ -55,12 +55,16 @@
                         aria-label="@(_showPassword ? "Hide password" : "Show password")"
                         aria-pressed="@_showPassword"
                         @onclick="() => _showPassword = !_showPassword">
-                    @(_showPassword ? "Hide" : "Show")
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                        <circle cx="12" cy="12" r="3" />
+                        @if (_showPassword) { <path d="m3 3 18 18" /> }
+                    </svg>
                 </button>
             </div>
             <ValidationMessage For="@(() => _loginModel.Password)" />
             <div class="auth-inline-row">
-                <a href="/forgot-password" class="auth-link" style="font-size: 0.85rem;">
+                <a href="/forgot-password" class="auth-link">
                     Forgot password?
                 </a>
             </div>
@@ -80,7 +84,7 @@
     </EditForm>
 
    <div class="auth-divider">
-    <span>Don't have an account? <a href="/register" class="auth-link">Sign up</a></span>
+    <span>New to WorkSync? <a href="/register" class="auth-link">Create an account</a></span>
 </div>
 </div>
 

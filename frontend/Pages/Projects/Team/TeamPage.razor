@@ -30,6 +30,7 @@ else
             </div>
         </details>
     }
+
     <section class="ws-team-directory" aria-label="Project participants">
         <div class="ws-team-directory-heading"><div><h2>Project team <span class="ws-team-count">@Total</span></h2><p>Project roles are separate from account permissions.</p></div></div>
         @if(Members.Count==0){<p class="ws-team-empty">No project members on this page.</p>}
@@ -37,11 +38,25 @@ else
         {
             <p id="team-scroll-help" class="ws-team-scroll-hint">Scroll to see roles, responsibilities and Owner status.</p>
             <div class="ws-table-wrap" role="region" aria-label="Project team members; scroll horizontally for all columns" aria-describedby="team-scroll-help" tabindex="0">
-            <table class="ws-team-table"><caption class="ws-visually-hidden">Project members, project roles, responsibilities and Owner designation.</caption><thead><tr><th scope="col">Member</th><th scope="col">Project role</th><th scope="col">Responsibility</th><th scope="col">Owner</th></tr></thead><tbody>
-            @foreach(var member in Members){<tr @key="member.UserId"><td><div class="ws-team-person"><span class="ws-team-avatar" aria-hidden="true">@Initials(member.DisplayName)</span><span class="ws-team-name">@member.DisplayName</span></div></td><td><span class="ws-team-role">@TeamLabel(member.Role)</span></td><td><span class="ws-team-responsibility">@TeamLabel(member.Responsibility)</span></td><td>@if(member.IsOwner){<span class="ws-team-owner"><MudIcon Icon="@Icons.Material.Outlined.VerifiedUser" Size="MudBlazor.Size.Small" />Owner</span>}else{<span class="ws-team-dash">—</span>}</td></tr>}
+            <table class="ws-team-table"><caption class="ws-visually-hidden">Project members, project roles, responsibilities and Owner designation.</caption><thead><tr><th scope="col">Member</th><th scope="col">Project role</th><th scope="col">Responsibility</th><th scope="col">Owner</th><th scope="col">Actions</th></tr></thead><tbody>
+            @foreach(var member in Members){<tr @key="member.UserId"><td><div class="ws-team-person"><span class="ws-team-avatar" style="@AvatarStyle(member.UserId.ToString())" aria-hidden="true">@Initials(member.DisplayName)</span><span class="ws-team-name">@member.DisplayName</span></div></td><td><span class="ws-team-role">@TeamLabel(member.Role)</span></td><td><span class="ws-team-responsibility">@TeamLabel(member.Responsibility)</span></td><td>@if(member.IsOwner){<span class="ws-team-owner"><MudIcon Icon="@Icons.Material.Outlined.VerifiedUser" Size="MudBlazor.Size.Small" />Owner</span>}else{<span class="ws-team-dash">—</span>}</td><td><div class="ws-team-row-actions">@if(CanEdit(member)){<button type="button" disabled="@Saving" @onclick="()=>BeginEdit(member,false)">Edit role</button>}@if(CanRemove(member)){<button type="button" disabled="@Saving" @onclick="()=>BeginEdit(member,true)">Remove</button>}</div></td></tr>}
             </tbody></table></div>
         }
         <div class="ws-team-pagination"><span>Page @(Page+1) · @Total members</span><div><MudButton Disabled="@(Page==0||Saving)" OnClick="PreviousAsync">Previous members</MudButton><MudButton Disabled="@((long)(Page+1)*Size>=Total||Saving)" OnClick="NextAsync">Next members</MudButton></div></div>
     </section>
 }
+    <MudDialog Class="ws-membership-dialog" Visible="@(Editing is not null)" VisibleChanged="EditorVisibilityChanged" Options="@(new DialogOptions { FullWidth=true, MaxWidth=MaxWidth.Small, BackdropClick=false, CloseOnEscapeKey=!Saving })">
+            <TitleContent><div class="ws-member-modal-header"><span class="ws-member-modal-icon @(Removing?"is-removal":"")"><MudIcon Icon="@(Removing?Icons.Material.Outlined.PersonRemove:Icons.Material.Outlined.ManageAccounts)" /></span><div><MudText Typo="Typo.h6">@(Removing?"Remove participant?":"Edit project role")</MudText><p>@(Removing?"Confirm the change to project access.":"Choose how this person participates.")</p></div><MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Close membership dialog" Disabled="@Saving" OnClick="CancelEdit" /></div></TitleContent>
+            <DialogContent>@if(Editing is not null){<section class="ws-team-editor" aria-label="Membership editor" aria-busy="@Saving.ToString().ToLowerInvariant()">
+            <div class="ws-team-dialog-person"><span class="ws-team-avatar" style="@AvatarStyle(Editing.UserId.ToString())" aria-hidden="true">@Initials(Editing.DisplayName)</span><div><strong>@Editing.DisplayName</strong><p>@TeamLabel(Editing.Role)</p></div></div>
+            @if(EditError is not null){<MudAlert Severity="Severity.Error" role="alert">@EditError</MudAlert>}
+            @if(Removing){<div class="ws-member-removal-note"><strong>Project access will be removed</strong><p>Personal preferences are cleared. Existing work and history stay intact.</p></div><label class="ws-member-confirm"><input type="checkbox" @bind="Confirmed" disabled="@Saving" /> Confirm removal from this project</label>}
+            else
+            {
+                <div class="ws-team-search"><div class="ws-team-field"><label for="edit-project-role">Project role</label><select id="edit-project-role" class="ws-team-input" @bind="EditRole" disabled="@Saving"><option value="MEMBER">Member</option><option value="VIEWER">Viewer</option>@if(CanWrite(ProjectAction.UPDATE_PROJECT_MANAGER)){<option value="MANAGER">Manager</option>}</select></div>
+                @if(EditRole=="MEMBER"){<div class="ws-team-field"><label for="edit-project-responsibility">Responsibility</label><select id="edit-project-responsibility" class="ws-team-input" @bind="EditResponsibility" disabled="@Saving"><option value="TECHNICAL_LEAD">Technical Lead</option><option value="DEVELOPER">Developer</option><option value="QA_TESTER">QA Tester</option></select></div>}</div>
+            }
+            <div class="ws-team-row-actions"><MudButton Disabled="@Saving" Variant="Variant.Text" OnClick="CancelEdit">Cancel</MudButton><MudButton Disabled="@(Saving||Removing&&!Confirmed)" Variant="Variant.Filled" Color="@(Removing?Color.Error:Color.Primary)" DropShadow="false" OnClick="SaveMembershipAsync">@if(Saving){<MudProgressCircular Indeterminate="true" Size="MudBlazor.Size.Small" Class="mr-2" />}@(Saving?"Saving…":Removing?"Remove participant":"Save role")</MudButton></div>
+        </section>}</DialogContent>
+    </MudDialog>
 </div>

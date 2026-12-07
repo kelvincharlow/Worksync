@@ -8,12 +8,13 @@
 
 <PageTitle>Approvals · Worksync</PageTitle>
 
+<div class="admin-approval-screen">
 <MudStack Spacing="4">
-    <div class="d-flex justify-space-between align-start flex-wrap gap-3">
+    <div class="admin-approval-heading">
         <div>
-            <p class="ws-eyebrow">User &amp; Access</p>
+            <p class="ws-eyebrow">Administration</p>
             <h1 class="ws-page-title">Pending Approvals</h1>
-            <p class="ws-page-desc">Inspect new registrations and approve or reject requests.</p>
+            <p class="ws-page-desc">Review registrations and decide who can join WorkSync.</p>
         </div>
 
         <MudButton Variant="Variant.Outlined"
@@ -36,18 +37,19 @@
                     Awaiting review
                     <span class="ws-pill ml-2">@_totalElements</span>
                 </h2>
-                <p>Only registered users with a pending account status appear here.</p>
+                <p>New accounts awaiting your decision.</p>
             </div>
 
-            <div style="min-width: 230px;">
+            <div class="admin-approval-search"><span class="admin-filter-label">Search this page</span>
                 <MudTextField T="string"
                               @bind-Value="_search"
                               Placeholder="Filter loaded page…"
                               Variant="Variant.Outlined"
-                              Margin="Margin.Dense"
+                              Margin="Margin.None"
                               Adornment="Adornment.Start"
                               AdornmentIcon="@Icons.Material.Outlined.Search"
-                              Immediate="true" />
+                              Immediate="true"
+                              aria-label="Filter applicants on this page" />
             </div>
         </div>
 
@@ -73,15 +75,16 @@
         }
         else
         {
-            <div class="ws-table-wrap">
+            <div class="ws-table-wrap" role="region" aria-label="Pending registrations, scroll horizontally on small screens" tabindex="0">
                 <table class="ws-table">
+                    <caption class="admin-approval-sr">Accounts awaiting approval. Search filters the current page only.</caption>
                     <thead>
                         <tr>
-                            <th>Applicant</th>
-                            <th>Phone number</th>
-                            <th>Registered</th>
-                            <th>Status</th>
-                            <th>Action</th>
+                            <th scope="col">Applicant</th>
+                            <th scope="col">Phone number</th>
+                            <th scope="col">Registered</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Action</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -108,7 +111,6 @@
                                     <MudButton Variant="Variant.Filled"
                                                Size="Size.Small"
                                                Color="Color.Primary"
-                                               EndIcon="@Icons.Material.Rounded.ArrowForward"
                                                OnClick="@(() => OpenReviewAsync(user.Id))">
                                         Review request
                                     </MudButton>
@@ -145,6 +147,7 @@
     </section>
 
     <MudText Typo="Typo.caption" Color="Color.Secondary">
-        Rejection reasons can be entered for review, but the current WorkSync backend does not store them as audit records.
+        Review notes are not saved.
     </MudText>
 </MudStack>
+</div>

@@ -1,90 +1,15 @@
-
 @namespace Worksync.Frontend.Components.Projects
-
 <div class="form-card">
-
-    <p class="eyebrow">Step @CurrentStep of @TotalSteps</p>
-
     <h2 class="form-title">Views and Launch</h2>
-
-    <p class="form-subtitle">
-        Your core workspace is ready automatically. Choose only the optional
-        views to enable for this project.
-    </p>
-
-    <p class="section-label">Views · choose either or both</p>
-
+    <p class="form-subtitle">Choose how your team tracks its work. Enable either view or both.</p>
     <div class="module-grid">
-
-        @foreach (var module in Modules)
-        {
-            <div class="module-row"
-                 @key="module.Id"
-                 >
-
-                <div class="module-icon">
-
-                    @switch (module.Icon)
-                    {
-                        case "icon-list":
-                            <svg width="18" height="18" viewBox="0 0 24 24"
-                                 fill="none" stroke="currentColor" stroke-width="2">
-                                <rect x="3" y="3" width="18" height="18" rx="2" />
-                                <line x1="7" y1="8" x2="17" y2="8" />
-                                <line x1="7" y1="12" x2="17" y2="12" />
-                                <line x1="7" y1="16" x2="13" y2="16" />
-                            </svg>
-                            break;
-
-                        case "icon-board":
-                            <svg width="18" height="18" viewBox="0 0 24 24"
-                                 fill="none" stroke="currentColor" stroke-width="2">
-                                <rect x="3" y="3" width="18" height="18" rx="2" />
-                                <line x1="9" y1="3" x2="9" y2="21" />
-                                <line x1="15" y1="3" x2="15" y2="21" />
-                            </svg>
-                            break;
-
-                        case "icon-chart":
-                            <svg width="18" height="18" viewBox="0 0 24 24"
-                                 fill="none" stroke="currentColor" stroke-width="2">
-                                <line x1="5" y1="20" x2="5" y2="12" />
-                                <line x1="12" y1="20" x2="12" y2="6" />
-                                <line x1="19" y1="20" x2="19" y2="14" />
-                            </svg>
-                            break;
-
-                        case "icon-clock":
-                            <svg width="18" height="18" viewBox="0 0 24 24"
-                                 fill="none" stroke="currentColor" stroke-width="2">
-                                <circle cx="12" cy="12" r="9" />
-                                <polyline points="12 7 12 12 15.5 14" />
-                            </svg>
-                            break;
-                    }
-
-                </div>
-
-                <div class="module-text">
-                    <h3 class="module-title">@module.Title</h3>
-                    <p class="module-description">@module.Description</p>
-                </div>
-
-                <input type="checkbox"
-                       class="module-checkbox" aria-label="@($"Enable {module.Title}")"
-                       checked="@module.Enabled"
-                       @onchange="args => SetModuleEnabledAsync(module, args)"
-                       @onclick:stopPropagation="true" />
-
+        @foreach(var module in Modules){
+            <div class="module-row @(module.Enabled?"is-selected":"")" @key="module.Id">
+                <div class="view-preview @(module.Id=="list-view"?"preview-list":"preview-board")" aria-hidden="true"><span></span><span></span><span></span></div>
+                <div class="module-choice"><div class="module-text"><label for="@($"view-{module.Id}")">@module.Title</label><p>@module.Description</p></div><input id="@($"view-{module.Id}")" type="checkbox" role="switch" class="module-checkbox" aria-label="@($"Enable {module.Title}")" checked="@module.Enabled" @onchange="args=>SetModuleEnabledAsync(module,args)" /></div>
             </div>
         }
-
     </div>
-
-    <div class="info-banner">
-        List and Board show the same persisted work. Overview and Planning remain available. Calendar and Gantt/Timeline are coming later.
-    </div>
-
-    <p class="hint-text">Launch opens your Owner overview after the views are saved and your permissions are refreshed.</p>
-
+    <div class="launch-destination"><span class="launch-icon"><MudIcon Icon="@Icons.Material.Outlined.SpaceDashboard" /></span><div><strong>Launch into your Owner overview</strong><p>Your views are saved before the workspace opens.</p></div><MudIcon Icon="@Icons.Material.Outlined.ArrowForward" Size="Size.Small" /></div>
+    <p class="hint-text">Calendar and Gantt/Timeline are coming later.</p>
 </div>

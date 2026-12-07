@@ -46,6 +46,8 @@ var previousActions=context.ActivePermissions!.AllowedActions;
 context.SetActiveProject(new(){Id=FakeHttp.Id},new(){Role=ProjectRole.MEMBER,Responsibility=ProjectResponsibility.QA_TESTER,AllowedActions=new(){ProjectAction.VIEW_PROJECT,ProjectAction.VIEW_INTERNAL_WORK}},new());
 Check(ProjectNavigation.HasCoreInternalNavigation(context),"Internal navigation uses the implemented Work Items capability");
 Check(ProjectNavigation.Groups(context).SelectMany(g=>g.Items).Any(i=>i.Label=="Testing Overview"),"QA navigation has its own workspace identity");
+Check(ProjectNavigation.Groups(context).SelectMany(g=>g.Items).Any(i=>i.Label=="Testing"),"QA has completed Task Testing navigation");
+Check(!ProjectNavigation.Groups(context).SelectMany(g=>g.Items).Any(i=>i.Label=="Planning"),"QA Testing does not grant Planning navigation");
 context.SetActiveProject(new(){Id=FakeHttp.Id},new(){Role=ProjectRole.VIEWER,AllowedActions=new(){ProjectAction.VIEW_PROJECT}},new());
 Check(!ProjectNavigation.HasCoreInternalNavigation(context)&&ProjectNavigation.Groups(context).SelectMany(g=>g.Items).All(i=>i.Label=="Delivery Summary"),"Viewer never receives internal navigation");
 context.SetActiveProject(new(){Id=FakeHttp.Id,Status=ProjectStatus.ARCHIVED},new(){Role=ProjectRole.MANAGER,IsOwner=true,AllowedActions=new(){ProjectAction.VIEW_PROJECT,ProjectAction.ARCHIVE_PROJECT}},new());
@@ -287,6 +289,68 @@ Check(taskProgress.IsValid && taskProgress.Percentage==75,"Task-only completion 
 Check(new Worksync.Frontend.Models.WorkItems.Api.TaskProgressResponse(0,0).Percentage==0,"No tasks is not represented as complete");
 Check(!new Worksync.Frontend.Models.WorkItems.Api.TaskProgressResponse(1,2).IsValid,"Invalid progress cannot inflate completion");
 Check(!new Worksync.Frontend.Models.WorkItems.Api.TaskProgressResponse(-1,0).IsValid,"Negative task counts rejected");
+foreach(var status in new[]{"ALL","TODO","IN_PROGRESS","IN_REVIEW","DONE"})
+ Check(ProjectWorkNavigation.Normalize(FakeHttp.Id,$"/projects/{FakeHttp.Id}/my-work?status={status}&page=1") is not null,"Assigned Task return route preserves "+status+" and server page");
+foreach(var status in new[]{"REPORTED","CLOSED","1","unknown"})
+ Check(ProjectWorkNavigation.Normalize(FakeHttp.Id,$"/projects/{FakeHttp.Id}/my-work?status={status}") is null,"Assigned Task return route rejects unsupported status "+status);
+Check(ProjectWorkNavigation.Normalize(FakeHttp.Id,$"/projects/{FakeHttp.Id}/my-work?assignedToMe=false") is null,"Personal queue return route cannot request another scope");
+Check(ProjectWorkNavigation.Normalize(FakeHttp.Id,$"/projects/{FakeHttp.Id}/my-work?page=2147483647") is null,"Personal queue return rejects unsupported offset");
+Check(ProjectWorkNavigation.Normalize(FakeHttp.Id,$"/projects/{FakeHttp.Id}/my-work?page=1") is not null,"Legacy personal queue page links remain compatible");
+await workClient.UpdateParentAsync(FakeHttp.Id,Guid.Empty,null);
+using(var payload=JsonDocument.Parse(transport.Bodies.Last())) {
+ Check(transport.LastMethod==HttpMethod.Patch && transport.LastPath.EndsWith("/work-items/00000000-0000-0000-0000-000000000000/parent"),"Parent change uses its dedicated PATCH endpoint");
+ Check(payload.RootElement.GetProperty("parentId").ValueKind==JsonValueKind.Null,"Clearing a parent sends explicit null rather than omitting the required field");
+}
+Check(ProjectWorkNavigation.Normalize(FakeHttp.Id,$"/projects/{FakeHttp.Id}/testing?page=1") is not null,"QA Task inspection preserves its safe paginated return route");
+Check(ProjectWorkNavigation.Normalize(FakeHttp.Id,$"/projects/{FakeHttp.Id}/testing?scope=all") is null,"Testing return hints cannot inject unsupported scopes");
+var hierarchyProject=Guid.NewGuid();
+var hierarchyEpic=new Worksync.Frontend.Models.WorkItems.Api.WorkItemResponse{Id=Guid.NewGuid(),ProjectId=hierarchyProject,Type=Worksync.Frontend.Models.WorkItems.Api.WorkItemType.EPIC,Title="Epic"};
+var hierarchyStory=new Worksync.Frontend.Models.WorkItems.Api.WorkItemResponse{Id=Guid.NewGuid(),ProjectId=hierarchyProject,Type=Worksync.Frontend.Models.WorkItems.Api.WorkItemType.STORY,Title="Story",ParentId=hierarchyEpic.Id};
+var hierarchyTask=new Worksync.Frontend.Models.WorkItems.Api.WorkItemResponse{Id=Guid.NewGuid(),ProjectId=hierarchyProject,Type=Worksync.Frontend.Models.WorkItems.Api.WorkItemType.TASK,Title="Task",ParentId=hierarchyStory.Id};
+var hierarchyChild=new Worksync.Frontend.Models.WorkItems.Api.WorkItemResponse{Id=Guid.NewGuid(),ProjectId=hierarchyProject,Type=Worksync.Frontend.Models.WorkItems.Api.WorkItemType.TASK,Title="Child",ParentId=hierarchyTask.Id};
+var hierarchyRecords=new[]{hierarchyEpic,hierarchyStory,hierarchyTask,hierarchyChild}.ToDictionary(i=>i.Id);
+Check(PlanningHierarchy.Resolve(hierarchyTask,hierarchyRecords).Ancestors.Select(i=>i.Id).SequenceEqual(new[]{hierarchyEpic.Id,hierarchyStory.Id}),"Planning derives Epic through Story in root-first order");
+Check(PlanningHierarchy.Resolve(hierarchyChild,hierarchyRecords).Ancestors.Select(i=>i.Id).SequenceEqual(new[]{hierarchyEpic.Id,hierarchyStory.Id,hierarchyTask.Id}),"Planning subtask context includes Epic, Story and parent Task");
+Check(PlanningHierarchy.Resolve(hierarchyStory,hierarchyRecords).Ancestors.Single().Id==hierarchyEpic.Id,"Story context shows its parent Epic");
+var standaloneTask=new Worksync.Frontend.Models.WorkItems.Api.WorkItemResponse{Id=Guid.NewGuid(),ProjectId=hierarchyProject,Type=Worksync.Frontend.Models.WorkItems.Api.WorkItemType.TASK};
+Check(PlanningHierarchy.Resolve(standaloneTask,hierarchyRecords) is {Available:true,Ancestors.Count:0},"Unrelated records cannot turn a standalone Task into hierarchy");
+Check(PlanningHierarchy.Resolve(hierarchyTask,new Dictionary<Guid,Worksync.Frontend.Models.WorkItems.Api.WorkItemResponse>()) is {Available:false,Ancestors.Count:0},"Missing hierarchy is unavailable instead of standalone");
+var crossStory=new Worksync.Frontend.Models.WorkItems.Api.WorkItemResponse{Id=hierarchyStory.Id,ProjectId=Guid.NewGuid(),Type=Worksync.Frontend.Models.WorkItems.Api.WorkItemType.STORY};
+Check(!PlanningHierarchy.Resolve(hierarchyTask,new Dictionary<Guid,Worksync.Frontend.Models.WorkItems.Api.WorkItemResponse>{{crossStory.Id,crossStory}}).Available,"Planning never resolves cross-project parent context");
+hierarchyEpic.ParentId=hierarchyChild.Id;
+Check(!PlanningHierarchy.Resolve(hierarchyChild,hierarchyRecords).Available,"Cyclic hierarchy is rejected without partial labels");hierarchyEpic.ParentId=null;
+hierarchyTask.ParentId=hierarchyEpic.Id;
+Check(!PlanningHierarchy.Resolve(hierarchyTask,hierarchyRecords).Available,"A direct Task-Epic parent is not a valid hierarchy");hierarchyTask.ParentId=hierarchyStory.Id;
+var tooDeep=new Worksync.Frontend.Models.WorkItems.Api.WorkItemResponse{Id=Guid.NewGuid(),ProjectId=hierarchyProject,Type=Worksync.Frontend.Models.WorkItems.Api.WorkItemType.TASK,ParentId=hierarchyChild.Id};
+Check(!PlanningHierarchy.Resolve(tooDeep,hierarchyRecords).Available,"Planning rejects additional subtask nesting");
+hierarchyStory.ParentId=null;
+Check(PlanningHierarchy.Resolve(hierarchyTask,hierarchyRecords).Ancestors.Single().Id==hierarchyStory.Id,"Story without Epic remains a valid optional structure");hierarchyStory.ParentId=hierarchyEpic.Id;
+Check(PlanningHierarchy.Summary(standaloneTask,hierarchyRecords)=="Standalone","A true standalone Task has a compact plain summary");
+Check(PlanningHierarchy.Summary(hierarchyTask,hierarchyRecords)=="Story-linked","A Task inherits its full chain but uses one Story-linked table label");
+Check(PlanningHierarchy.Summary(hierarchyStory,hierarchyRecords)=="Epic-linked","Story summary reflects its actual Epic parent");
+Check(PlanningHierarchy.Summary(hierarchyChild,hierarchyRecords)=="Subtask","Task-parent relationships are identified as subtasks");
+Check(PlanningHierarchy.Summary(hierarchyTask,hierarchyRecords,parentUnavailable:true)=="Hierarchy unavailable","Unavailable parents cannot be labelled standalone");
+Check(PlanningHierarchy.Summary(standaloneTask,hierarchyRecords,hasRelatedWork:true)=="Related work","Legacy links are not represented as hierarchy");
+Check(PlanningHierarchy.Summary(standaloneTask,hierarchyRecords,linksUnavailable:true)=="Context unavailable","Unknown legacy context cannot be presented as standalone");
+Check(PlanningHierarchy.Summary(hierarchyTask,hierarchyRecords,hasRelatedWork:true)=="Story-linked","Additional legacy links never replace the real parent summary");
+// Personal appearance stays scoped to a current Member and current project/account.
+foreach(var responsibility in Enum.GetValues<ProjectResponsibility>()){
+ context.SetActiveProject(new(){Id=FakeHttp.Id},new(){Role=ProjectRole.MEMBER,Responsibility=responsibility},new());
+ context.SetPersonalAppearance(FakeHttp.Id,"OCEAN","COMFORTABLE");Check(context.CardPalette=="OCEAN"&&context.DisplayDensity=="COMFORTABLE","Member appearance applies for "+responsibility);
+ context.SetPersonalAppearance("another-project","SUNSET","COMPACT");Check(context.CardPalette=="OCEAN","Appearance cannot cross project context for "+responsibility);
+}
+foreach(var role in new[]{ProjectRole.MANAGER,ProjectRole.VIEWER}){
+ context.SetActiveProject(new(){Id=FakeHttp.Id},new(){Role=role},new());context.SetPersonalAppearance(FakeHttp.Id,"FOREST","COMFORTABLE");Check(context.CardPalette=="DEFAULT"&&context.DisplayDensity=="COMPACT","Appearance does not apply to "+role);
+}
+context.SetActiveProject(new(){Id=FakeHttp.Id},new(){Role=ProjectRole.MEMBER,Responsibility=ProjectResponsibility.DEVELOPER},new());context.SetPersonalAppearance(FakeHttp.Id,"UNTRUSTED","UNTRUSTED");Check(context.CardPalette=="DEFAULT"&&context.DisplayDensity=="COMPACT","Unknown appearance values resolve safely");context.SetPersonalAppearance(FakeHttp.Id,"OCEAN","COMFORTABLE");context.ClearActiveProject();Check(context.CardPalette=="DEFAULT"&&context.DisplayDensity=="COMPACT","Clearing project clears appearance");
+var calendarToday = new DateOnly(2026, 12, 7);
+Check(MilestoneTiming.Resolve(calendarToday.AddDays(5), "PLANNED", calendarToday).Description == "Due in 5 days", "Milestone future countdown");
+Check(MilestoneTiming.Resolve(calendarToday.AddDays(1), "PLANNED", calendarToday).Caption == "day left", "Milestone singular day");
+Check(MilestoneTiming.Resolve(calendarToday, "PLANNED", calendarToday).Tone == "today", "Milestone due today");
+Check(MilestoneTiming.Resolve(calendarToday.AddDays(-3), "PLANNED", calendarToday).Description == "3 days overdue", "Milestone overdue countdown");
+Check(MilestoneTiming.Resolve(calendarToday.AddDays(-1), "PLANNED", calendarToday).Caption == "day overdue", "Milestone singular overdue");
+Check(MilestoneTiming.Resolve(calendarToday.AddDays(-3), "ACHIEVED", calendarToday).Tone == "complete", "Achieved milestone never overdue");
+Check(MilestoneTiming.Resolve(new DateOnly(2028, 3, 1), "PLANNED", new DateOnly(2028, 2, 28)).Value == "2", "Countdown honors leap-year calendar days");
 Console.WriteLine($"RESULT: {passed} passed, 0 failed");
 
 sealed class Wizard:NewProject{

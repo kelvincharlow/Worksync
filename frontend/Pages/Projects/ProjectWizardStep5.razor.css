@@ -1,224 +1,42 @@
-
-/* =========================================
-   WORKSYNC DESIGN TOKENS
-   ========================================= */
-
-.form-card {
-    --accent: var(--ws-accent, #4F46E5);
-    --accent-hover: #4338CA;
-    --accent-pale: #EEF0FB;
-
-    --bg: #F4F5F7;
-    --card-bg: #FFFFFF;
-
-    --text-dark: #1A1A1A;
-    --text-muted: #666D7A;
-    --text-placeholder: #9CA3AF;
-
-    --border: #E0E2E7;
-
-    --radius: 8px;
-    --radius-sm: 6px;
-
-    font-family: Roboto, Arial, sans-serif;
-    color: var(--text-dark);
-}
-
-.form-card * {
-    box-sizing: border-box;
-}
-
-/* =========================================
-   STEP CONTENT
-   ========================================= */
-
-.eyebrow {
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--accent);
-    margin: 0 0 6px;
-}
-
-.form-card {
-    width: 100%;
-    background: var(--card-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 32px;
-}
-
-.form-title {
-    font-size: 22px;
-    font-weight: 700;
-    color: var(--text-dark);
-    margin: 0 0 6px;
-}
-
-.form-subtitle {
-    color: var(--text-muted);
-    font-size: 14px;
-    line-height: 1.5;
-    margin: 0 0 20px;
-}
-
-.section-label {
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--text-muted);
-    margin: 0 0 10px;
-}
-
-/* =========================================
-   MODULE GRID
-   ========================================= */
-
-.module-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-bottom: 16px;
-}
-
-.module-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 14px 16px;
-    cursor: pointer;
-    transition: border-color 0.15s ease,
-                background-color 0.15s ease;
-}
-
-.module-row:hover {
-    border-color: var(--accent);
-    background: #FAFAFE;
-}
-
-.module-icon {
-    flex-shrink: 0;
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-sm);
-    background: var(--accent-pale);
-    color: var(--accent);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.module-text {
-    flex: 1;
-    min-width: 0;
-}
-
-.module-title {
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--text-dark);
-    margin: 0 0 2px;
-}
-
-.module-description {
-    font-size: 12px;
-    color: var(--text-muted);
-    margin: 0;
-    white-space: normal;
-}
-
-.module-checkbox {
-    flex-shrink: 0;
-    width: 18px;
-    height: 18px;
-    accent-color: var(--accent);
-    cursor: pointer;
-}
-
-.module-checkbox:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
-}
-
-/* =========================================
-   INFORMATION BANNER
-   ========================================= */
-
-.info-banner {
-    background: var(--accent-pale);
-    border-left: 3px solid var(--accent);
-    border-radius: 4px;
-    padding: 12px 16px;
-    font-size: 13px;
-    color: var(--text-dark);
-    margin-bottom: 24px;
-    line-height: 1.5;
-}
-
-/* =========================================
-   DEFAULT PAGE FIELD
-   ========================================= */
-
-.field {
-    margin-bottom: 8px;
-    min-width: 0;
-}
-
-.field label {
-    display: block;
-    font-weight: 700;
-    font-size: 14px;
-    color: var(--text-dark);
-    margin-bottom: 8px;
-}
-
-.input {
-    width: 100%;
-    padding: 10px 14px;
-    font-size: 14px;
-    font-family: inherit;
-    color: var(--text-dark);
-    background: var(--card-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-}
-
-.input:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-pale);
-}
-
-/* =========================================
-   RESPONSIVE DESIGN
-   ========================================= */
-
-@media (max-width: 768px) {
-    .form-card {
-        padding: 24px 20px;
-    }
-
-    .module-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-@media (max-width: 480px) {
-    .form-card {
-        padding: 20px 16px;
-    }
-
-    .module-row {
-        padding: 12px;
-    }
-}
-
-.form-card { font-family: Roboto, Arial, sans-serif; }
-button, input, select, textarea { font: inherit; }
-button, select, input:not([type="checkbox"]) { min-height: 44px; }
-.form-title { font-size: 28px; }
-@media (max-width:600px) { .form-title { font-size:24px; } .form-card { padding:16px; } }
+.module-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.module-row { border:1px solid #e1e6ef; border-radius:12px; overflow:hidden; min-width:0; }
+.module-row.is-selected { border-color:#a795ee; box-shadow:0 0 0 1px #e8e2fc; }
+.view-preview { height:120px; background:#f6f7fc; padding:20px; display:flex; gap:8px; border-bottom:1px solid #e9ecf4; }
+.preview-list { flex-direction:column; justify-content:center; }
+.view-preview span { background:white; border:1px solid #e3e7f2; border-radius:5px; }
+.preview-list span { height:20px; background:linear-gradient(90deg,#e7e1fc 12%,#fff 12%,#fff 72%,#e9edf6 72%); }
+.preview-board span { flex:1; background:linear-gradient(#e8e1fc 16%,#fff 16%,#fff 44%,#f0f2fa 44%,#f0f2fa 48%,#fff 48%,#fff 76%,#f0f2fa 76%); }
+.module-choice { display:flex; align-items:center; gap:12px; padding:18px; }
+.module-text { min-width:0; flex:1; }
+.module-text label { font-size:13px; font-weight:650; color:#35455f; margin:0 0 6px; }
+.module-text p { color:#5e6b82; font-size:11px; line-height:1.7; margin:0; }
+.module-checkbox { appearance:none; width:36px; height:22px; border:1px solid #d6deea; border-radius:20px; background:#e4e8f0; position:relative; flex-shrink:0; margin:0; cursor:pointer; }
+.module-checkbox::after { content:''; position:absolute; left:2px; top:2px; width:16px; height:16px; border-radius:50%; background:white; box-shadow:0 1px 2px #0002; }
+.module-checkbox:checked { background:#6853df; border-color:#6853df; }
+.module-checkbox:checked::after { left:16px; }
+.module-checkbox:focus-visible { outline:2px solid #7b68e5; outline-offset:4px; }
+.launch-destination { display:flex; gap:12px; align-items:center; margin-top:24px; border:1px solid #e8ebf3; border-radius:10px; padding:16px; background:#fafbfe; }
+.launch-destination>div { flex:1; min-width:0; }
+.launch-icon { display:grid; place-items:center; color:#6652d0; background:#eeebfc; border-radius:9px; width:38px; height:38px; flex-shrink:0; }
+.launch-destination strong { color:#44546f; font-size:12px; font-weight:600; }
+.launch-destination p,.hint-text { color:#5e6b82; font-size:11px; line-height:1.7; margin:4px 0 0; }
+.hint-text { margin-top:18px; }
+@media(max-width:600px) { .module-grid { grid-template-columns:1fr; } .view-preview { height:94px; padding:16px; } }
+/* The final step previews two presentations of the same work, without sample records. */
+.module-grid { gap:20px; }
+.module-row { border-radius:17px; border-color:#e9e1f3; }
+.module-row.is-selected { border-color:#b99de9; box-shadow:0 10px 24px -20px #8c5fcab3; }
+.view-preview { height:158px; padding:24px; background:linear-gradient(145deg,#efe9fa,#faf7fd); gap:10px; position:relative; }
+.view-preview span { border-color:#e3d6f3; box-shadow:0 4px 14px #65468a08; }
+.preview-list span { height:23px; border-radius:6px; background:linear-gradient(90deg,#d8c5f4 5%,#fff 5%,#fff 15%,#eee7f8 15%,#eee7f8 49%,#fff 49%,#fff 78%,#e4f0ea 78%); }
+.preview-list span:nth-child(2) { transform:translateX(5px); }
+.preview-board span { border-radius:7px; background:linear-gradient(#dac9f3 12%,#fff 12%,#fff 17%,#f6f1fc 17%,#f6f1fc 40%,#fff 40%,#fff 46%,#f6f1fc 46%,#f6f1fc 75%,#fff 75%); }
+.preview-board span:nth-child(2) { transform:translateY(5px); }
+.module-choice { padding:21px; }
+.module-text label { font-size:15px; color:#483751; }
+.module-text p { color:#73647f; }
+.module-checkbox:checked { background:#8a63d5; border-color:#8a63d5; }
+.launch-destination { border:0; border-radius:12px; background:#f7f4fc; padding:17px; }
+.launch-icon { background:#ece2fa; color:#8961c9; }
+.launch-destination strong { color:#5c456e; }
+@media(max-width:600px) { .view-preview { height:116px; padding:18px; } .module-choice { padding:17px; } }

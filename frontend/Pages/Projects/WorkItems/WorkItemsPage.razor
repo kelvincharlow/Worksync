@@ -60,16 +60,16 @@ else
     }
 
     @if(IsPlanning){<div class="ws-plan-heading"><Worksync.Frontend.Components.Workspace.WorkspacePageHeader Title="@PageHeading" Description="@(IsPlanning ? null : "Track the same saved work as a list or board. Scope is applied by the backend.")">
-        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="ws-plan-create-actions">
             @if (IsPlanning && WorkspaceLoader.IsManagerOrLead && new[]{Worksync.Frontend.Models.Projects.ProjectAction.CREATE_EPIC,Worksync.Frontend.Models.Projects.ProjectAction.CREATE_STORY,Worksync.Frontend.Models.Projects.ProjectAction.CREATE_TASK}.Any(ProjectContext.CanMutate))
             {
                 @if(ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_TASK)) {
-                    <MudButton Disabled="@_isRefreshing" StartIcon="@Icons.Material.Outlined.Add" Variant="Variant.Filled" Color="Color.Primary" OnClick="@(()=>OpenCreateDialogAsync(WorkItemType.TASK))">Create task</MudButton>
+                    <MudButton Disabled="@_isRefreshing" StartIcon="@Icons.Material.Outlined.Add" Variant="Variant.Filled" Color="Color.Primary" Class="ws-plan-create-task" OnClick="@(()=>OpenCreateDialogAsync(WorkItemType.TASK))">Create task</MudButton>
                 }
                 @if(ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_EPIC) || ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_STORY)) {
-                    <MudMenu @ref="_createMenu" Disabled="@_isRefreshing" Label="Add structure" EndIcon="@Icons.Material.Outlined.KeyboardArrowDown" Variant="Variant.Text">
-                        @if(ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_EPIC)){<MudMenuItem OnClick="@(()=>OpenCreateDialogAsync(WorkItemType.EPIC))">Create Epic</MudMenuItem>}
-                        @if(ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_STORY)){<MudMenuItem OnClick="@(()=>OpenCreateDialogAsync(WorkItemType.STORY))">Create User Story</MudMenuItem>}
+                    <MudMenu @ref="_createMenu" Disabled="@_isRefreshing" Label="Create structure" StartIcon="@Icons.Material.Outlined.Layers" EndIcon="@Icons.Material.Outlined.KeyboardArrowDown" Variant="Variant.Outlined" Class="ws-plan-structure-menu" PopoverClass="ws-plan-structure-popover" ListClass="ws-plan-structure-list" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                        @if(ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_EPIC)){<MudMenuItem Icon="@Icons.Material.Outlined.Layers" OnClick="@(()=>OpenCreateDialogAsync(WorkItemType.EPIC))"><span class="ws-plan-option-copy"><strong>Create Epic</strong><small>Group related stories</small></span></MudMenuItem>}
+                        @if(ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.CREATE_STORY)){<MudMenuItem Icon="@Icons.Material.Outlined.AutoStories" OnClick="@(()=>OpenCreateDialogAsync(WorkItemType.STORY))"><span class="ws-plan-option-copy"><strong>Create User Story</strong><small>Describe a user requirement</small></span></MudMenuItem>}
                     </MudMenu>
                 }
             }
@@ -78,11 +78,11 @@ else
     @if (!IsPlanning)
     {
         <div class="ws-work-controls">
-            @if(!WorkspaceLoader.IsDeveloper){<fieldset class="ws-scope-switch"><legend>Work scope</legend>
+            @if(!WorkspaceLoader.IsDeveloper){<fieldset class="ws-scope-switch ws-work-tabs"><legend>Work scope</legend>
                 <button type="button" aria-pressed="@(!_personalAssignedToMe ? "true" : "false")" @onclick="()=>ChangeScopeAsync(false)">All Project Work</button>
                 <button type="button" aria-pressed="@(_personalAssignedToMe ? "true" : "false")" @onclick="()=>ChangeScopeAsync(true)">My Work</button>
             </fieldset>}else{<span class="ws-tracking-personal"><MudIcon Icon="@Icons.Material.Outlined.PersonOutline" Size="Size.Small" />My Work</span>}
-            <nav class="ws-view-tabs" aria-label="Views presentation">
+            <nav class="ws-view-tabs ws-work-tabs" aria-label="Views presentation">
                 @if (WorkspaceLoader.ListViewEnabled) { <a href="@ViewRoute("list")" aria-current="@(!_isBoardMode ? "page" : null)">List</a> }
                 @if (WorkspaceLoader.BoardViewEnabled) { <a href="@ViewRoute("board")" aria-current="@(_isBoardMode ? "page" : null)">Board</a> }
             </nav>
@@ -90,7 +90,7 @@ else
         <p class="ws-section-intro">@(_personalAssignedToMe ? "Tasks assigned to you in this project." : "Team progress in this project. Progress controls are available in My Work for your own tasks.")</p>
     }
     @if(IsPlanning) {
-        <div class="ws-plan-toolbar"><nav class="ws-plan-tabs" aria-label="Planning work types">
+        <div class="ws-plan-toolbar"><nav class="ws-plan-tabs ws-work-tabs" aria-label="Planning work types">
             @foreach(var entry in new[]{(Type:(WorkItemType?)null,Label:"All work"),(Type:(WorkItemType?)WorkItemType.TASK,Label:"Tasks"),(Type:(WorkItemType?)WorkItemType.STORY,Label:"Stories"),(Type:(WorkItemType?)WorkItemType.EPIC,Label:"Epics")}) {
                 <button type="button" aria-pressed="@(_filterType==entry.Type ? "true" : "false")" @onclick="()=>OnTypeFilterChangedAsync(entry.Type)">@entry.Label</button>
             }
@@ -117,13 +117,13 @@ else
     {
         <div class="@(_isRefreshing ? "ws-plan-table-scroll ws-plan-updating" : "ws-plan-table-scroll")" inert="@_isRefreshing" aria-busy="@(_isRefreshing ? "true" : "false")" role="region" aria-label="Planning work list" tabindex="0">
             <table class="ws-plan-table"><caption class="ws-sr-only">Project work, relationships and assignments</caption>
-                <thead><tr><th scope="col">Work</th>@if(_filterType!=WorkItemType.EPIC){<th scope="col">Context</th>}
+                <thead><tr><th scope="col">Work</th>@if(_filterType!=WorkItemType.EPIC){<th scope="col" class="ws-plan-hierarchy-col">Hierarchy</th>}
                     @if(PlanningStructureTab){<th scope="col">Description</th><th scope="col">Updated</th>}
                     else{<th scope="col">Assigned to</th><th scope="col">Priority</th><th scope="col">Status</th>}
                     <th scope="col" class="ws-plan-actions">Actions</th></tr></thead>
                 <tbody>@foreach(var record in _items) {
-                    <tr><td><div class="ws-plan-title"><span class="ws-plan-type">@(record.Type == WorkItemType.STORY ? "Story" : record.Type.ToString().ToLowerInvariant())</span><a class="ws-work-open" href="@ItemLink(record)">@record.Title</a></div></td>
-                        @if(_filterType!=WorkItemType.EPIC){<td><div class="ws-plan-context">@ContextFor(record)</div></td>}
+                    <tr><td><div class="ws-plan-title"><span class="ws-plan-type">@(IsSubtask(record)?"Subtask":record.Type == WorkItemType.STORY ? "Story" : record.Type.ToString().ToLowerInvariant())</span><a class="ws-work-open" href="@ItemLink(record)">@record.Title</a></div></td>
+                        @if(_filterType!=WorkItemType.EPIC){<td class="ws-plan-hierarchy-col"><div class="ws-plan-context">@ContextFor(record)</div></td>}
                         @if(PlanningStructureTab){<td><span class="ws-plan-description" title="@record.Description">@(string.IsNullOrWhiteSpace(record.Description)?"—":record.Description)</span></td><td class="ws-plan-date">@record.UpdatedAt.ToLocalTime().ToString("dd MMM yyyy")</td>}
                         else {
                             <td>@(record.Type == WorkItemType.TASK ? WorkItemUiHelpers.ResolveUserName(record.AssigneeId,_members) : "—")</td>
@@ -254,13 +254,26 @@ else
 </div>
 
 @code {
+    private string? _initializedPath;
+    private bool _disposed;
     protected override void OnInitialized()=>Navigation.LocationChanged+=ViewLocationChanged;
-    private void ViewLocationChanged(object? sender,Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e){
-        var path=new Uri(e.Location).AbsolutePath.TrimEnd('/');
-        if(path==$"/projects/{ProjectId}/list"||path==$"/projects/{ProjectId}/board"||path==$"/projects/{ProjectId}/planning")
-            _=InvokeAsync(()=>{_isBoardMode=path.EndsWith("/board")&&WorkspaceLoader.BoardViewEnabled;StateHasChanged();});
+    private void ViewLocationChanged(object? sender,Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        var path=Navigation.ToBaseRelativePath(e.Location).Split('?', '#')[0].TrimEnd('/').ToLowerInvariant();
+        var prefix=$"projects/{ProjectId.ToLowerInvariant()}/";
+        if(!path.StartsWith(prefix,StringComparison.Ordinal) || path[prefix.Length..] is not ("planning" or "views" or "list" or "board"))return;
+        _=InvokeAsync(async()=>
+        {
+            // Give the Router/query supplier its normal parameter update first. Route aliases
+            // with identical parameters can reuse this component without invoking that update.
+            await Task.Yield();
+            var current=Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/').ToLowerInvariant();
+            if(_disposed || current!=path || _initializedPath==path)return;
+            await OnParametersSetAsync();
+            if(!_disposed)StateHasChanged();
+        });
     }
-    public void Dispose()=>Navigation.LocationChanged-=ViewLocationChanged;
+    public void Dispose(){_disposed=true;_requestVersion++;Navigation.LocationChanged-=ViewLocationChanged;}
 
     private bool CanMove(WorkItemResponse item) => !IsPlanning && Worksync.Frontend.Models.WorkItems.TaskProgressControls.CanProgress(item,WorkspaceLoader.CurrentUserId,_personalAssignedToMe,ProjectContext.CanMutate(Worksync.Frontend.Models.Projects.ProjectAction.UPDATE_ASSIGNED_WORK));
     private static WorkItemStatus? Forward(WorkItemStatus status) => Worksync.Frontend.Models.WorkItems.TaskProgressControls.Forward(status);
@@ -280,23 +293,16 @@ else
     [Parameter] public string ProjectId { get; set; } = string.Empty;
 
     private Dictionary<Guid, List<WorkItemResponse>> _relatedWork = new();
-    private HashSet<Guid> _unresolvedContext=new();
+    private HashSet<Guid> _unresolvedContext=new(), _unresolvedLinks=new();
+    private bool IsSubtask(WorkItemResponse item) => item.Type==WorkItemType.TASK && item.ParentId is { } id
+        && _parents.TryGetValue(id,out var parent) && parent.Type==WorkItemType.TASK;
     private RenderFragment ContextFor(WorkItemResponse item) => builder => {
-        var seq=0;
-        var context=new Dictionary<Guid,WorkItemResponse>();
-        var visited=new HashSet<Guid>();
-        var parentId=item.ParentId;
-        while(parentId.HasValue && visited.Add(parentId.Value) && _parents.TryGetValue(parentId.Value,out var parent)) {
-            context[parent.Id]=parent;parentId=parent.ParentId;
-        }
-        if(_relatedWork.TryGetValue(item.Id,out var related))foreach(var record in related)context[record.Id]=record;
-        foreach(var record in context.Values.OrderBy(r=>r.Type==WorkItemType.EPIC?0:r.Type==WorkItemType.STORY?1:2).ThenBy(r=>r.Title)) {
-            builder.OpenElement(seq++,"div");builder.AddAttribute(seq++,"class","ws-plan-context-link");
-            builder.OpenElement(seq++,"span");builder.AddContent(seq++,record.Type==WorkItemType.EPIC?"Epic":record.Type==WorkItemType.STORY?"Story":"Parent task");builder.CloseElement();
-            builder.OpenElement(seq++,IsPlanning?"a":"span");builder.AddAttribute(seq++,"class","ws-work-open");if(IsPlanning)builder.AddAttribute(seq++,"href",ItemLink(record));builder.AddContent(seq++,record.Title);builder.CloseElement();builder.CloseElement();
-        }
-        if(_unresolvedContext.Contains(item.Id))builder.AddContent(seq++,"Context unavailable");
-        else if(context.Count==0)builder.AddContent(seq++,item.Type==WorkItemType.EPIC?"Top-level":item.Type==WorkItemType.BUG?"—":item.Type==WorkItemType.STORY?"No Epic linked":"No Epic or Story");
+        var hasRelated=_relatedWork.TryGetValue(item.Id,out var related)&&related.Count>0;
+        var text=PlanningHierarchy.Summary(item,_parents,_unresolvedContext.Contains(item.Id),hasRelated,_unresolvedLinks.Contains(item.Id));
+        builder.OpenElement(0,"span");
+        builder.AddAttribute(1,"class",text.Contains("unavailable")?"ws-plan-context-error":text=="Standalone"?"ws-plan-standalone":"ws-plan-context-summary");
+        builder.AddAttribute(2,"title",text=="Related work"?"Related links are separate from the parent hierarchy. Open this item to view them.":"Open this item to see its work hierarchy.");
+        builder.AddContent(3,text);builder.CloseElement();
     };
     private Dictionary<Guid, WorkItemResponse> _parents = new();
     private List<WorkItemResponse> _items = new();
@@ -373,6 +379,7 @@ else
     protected override async Task OnParametersSetAsync()
     {
         var route = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/').ToLowerInvariant();
+        _initializedPath=route;
         if(route.EndsWith("/planning") && CanRefreshPlanningInline && TypeQuery is not null && StatusQuery is not null && Scope is not null) { await RefreshPlanningQueryAsync();return; }
         _planningProject=null;_planningActor=null;_refreshError=null;_isRefreshing=false;
         var request = ++_requestVersion;
@@ -493,6 +500,7 @@ else
 
             var parents = new Dictionary<Guid, WorkItemResponse>();
             var unresolved=new HashSet<Guid>();
+            var unresolvedLinks=new HashSet<Guid>();
             var localRecords=result.Data.Content.ToDictionary(i=>i.Id);
             foreach(var item in result.Data.Content) {
                 var parentId=item.ParentId;var visited=new HashSet<Guid>();
@@ -502,7 +510,7 @@ else
                         else {
                             var response=await WorkItemApi.GetWorkItemAsync(ProjectId,parentId.Value);
                             if(request!=_requestVersion)return;
-                            if(!response.IsSuccess || response.Data is null){unresolved.Add(item.Id);break;}
+                            if(!response.IsSuccess || response.Data is null || response.Data.Id!=parentId.Value || response.Data.ProjectId!=item.ProjectId){unresolved.Add(item.Id);break;}
                             parent=response.Data;
                         }
                         parents[parent.Id]=parent;
@@ -515,13 +523,13 @@ else
             foreach(var item in result.Data.Content.Where(i=>i.Type is WorkItemType.TASK or WorkItemType.STORY)) {
                 var links=await WorkItemApi.GetLinksAsync(ProjectId,item.Id);
                 if(request!=_requestVersion)return;
-                if(!links.IsSuccess || links.Data is null){unresolved.Add(item.Id);continue;}
+                if(!links.IsSuccess || links.Data is null){unresolvedLinks.Add(item.Id);continue;}
                 foreach(var link in links.Data.Where(l=>l.LinkType==WorkItemLinkType.RELATES_TO)) {
                     var other=link.SourceId==item.Id?link.TargetId:link.SourceId;
                     if(!parents.TryGetValue(other,out var related) && !localRecords.TryGetValue(other,out related)) {
                         var response=await WorkItemApi.GetWorkItemAsync(ProjectId,other);
                         if(request!=_requestVersion)return;
-                        if(!response.IsSuccess || response.Data is null){unresolved.Add(item.Id);continue;}
+                        if(!response.IsSuccess || response.Data is null || response.Data.Id!=other || response.Data.ProjectId!=item.ProjectId){unresolvedLinks.Add(item.Id);continue;}
                         related=response.Data;parents[related.Id]=related;
                     }
                     if(related.Type is WorkItemType.EPIC or WorkItemType.STORY) {
@@ -531,6 +539,7 @@ else
                 }
             }
             _unresolvedContext=unresolved;
+            _unresolvedLinks=unresolvedLinks;
             _relatedWork = associations;
             _parents = parents;
             _items = result.Data.Content;

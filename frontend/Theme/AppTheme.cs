@@ -8,8 +8,8 @@ public static class AppTheme
     {
         PaletteLight = new PaletteLight
         {
-            Primary = "#4F46E5",
-            PrimaryDarken = "#4338CA",
+            Primary = "#6366F1",
+            PrimaryDarken = "#3730A3",
             PrimaryLighten = "#EEF2FF",
             Secondary = "#1B2A4A",
             Background = "#F6F8FC",

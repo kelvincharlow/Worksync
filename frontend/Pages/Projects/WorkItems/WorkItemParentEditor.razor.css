@@ -1,0 +1,10 @@
+.ws-detail-connect{margin-top:22px;border-top:1px solid #e8eaf2;padding-top:14px}
+summary{display:flex;align-items:center;gap:9px;cursor:pointer;list-style:none;color:#5142bd;font-size:13px;font-weight:650;padding:8px 0}
+summary::-webkit-details-marker{display:none}summary:focus-visible{outline:2px solid #6751dd;outline-offset:4px;border-radius:5px}
+.ws-parent-edit-icon{font-size:21px;font-weight:400;line-height:1}.ws-parent-edit-hint{margin-left:auto;font-size:11px;color:#7b8496;font-weight:400}
+.ws-parent-editor-body{padding:16px;margin-top:8px;background:#f8f9fc;border:1px solid #e6e8f1;border-radius:12px}
+.ws-parent-guidance{font-size:13px;line-height:1.7;color:#627088;margin:0 0 16px;max-width:650px}
+.ws-simple-field label{display:block;font-size:12px;font-weight:650;margin-bottom:8px;color:#40516c}
+.ws-simple-input{width:100%;min-height:46px;border:1px solid #d7deeb;border-radius:9px;padding:10px 12px;background:#fff;color:#26364f;font:inherit;font-size:13px}
+.ws-simple-input:focus-visible{outline:2px solid #6954dd;outline-offset:2px}.ws-detail-page{display:flex;align-items:center;justify-content:space-between;margin:10px 0;font-size:12px;color:#788398}
+@media(max-width:600px){.ws-parent-edit-hint{display:none}.ws-parent-editor-body{padding:12px}.ws-detail-page{flex-wrap:wrap}}

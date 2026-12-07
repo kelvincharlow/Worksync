@@ -6,7 +6,7 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 
-<MudLayout Class="ws-app">
+<MudLayout data-card-palette="@ProjectContext.CardPalette.ToLowerInvariant()" data-density="@ProjectContext.DisplayDensity.ToLowerInvariant()" Class="@($"ws-app {(ProjectContext.WorkspaceRole==EffectiveWorkspaceRole.Developer ? "ws-developer-workspace ws-compact-workspace" : ProjectContext.WorkspaceRole==EffectiveWorkspaceRole.TechnicalLead ? "ws-lead-workspace ws-compact-workspace" : ProjectContext.WorkspaceRole is EffectiveWorkspaceRole.Owner or EffectiveWorkspaceRole.Manager ? "ws-manager-workspace" : "")}")">
     <AuthorizeView>
         <Authorized>
             <MudDrawer @bind-Open="_drawerOpen"
@@ -39,6 +39,11 @@
                                     <span>Account Approvals</span>
                                 </NavLink>
 
+                                <NavLink href="/admin/projects" Match="NavLinkMatch.Prefix" class="ws-nav-link">
+                                    <MudIcon Icon="@Icons.Material.Outlined.FolderOpen" Size="Size.Small" />
+                                    <span>All Projects</span>
+                                </NavLink>
+
                                 <NavLink href="/admin/users" Match="NavLinkMatch.Prefix" class="ws-nav-link">
                                     <MudIcon Icon="@Icons.Material.Outlined.Group" Size="Size.Small" />
                                     <span>User Management</span>
@@ -47,7 +52,7 @@
                         }
                         @if (Auth.IsActiveUser)
                         {
-                            @if(!IsInProjectWorkspace)
+                            @if(!IsInProjectWorkspace && !Auth.IsActiveAdmin)
                             {
                             <div class="ws-nav-label">Workspace</div>
                             <NavLink href="/projects" Match="NavLinkMatch.All" class="ws-nav-link">
@@ -68,9 +73,11 @@
                             var config = ProjectContext.ActiveConfiguration;
 
                             <div class="ws-current-project" data-active-project-id="@projectId">
-                                <div class="ws-current-project-heading"><MudIcon Icon="@Icons.Material.Outlined.FolderOpen" Size="Size.Small" /><strong title="@project.Name">@project.Name</strong></div>
-                                <span class="ws-current-role">@WorkspaceRoleLabel</span>
-                                <a href="/projects" class="ws-switch-project">Switch project <MudIcon Icon="@Icons.Material.Outlined.SwapHoriz" Size="Size.Small" /></a>
+                                <a href="/projects" class="ws-switch-project" aria-label="@($"Switch project: {project.Name}")">
+                                    <span class="ws-project-switch-label">Current project</span>
+                                    <span class="ws-project-switch-identity"><span class="ws-project-switch-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.FolderOpen" Size="Size.Small" /></span><span class="ws-project-switch-text"><span class="ws-current-project-heading"><strong title="@project.Name">@project.Name</strong></span><span class="ws-current-role">@WorkspaceRoleLabel</span></span></span>
+                                    <span class="ws-project-switch-footer"><span>Switch project</span><MudIcon Icon="@Icons.Material.Outlined.SwapHoriz" Size="Size.Small" /></span>
+                                </a>
                             </div>
 
                             @foreach (var group in ProjectNavigation.Groups(ProjectContext))
@@ -81,7 +88,7 @@
                                     {
                                         @if (item.Route is not null)
                                         {
-                                            <NavLink href="@item.Route" aria-current="@((item.Route.EndsWith("/views") && (CurrentRoute.EndsWith("/list") || CurrentRoute.EndsWith("/board"))) ? "page" : null)" class="@($"ws-nav-link ws-nav-child {(item.Route.EndsWith("/views") && (CurrentRoute.EndsWith("/list") || CurrentRoute.EndsWith("/board")) ? "ws-is-active" : "")}")"><MudIcon Icon="@ProjectNavIcon(item.Label)" Size="Size.Small" /><span>@item.Label</span></NavLink>
+                                            <NavLink href="@item.Route" aria-current="@((item.Route.EndsWith("/views") && (CurrentRoute.EndsWith("/list") || CurrentRoute.EndsWith("/board"))) ? "page" : null)" class="@($"ws-nav-link ws-nav-child {(item.Route.EndsWith("/views") && (CurrentRoute.EndsWith("/list") || CurrentRoute.EndsWith("/board")) ? "ws-is-active" : ProjectContext.WorkspaceRole is EffectiveWorkspaceRole.Owner or EffectiveWorkspaceRole.Manager ? "ws-manager-workspace" : "")}")"><MudIcon Icon="@ProjectNavIcon(item.Label)" Size="Size.Small" /><span>@item.Label</span></NavLink>
                                         }
 
                                     }
@@ -127,9 +134,9 @@
                                    Class="d-md-none mr-2" />
 
                     <MudText Typo="Typo.body2" Class="ws-greeting">
-                        @SectionName
+                        @(CurrentRoute is "home" or "projects" ? "Your workspace" : $"Welcome back, {GreetingName}")
                     </MudText>
-                    <span class="ws-topbar-account">@GreetingName</span>
+                    <a href="/profile" class="ws-topbar-account" aria-label="@($"My profile: {GreetingName}")"><span class="ws-topbar-avatar" aria-hidden="true">@AccountInitials</span></a>
                 </div>
             </Authorized>
         </AuthorizeView>

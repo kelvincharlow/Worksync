@@ -228,4 +228,38 @@ class ProjectPreferenceIntegrationTests {
       assertThat(blocked).as("PostgreSQL confirms competing preference write waits").isTrue();
     }
     static void await(CountDownLatch latch){try{assertThat(latch.await(15,TimeUnit.SECONDS)).isTrue();}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}}
+
+    @ParameterizedTest @EnumSource(ProjectResponsibility.class)
+    void appearancePersistsWithoutChangingRoleEntryOrOtherParticipants(ProjectResponsibility responsibility) throws Exception {
+      jdbc.update("update project_members set responsibility=? where project_id=? and user_id=?",responsibility.name(),project,member.id());
+      update(member,"{\"cardPalette\":\"OCEAN\",\"density\":\"COMFORTABLE\"}").andExpect(status().isOk())
+       .andExpect(jsonPath("$.preferences.cardPalette").value("OCEAN")).andExpect(jsonPath("$.preferences.density").value("COMFORTABLE"))
+       .andExpect(jsonPath("$.effectiveLandingPage").value(switch(responsibility){case TECHNICAL_LEAD->"TECHNICAL_OVERVIEW";case DEVELOPER->"DEVELOPMENT_OVERVIEW";case QA_TESTER->"TESTING_OVERVIEW";}));
+      mvc.perform(get(path()).header("Authorization",token(member))).andExpect(jsonPath("$.preferences.cardPalette").value("OCEAN"));
+      var other=participant(ProjectRole.MEMBER);assertThat(preferences.get(project,other.id()).preferences().cardPalette()).isEqualTo(PreferenceCardPalette.DEFAULT);
+      update(member,"{\"filters\":{\"type\":\"TASK\"},\"landingPage\":\"BOARD\"}").andExpect(status().isOk());
+      update(member,"{\"cardPalette\":\"FOREST\"}").andExpect(status().isOk()).andExpect(jsonPath("$.preferences.landingPage").value("BOARD"))
+        .andExpect(jsonPath("$.preferences.filters.type").value("TASK")).andExpect(jsonPath("$.preferences.density").value("COMFORTABLE"));
+      assertThat(jdbc.queryForObject("select card_palette from project_workspace_preferences where project_id=? and user_id=?",String.class,project,member.id())).isEqualTo("FOREST");
+    }
+    @ParameterizedTest @ValueSource(strings={"{\"cardPalette\":null}","{\"cardPalette\":17}","{\"cardPalette\":\"INVALID\"}","{\"density\":true}","{\"density\":null}","{\"density\":\"LARGE\"}","{\"cardPalette\":\"OCEAN\",\"cardPalette\":\"FOREST\"}"})
+    void invalidAppearanceCannotInsertOrModify(String body) throws Exception {
+      update(member,body).andExpect(status().isBadRequest());assertThat(count()).isZero();
+    }
+    @ParameterizedTest @ValueSource(strings={"MANAGER","VIEWER"})
+    void appearanceRestrictedToMembers(String role) throws Exception {
+      update(participant(ProjectRole.valueOf(role)),"{\"cardPalette\":\"OCEAN\"}").andExpect(status().isForbidden());
+      update(owner,"{\"density\":\"COMFORTABLE\"}").andExpect(status().isForbidden());assertThat(count()).isZero();
+    }
+    @Test void archivedAppearanceMutationRejectedWithoutClearingSavedSettings() throws Exception {
+      update(member,"{\"cardPalette\":\"SUNSET\"}").andExpect(status().isOk());
+      archives.archive(project,owner.id());update(member,"{\"cardPalette\":\"DEFAULT\"}").andExpect(status().isConflict());
+      mvc.perform(get(path()).header("Authorization",token(member))).andExpect(status().isOk()).andExpect(jsonPath("$.preferences.cardPalette").value("SUNSET"));
+    }
+
+    @Test void plainPalettePersistsWithoutClearingOtherPreferences() throws Exception {
+      update(member,"{\"cardPalette\":\"OCEAN\",\"density\":\"COMFORTABLE\",\"filters\":{\"type\":\"TASK\"}}").andExpect(status().isOk());
+      update(member,"{\"cardPalette\":\"PLAIN\"}").andExpect(status().isOk()).andExpect(jsonPath("$.preferences.cardPalette").value("PLAIN")).andExpect(jsonPath("$.preferences.density").value("COMFORTABLE")).andExpect(jsonPath("$.preferences.filters.type").value("TASK"));
+      mvc.perform(get(path()).header("Authorization",token(member))).andExpect(status().isOk()).andExpect(jsonPath("$.preferences.cardPalette").value("PLAIN"));
+    }
 }

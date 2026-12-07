@@ -28,6 +28,7 @@ public partial class MainLayout
         "Overview" or "Technical Overview" or "Development Overview" or "Testing Overview"=>Icons.Material.Outlined.Dashboard,
         "Planning"=>Icons.Material.Outlined.Layers,
         "Views"=>Icons.Material.Outlined.ViewColumn,
+        "Testing"=>Icons.Material.Outlined.FactCheck,
         "Bugs"=>Icons.Material.Outlined.BugReport,
         "Team & Access" or "Team Workload"=>Icons.Material.Outlined.Group,
         "Milestones"=>Icons.Material.Outlined.Flag,
@@ -39,6 +40,9 @@ public partial class MainLayout
     };
 
     private string GreetingName => FirstNameOrDisplay;
+    private string AccountInitials => string.Concat(new[]{Auth.User?.FirstName,Auth.User?.LastName}
+        .Where(name=>!string.IsNullOrWhiteSpace(name))
+        .Select(name=>System.Globalization.StringInfo.GetNextTextElement(name!.Trim()))).ToUpperInvariant() is {Length:>0} initials?initials:"A";
 
     private string FirstNameOrDisplay =>
         !string.IsNullOrWhiteSpace(Auth.User?.FirstName)
@@ -64,32 +68,12 @@ public partial class MainLayout
         .Trim('/')
         .ToLowerInvariant();
 
-    private string SectionName
-    {
-        get
-        {
-            if (CurrentRoute.StartsWith("projects/") &&
-                CurrentRoute != "projects/new" &&
-                ProjectContext.ActiveProject is not null)
-                return ProjectContext.ActiveProject.Name;
-
-            if (CurrentRoute.StartsWith("admin") || CurrentRoute == "dashboard")
-                return "Administration";
-
-            if (CurrentRoute == "profile")
-                return "My Account";
-
-            return "Workspace";
-        }
-    }
-
     private string PageTitleText
     {
         get
         {
-            if (CurrentRoute == "home") return "Home";
+            if (CurrentRoute is "home" or "projects") return "My Projects";
             if (CurrentRoute == "dashboard") return "Overview";
-            if (CurrentRoute == "projects") return "My Projects";
             if (CurrentRoute == "projects/new") return "Create Project";
             if (CurrentRoute == "admin/approvals") return "Approvals";
             if (CurrentRoute == "admin/users") return "User Management";
@@ -105,6 +89,7 @@ public partial class MainLayout
             if (CurrentRoute.EndsWith("/list")) return "List view";
             if (CurrentRoute.EndsWith("/board")) return "Board view";
             if (CurrentRoute.Contains("/work-items/")) return "Work Item Detail";
+            if (CurrentRoute.EndsWith("/testing")) return "Testing";
             if (CurrentRoute.EndsWith("/bugs")) return "Bugs";
             if (CurrentRoute.Contains("/bugs/")) return "Bug Detail";
             if (CurrentRoute.EndsWith("/team")) return "Team & Access";
@@ -112,16 +97,16 @@ public partial class MainLayout
             if (CurrentRoute.EndsWith("/configuration")) return "Project Configuration";
             if (CurrentRoute.EndsWith("/settings")) return "Project Settings";
             if (CurrentRoute.EndsWith("/preferences")) return "My Preferences";
-            if (CurrentRoute.EndsWith("/workload")) return "Team Workload";
+            if (CurrentRoute.EndsWith("/team-workload") || CurrentRoute.EndsWith("/workload")) return "Team Workload";
             if (CurrentRoute.EndsWith("/triage")) return "Bug Triage";
-            if (CurrentRoute.EndsWith("/verify")) return "Fixes to Verify";
+            if (CurrentRoute.EndsWith("/verify-queue") || CurrentRoute.EndsWith("/verify")) return "Fixes to Verify";
             if (CurrentRoute.EndsWith("/my-work")) return "My Assigned Tasks";
             if (CurrentRoute.EndsWith("/my-bugs")) return "Assigned Bugs";
             if (CurrentRoute.EndsWith("/reported-bugs")) return "Bugs I Reported";
             if (CurrentRoute.EndsWith("/deliverables")) return "Milestones & Delivery";
             if (CurrentRoute.EndsWith("/progress")) return "Progress Report";
             if (CurrentRoute.Contains("/capabilities/")) return "Advanced Capabilities";
-            if (CurrentRoute.StartsWith("projects/")) return "Overview";
+            if (CurrentRoute.StartsWith("projects/")) return ProjectContext.WorkspaceRole==EffectiveWorkspaceRole.Viewer?"Delivery Summary":"Project Overview";
 
             return "WorkSync";
         }

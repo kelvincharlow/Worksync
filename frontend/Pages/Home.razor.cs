@@ -20,6 +20,42 @@ public partial class Home : IDisposable
     [Inject] private ProjectSetupState Setup { get; set; } = default!;
     [Inject] private Worksync.Frontend.Services.AuthState Auth { get; set; } = default!;
 
+    [Inject] private Microsoft.JSInterop.IJSRuntime Js { get; set; } = default!;
+    private string? _presentationAccount;
+    private async Task LoadPresentationAsync()
+    {
+        var account = Auth.User?.Id;
+        if (_presentationAccount == account) return;
+        _presentationAccount = account;
+        _listPresentation = false;
+        if (string.IsNullOrWhiteSpace(account)) return;
+        try
+        {
+            var value = await Microsoft.JSInterop.JSRuntimeExtensions.InvokeAsync<string?>(Js, "localStorage.getItem", new object?[] { "worksync.projects.presentation." + account });
+            if (!_disposed && Auth.User?.Id == account) _listPresentation = value == "list";
+        }
+        catch { /* Storage is optional; the current view remains usable. */ }
+    }
+    private async Task SetPresentationAsync(bool list)
+    {
+        _listPresentation = list;
+        var account = Auth.User?.Id;
+        if (string.IsNullOrWhiteSpace(account)) return;
+        try { await Microsoft.JSInterop.JSRuntimeExtensions.InvokeVoidAsync(Js, "localStorage.setItem", new object?[] { "worksync.projects.presentation." + account, list ? "list" : "grid" }); }
+        catch { /* A blocked browser store must not prevent switching views. */ }
+    }
+    private static string ProjectAccent(string projectId)
+    {
+        string[] palette = ["#6554ff", "#009e91", "#e88b0a", "#df2477", "#008bc9", "#853bfa"];
+        uint hash = 2166136261;
+        foreach (var character in projectId.ToLowerInvariant()) hash = unchecked((hash ^ character) * 16777619);
+        return palette[hash % (uint)palette.Length];
+    }
+
+    [Inject] private ProjectApiService ProjectApi { get; set; } = default!;
+    private readonly Dictionary<string, Worksync.Frontend.Models.Projects.Api.ProjectMemberPageApiResponse?> _teams = new();
+    private static string MemberInitials(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => part[0])).ToUpperInvariant();
+
     [Inject] private WorkItemApiService WorkItems { get; set; } = default!;
     private readonly Dictionary<string, Worksync.Frontend.Models.WorkItems.Api.TaskProgressResponse?> _progress = new();
     private readonly HashSet<string> _progressPending = new();
@@ -43,6 +79,10 @@ public partial class Home : IDisposable
                 var result = await WorkItems.GetTaskProgressAsync(project.Id);
                 if (!_disposed && generation == _progressGeneration)
                     _progress[project.Id] = result.IsSuccess && result.Data?.IsValid == true ? result.Data : null;
+                if (_disposed || generation != _progressGeneration) return;
+                var members = await ProjectApi.GetMembersPageAsync(project.Id, size: 3);
+                if (!_disposed && generation == _progressGeneration)
+                    _teams[project.Id] = members.IsSuccess ? members.Data : null;
             }
             catch { if (!_disposed && generation == _progressGeneration) _progress[project.Id] = null; }
             finally { _progressSlots.Release(); if (generation == _progressGeneration) _progressPending.Remove(project.Id); }
@@ -55,6 +95,7 @@ public partial class Home : IDisposable
 
     private string _projectSearch="",_statusSelection="ALL",_membershipScope="all";
     private bool _listPresentation;
+    private string _sortSelection = "newest";
     private int OwnedProjectCount=>Projects.Count(p=>p.IsCurrentUserOwner);
     private int JoinedProjectCount=>Projects.Count(p=>!p.IsCurrentUserOwner);
     private void SetMembershipScope(string scope){if(scope is not ("all" or "owned" or "joined"))return;_membershipScope=scope;ResetProjectPage();}
@@ -63,7 +104,16 @@ public partial class Home : IDisposable
     private const int ProjectsPerPage=12;
     private bool HasProjectFilters=>!string.IsNullOrWhiteSpace(_projectSearch)||_statusSelection!="ALL"||_membershipScope!="all";
     // The existing loader fetches all API pages before publishing this collection.
-    private List<ProjectSummary> FilteredProjects=>Projects.Where(p=>(_membershipScope=="all"||(_membershipScope=="owned"?p.IsCurrentUserOwner:!p.IsCurrentUserOwner))&&p.Name.Contains(_projectSearch.Trim(),StringComparison.OrdinalIgnoreCase)&&(_statusSelection=="ALL"||p.Status.ToString()==_statusSelection)).ToList();
+    private List<ProjectSummary> FilteredProjects
+    {
+        get
+        {
+            var filtered = Projects.Where(p=>(_membershipScope=="all"||(_membershipScope=="owned"?p.IsCurrentUserOwner:!p.IsCurrentUserOwner))&&p.Name.Contains(_projectSearch.Trim(),StringComparison.OrdinalIgnoreCase)&&(_statusSelection=="ALL"||p.Status.ToString()==_statusSelection));
+            return (_sortSelection == "name"
+                ? filtered.OrderBy(project => project.Name, StringComparer.OrdinalIgnoreCase).ThenBy(project => project.Id, StringComparer.Ordinal)
+                : filtered).ToList();
+        }
+    }
     private int ProjectPageCount=>Math.Max(1,(FilteredProjects.Count+ProjectsPerPage-1)/ProjectsPerPage);
     private int CurrentProjectPage=>Math.Clamp(_projectPage,0,ProjectPageCount-1);
     private IEnumerable<ProjectSummary> PageProjects=>FilteredProjects.Skip(CurrentProjectPage*ProjectsPerPage).Take(ProjectsPerPage);
@@ -96,6 +146,7 @@ public partial class Home : IDisposable
     protected override async Task OnInitializedAsync()
     {
         await Setup.InitializeAsync();
+        await LoadPresentationAsync();
         ProjectContext.OnChange += HandleProjectContextChanged;
         Auth.OnChange += HandleProjectContextChanged;
 
@@ -106,6 +157,7 @@ public partial class Home : IDisposable
     {
         _progressGeneration++;
         _progress.Clear();
+        _teams.Clear();
         _progressPending.Clear();
         _isLoading = true;
         _errorMessage = null;
@@ -210,8 +262,9 @@ public partial class Home : IDisposable
     {
         _progressGeneration++;
         _progress.Clear();
+        _teams.Clear();
         _progressPending.Clear();
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(async () => { await LoadPresentationAsync(); StateHasChanged(); });
     }
 
     public void Dispose()
