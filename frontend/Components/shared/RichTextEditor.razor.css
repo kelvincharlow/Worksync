@@ -1,0 +1,120 @@
+
+.rich-text-editor {
+    width: 100%;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background-color: #ffffff;
+    overflow: hidden;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* Highlight the editor when the user clicks inside it */
+.rich-text-editor:focus-within {
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.12);
+}
+
+/* Formatting toolbar */
+.rich-text-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 8px 10px;
+    border-bottom: 1px solid #e5e7eb;
+    background-color: #f9fafb;
+}
+
+/* Heading dropdown */
+.rich-text-heading-select {
+    min-width: 125px;
+    max-width: 150px;
+}
+
+/* Editable text area */
+.rich-text-content {
+    min-height: 180px;
+    max-height: 400px;
+    overflow-y: auto;
+    padding: 14px 16px;
+    outline: none;
+    color: #374151;
+    font-size: 14px;
+    line-height: 1.7;
+    overflow-wrap: break-word;
+}
+
+/* Placeholder text */
+.rich-text-content:empty::before {
+    content: attr(data-placeholder);
+    color: #9ca3af;
+    pointer-events: none;
+}
+
+/* Headings */
+.rich-text-content h2 {
+    font-size: 1.4rem;
+    font-weight: 600;
+    margin: 12px 0 8px;
+}
+
+.rich-text-content h3 {
+    font-size: 1.2rem;
+    font-weight: 600;
+    margin: 10px 0 6px;
+}
+
+.rich-text-content h4 {
+    font-size: 1.05rem;
+    font-weight: 600;
+    margin: 8px 0 5px;
+}
+
+/* Lists */
+.rich-text-content ul,
+.rich-text-content ol {
+    padding-left: 28px;
+    margin: 8px 0;
+}
+
+.rich-text-content ul {
+    list-style-type: disc;
+}
+
+.rich-text-content ol {
+    list-style-type: decimal;
+}
+
+.rich-text-content li {
+    margin: 4px 0;
+}
+
+/* Links */
+.rich-text-content a {
+    color: #4f46e5;
+    text-decoration: underline;
+}
+
+/* Disabled editor */
+.rich-text-content[contenteditable="false"] {
+    background-color: #f9fafb;
+    cursor: not-allowed;
+}
+
+/* Smaller screens */
+@media (max-width: 600px) {
+    .rich-text-toolbar {
+        gap: 2px;
+        padding: 6px;
+    }
+
+    .rich-text-content {
+        min-height: 150px;
+        padding: 12px;
+    }
+
+    .rich-text-heading-select {
+        min-width: 110px;
+        max-width: 125px;
+    }
+}

@@ -1,6 +1,7 @@
 @using Worksync.Frontend.Models.WorkItems.Api
 @using Worksync.Frontend.Pages.Projects.WorkItems
 @using Worksync.Frontend.Services.Projects
+@using Worksync.Frontend.Components.Shared
 @inject BugApiService BugApi
 @inject ISnackbar Snackbar
 
@@ -19,7 +20,8 @@
                         <div class="bug-report-field"><label for="report-bug-priority">Priority (Optional)</label><InputSelect id="report-bug-priority" class="bug-report-input" @bind-Value="_model.Priority"><option value="">Not set</option>@foreach(var priority in Enum.GetValues<WorkItemPriority>()){<option value="@priority">@FriendlyLabel(priority.ToString())</option>}</InputSelect></div></div>
                     </section>
                     <section class="bug-report-section"><header><h3>Reproduce &amp; compare</h3></header>
-                        <div class="bug-report-field"><label for="report-bug-steps">Reproduction Steps</label><InputTextArea id="report-bug-steps" class="bug-report-input" aria-required="true" rows="3" placeholder="1. Open…&#10;2. Select…&#10;3. Observe…" @bind-Value="_model.ReproductionSteps" /><ValidationMessage For="@(()=>_model.ReproductionSteps)" /></div>
+                        <div class="bug-report-field"><label>Reproduction Steps</label><RichTextEditor @bind-Value="_model.ReproductionSteps" Placeholder="1. Open the page... 2. Select an option... 3. Observe the issue..." /><ValidationMessage For="@(() => _model.ReproductionSteps)" />
+</div>
                         <div class="bug-report-grid"><div class="bug-report-field"><label for="report-bug-expected">Expected Result</label><InputTextArea id="report-bug-expected" class="bug-report-input" aria-required="true" rows="3" placeholder="What should happen?" @bind-Value="_model.ExpectedResult" /><ValidationMessage For="@(()=>_model.ExpectedResult)" /></div>
                         <div class="bug-report-field"><label for="report-bug-actual">Actual Result</label><InputTextArea id="report-bug-actual" class="bug-report-input" aria-required="true" rows="3" placeholder="What happened instead?" @bind-Value="_model.ActualResult" /><ValidationMessage For="@(()=>_model.ActualResult)" /></div></div>
                     </section>
