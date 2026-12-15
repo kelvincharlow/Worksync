@@ -44,10 +44,23 @@ public partial class MainLayout
         .Where(name=>!string.IsNullOrWhiteSpace(name))
         .Select(name=>System.Globalization.StringInfo.GetNextTextElement(name!.Trim()))).ToUpperInvariant() is {Length:>0} initials?initials:"A";
 
-    private string FirstNameOrDisplay =>
-        !string.IsNullOrWhiteSpace(Auth.User?.FirstName)
-            ? Auth.User!.FirstName.Trim()
-            : (Auth.User?.Email ?? "Account");
+    private string FirstNameOrDisplay
+{
+    get
+    {
+        var fullName = Auth.User?.FirstName?.Trim();
+
+        if (!string.IsNullOrWhiteSpace(fullName))
+        {
+            return fullName.Split(
+                ' ',
+                StringSplitOptions.RemoveEmptyEntries
+            )[0];
+        }
+
+        return "there";
+    }
+}
 
     private string WorkspaceRoleLabel => ProjectContext.WorkspaceRole switch
     {

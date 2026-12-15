@@ -703,3 +703,52 @@ h1:focus,
     justify-content: center;
     margin: 0 auto;
 }
+/* NOTIFICATION BELL COMPONENT */
+/* Project notification dropdown */
+.notification-dropdown {
+    width: 360px !important;
+    min-width: 360px !important;
+    max-width: calc(100vw - 24px) !important;
+    box-sizing: border-box;
+    border-radius: 12px;
+    max-height: 430px;
+    overflow-y: auto;
+}
+
+/* Empty notification card */
+.notification-empty {
+    min-height: 90px;
+}
+
+/* Card containing notifications */
+.notification-filled {
+    min-height: 90px;
+}
+
+/* Individual notification */
+.notification-item {
+    width: 100%;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    white-space: normal !important;
+    min-height: auto !important;
+    padding: 10px !important;
+    border-radius: 7px !important;
+}
+
+.notification-unread {
+    background-color: #f3f4f6 !important;
+}
+
+.notification-content {
+    width: 100%;
+    align-items: flex-start;
+    white-space: normal;
+}
+
+@media (max-width: 600px) {
+    .notification-dropdown {
+        width: calc(100vw - 24px) !important;
+        min-width: 0 !important;
+    }
+}

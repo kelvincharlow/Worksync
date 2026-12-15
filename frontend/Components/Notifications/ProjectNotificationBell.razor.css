@@ -1,0 +1,45 @@
+/* .notification-dropdown {
+    width: 360px !important;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    border-radius: 12px;
+    overflow-y: auto;
+    max-height: 430px;
+}
+
+.notification-empty {
+    min-height: 90px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.notification-filled {
+    min-height: 90px;
+}
+
+.notification-item {
+    width: 100%;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    white-space: normal !important;
+    min-height: auto !important;
+    padding: 10px !important;
+    border-radius: 7px !important;
+}
+
+.notification-unread {
+    background-color: #f3f4f6 !important;
+}
+
+.notification-content {
+    width: 100%;
+    align-items: flex-start;
+    white-space: normal;
+}
+
+@media (max-width: 600px) {
+    .notification-dropdown {
+        width: calc(100vw - 24px) !important;
+    }
+} */

@@ -1,0 +1,123 @@
+
+@namespace Worksync.Frontend.Components.Notifications
+@using Worksync.Frontend.Models.Notifications
+@inject NavigationManager Navigation
+
+<MudMenu Dense="true"
+         AnchorOrigin="Origin.BottomRight"
+         TransformOrigin="Origin.TopRight"
+         Class="project-notification-menu">
+
+    <ActivatorContent>
+    <MudBadge Content="@UnreadCount"
+              Color="Color.Error"
+              Overlap="true"
+              Bordered="true"
+              Visible="@(UnreadCount > 0)">
+
+        <MudIconButton Icon="@Icons.Material.Filled.Notifications"
+                       Color="Color.Default"
+                       Size="Size.Small"
+                       aria-label="Notifications"
+                       OnClick="@context.ToggleAsync" />
+
+    </MudBadge>
+</ActivatorContent>
+
+    <ChildContent>
+<MudPaper Class="@($"pa-3 notification-dropdown {(Notifications.Count == 0 ? "notification-empty" : "notification-filled")}")">
+            <MudStack Spacing="2">
+
+                <MudText Typo="Typo.subtitle1"
+                         Class="font-weight-bold">
+                    Notifications
+                </MudText>
+
+                <MudDivider />
+
+                @if (Notifications.Count == 0)
+                {
+                    <MudStack AlignItems="AlignItems.Center"
+                              Justify="Justify.Center"
+                              Class="py-2"
+                              Spacing="2">
+
+                                            <MudText Typo="Typo.body2">
+                            No notifications yet.
+                        </MudText>
+                        
+
+                    </MudStack>
+                }
+                else
+                {
+                    @foreach (var notification in Notifications.OrderByDescending(n => n.CreatedAt))
+                    {
+                        <MudButton FullWidth="true"
+                                   Variant="Variant.Text"
+                                   Color="Color.Default"
+                                   Class="@GetNotificationClass(notification)"
+                                   OnClick="@(() => OpenNotificationAsync(notification))">
+
+                            <MudStack Spacing="1" Class="notification-content">
+
+                                <MudText Typo="Typo.body2"
+                                         Class="notification-title">
+                                    @notification.Title
+                                </MudText>
+
+                                <MudText Typo="Typo.caption">
+                                    @notification.Message
+                                </MudText>
+
+                                <MudText Typo="Typo.caption"
+                                         Color="Color.Secondary">
+                                    @notification.CreatedAt.ToLocalTime().ToString("dd MMM, HH:mm")
+                                </MudText>
+
+                            </MudStack>
+
+                        </MudButton>
+                    }
+                }
+
+            </MudStack>
+
+        </MudPaper>
+    </ChildContent>
+
+</MudMenu>
+
+@code {
+    [Parameter]
+    public IReadOnlyList<ProjectNotificationItem> Notifications { get; set; }
+        = Array.Empty<ProjectNotificationItem>();
+
+    [Parameter]
+    public EventCallback<Guid> OnMarkAsRead { get; set; }
+
+    private readonly HashSet<Guid> _locallyRead = new();
+
+    private int UnreadCount =>
+        Notifications.Count(n => !n.IsRead && !_locallyRead.Contains(n.Id));
+
+    private string GetNotificationClass(ProjectNotificationItem notification)
+    {
+        return !notification.IsRead && !_locallyRead.Contains(notification.Id)
+            ? "notification-item notification-unread"
+            : "notification-item";
+    }
+
+    private async Task OpenNotificationAsync(ProjectNotificationItem notification)
+    {
+        if (!notification.IsRead && _locallyRead.Add(notification.Id))
+        {
+            await OnMarkAsRead.InvokeAsync(notification.Id);
+        }
+
+        if (!string.IsNullOrWhiteSpace(notification.TargetUrl))
+        {
+            Navigation.NavigateTo(notification.TargetUrl);
+        }
+    }
+}

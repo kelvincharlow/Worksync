@@ -5,7 +5,7 @@
 @using Worksync.Frontend.Services.Projects
 @inherits LayoutComponentBase
 @implements IDisposable
-
+@using Worksync.Frontend.Components.Notifications
 <MudLayout data-card-palette="@ProjectContext.CardPalette.ToLowerInvariant()" data-density="@ProjectContext.DisplayDensity.ToLowerInvariant()" Class="@($"ws-app {(ProjectContext.WorkspaceRole==EffectiveWorkspaceRole.Developer ? "ws-developer-workspace ws-compact-workspace" : ProjectContext.WorkspaceRole==EffectiveWorkspaceRole.TechnicalLead ? "ws-lead-workspace ws-compact-workspace" : ProjectContext.WorkspaceRole is EffectiveWorkspaceRole.Owner or EffectiveWorkspaceRole.Manager ? "ws-manager-workspace" : "")}")">
     <AuthorizeView>
         <Authorized>
@@ -134,9 +134,12 @@
                                    Class="d-md-none mr-2" />
 
                     <MudText Typo="Typo.body2" Class="ws-greeting">
-                        @(CurrentRoute is "home" or "projects" ? "Your workspace" : $"Welcome back, {GreetingName}")
+                            Welcome back, @GreetingName
                     </MudText>
-                    <a href="/profile" class="ws-topbar-account" aria-label="@($"My profile: {GreetingName}")"><span class="ws-topbar-avatar" aria-hidden="true">@AccountInitials</span></a>
+
+            <MudSpacer />
+
+            <ProjectNotificationBell />
                 </div>
             </Authorized>
         </AuthorizeView>
