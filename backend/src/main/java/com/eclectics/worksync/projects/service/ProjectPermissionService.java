@@ -17,8 +17,11 @@ public class ProjectPermissionService {
         ProjectMemberAccess member;
         try { member=access.getMemberAccess(projectId,actorId); }
         catch(ProjectAccessDeniedException hidden) { throw new ProjectNotFoundException(); }
+        if(member.projectStatus()==com.eclectics.worksync.projects.entity.ProjectStatus.PENDING_SETUP
+                ||member.projectStatus()==com.eclectics.worksync.projects.entity.ProjectStatus.CANCELLED)
+            return ProjectLifecyclePermissionsResponse.from(member);
         // The shared helper loads current ACTIVE state, membership, responsibility, Owner and project status.
         if(member.role()==ProjectRole.VIEWER) return ViewerProjectPermissionsResponse.from(member);
-        return ProjectPermissionsResponse.from(member,ProjectConfigurationResponse.from(projects.findById(projectId).orElseThrow(ProjectNotFoundException::new)));
+        return access.permissions(member,ProjectConfigurationResponse.from(projects.findById(projectId).orElseThrow(ProjectNotFoundException::new)));
     }
 }

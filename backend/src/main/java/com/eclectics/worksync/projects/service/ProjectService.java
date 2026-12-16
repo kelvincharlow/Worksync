@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ProjectService {
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private ProjectAccessService access;
     private final ProjectRepository projects;
     private final ProjectMemberRepository members;
     private final UserService users;
@@ -36,6 +37,6 @@ public class ProjectService {
                 request.requirements(), request.scope(), request.deliverables(), request.successCriteria(),
                 request.startDate(), request.dueDate(), request.methodology()));
         members.saveAndFlush(new ProjectMember(project.getId(), actorUserId, ProjectRole.MANAGER, null));
-        return ProjectResponse.from(project, ProjectPermissionsResponse.initialOwner(project));
+        return ProjectResponse.from(project, access==null?ProjectPermissionsResponse.initialOwner(project):access.permissions(new ProjectMemberAccess(project.getId(),actorUserId,ProjectRole.MANAGER,null,true,project.getStatus()),ProjectConfigurationResponse.from(project)));
     }
 }

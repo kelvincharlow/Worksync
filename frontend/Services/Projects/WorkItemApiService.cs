@@ -37,12 +37,13 @@ public class WorkItemApiService
         Guid? assigneeId = null,
         int page = 0,
         int size = 20,
-        string sort = "createdAt,desc",bool assignedToMe=false,bool unassigned=false)
+        string sort = "createdAt,desc",bool assignedToMe=false,bool unassigned=false,bool includeSubtasks=false)
     {
         if (priority.HasValue || assigneeId.HasValue)
             return Task.FromResult(ApiResult<WorkItemPageResponse>.Fail("The backend currently supports only status and type filters.", 400));
         var query = new List<string>
         {
+            $"includeSubtasks={includeSubtasks.ToString().ToLowerInvariant()}",
             $"page={Math.Max(0, page)}",
             $"size={Math.Clamp(size, 1, 100)}",
             $"sort={Uri.EscapeDataString(string.IsNullOrWhiteSpace(sort) ? "createdAt,desc" : sort)}"

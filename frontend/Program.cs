@@ -60,6 +60,7 @@ builder.Services.AddSingleton<AuthState>();
 // Project management services
 builder.Services.AddScoped<ProjectContextState>();
 builder.Services.AddScoped<ProjectSetupState>();
+builder.Services.AddScoped<ProjectSetupApiService>();
 
 builder.Services.AddScoped<AuthenticationStateProvider, WorksyncAuthenticationStateProvider>();
 builder.Services.AddSingleton<AuthSessionService>();

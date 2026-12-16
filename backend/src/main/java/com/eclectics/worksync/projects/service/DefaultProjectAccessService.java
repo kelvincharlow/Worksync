@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class DefaultProjectAccessService implements ProjectAccessService {
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private com.eclectics.worksync.projects.authorization.DynamicAuthorizationService dynamic;
     private final ProjectRepository projects;
     private final ProjectMemberRepository members;
     private final UserService users;
@@ -35,7 +36,7 @@ public class DefaultProjectAccessService implements ProjectAccessService {
         ProjectMember member=members.findByProjectIdAndUserId(projectId,actorId).orElseThrow(ProjectNotFoundException::new);
         em.refresh(member);
         requireAction(projectId,actorId,action);
-        if(project.getStatus()==ProjectStatus.ARCHIVED)throw new ProjectArchivedException();
+        requireWritable(projectId);
         if(creationType!=null && !project.getEnabledWorkTypes().contains(ProjectWorkType.valueOf(creationType)))
             throw new ProjectFeatureDisabledException();
     }
@@ -53,27 +54,32 @@ public class DefaultProjectAccessService implements ProjectAccessService {
     public void requireAction(UUID projectId, UUID actorUserId, ProjectAction action) {
         Objects.requireNonNull(action, "action is required");
         ProjectMemberAccess member = getMemberAccess(projectId, actorUserId);
-        boolean manager = member.role() == ProjectRole.MANAGER;
-        boolean lead = member.responsibility() == ProjectResponsibility.TECHNICAL_LEAD;
-        boolean developer = member.responsibility() == ProjectResponsibility.DEVELOPER;
-        boolean internal = member.role() != ProjectRole.VIEWER;
-        boolean allowed = switch (action) {
-            case UPDATE_PROJECT_MEMBER,UPDATE_PROJECT_MANAGER,REMOVE_PROJECT_MEMBER,REMOVE_PROJECT_MANAGER,VIEW_PROJECT,VIEW_PROJECT_TEAM,UPDATE_PROJECT_DETAILS,SELECT_ELIGIBLE_USERS,
-                    ADD_PROJECT_MEMBER,ADD_PROJECT_MANAGER,TRANSFER_PROJECT_OWNERSHIP,VIEW_PROJECT_CONFIGURATION,UPDATE_PROJECT_CONFIGURATION,VIEW_PROJECT_MILESTONES,CREATE_PROJECT_MILESTONE,UPDATE_PROJECT_MILESTONE,ARCHIVE_PROJECT,VIEW_PROJECT_PREFERENCES,UPDATE_PROJECT_PREFERENCES -> ProjectCapabilities.roleAllows(member.role(),member.isOwner(),action);
-            case VIEW_DELIVERY -> true;
-            case VIEW_INTERNAL_WORK, REPORT_BUG -> internal;
-            case CREATE_EPIC, CREATE_STORY, ASSIGN_WORK, TRIAGE_BUG, DESIGNATE_BUG_VERIFIER -> manager || lead;
-            case CREATE_TASK -> manager || lead;
-            case UPDATE_ASSIGNED_WORK -> manager || lead || developer;
-            case VERIFY_DESIGNATED_BUG -> internal;
-        };
+        if ((member.projectStatus()==ProjectStatus.PENDING_SETUP||member.projectStatus()==ProjectStatus.CANCELLED)
+                && !com.eclectics.worksync.projects.authorization.ProjectAuthorization.isSafeLifecycleRead(action))
+            throw new com.eclectics.worksync.projects.exception.ProjectNotActiveException();
+        boolean allowed = dynamic==null ? com.eclectics.worksync.projects.authorization.ProjectAuthorization.eligible(member, action) : dynamic.eligible(member,action);
         if (!allowed) throw new ProjectAccessDeniedException();
         if (action != ProjectAction.VIEW_DELIVERY && action != ProjectAction.VIEW_INTERNAL_WORK
                 && !ProjectCapabilities.isRead(action) && member.projectStatus() == ProjectStatus.ARCHIVED) throw new ProjectArchivedException();
     }
     @Override
+    public java.util.Set<ProjectAction> availableActions(ProjectMemberAccess member,java.util.Set<ProjectWorkType> types) {
+        return dynamic==null?ProjectCapabilities.availableActions(member.role(),member.responsibility(),member.isOwner(),member.projectStatus(),types):dynamic.advertised(member,types);
+    }
+    @Override
+    public void requireScopedAction(UUID project,UUID actor,ProjectAction action,
+            com.eclectics.worksync.projects.authorization.PermissionScope scope,
+            com.eclectics.worksync.projects.authorization.PermissionAuthority authority,
+            com.eclectics.worksync.projects.authorization.ProjectPermissionContext context) {
+        if(dynamic==null){ProjectAccessService.super.requireScopedAction(project,actor,action,scope,authority,context);return;}
+        requireAction(project,actor,action);
+        if(!dynamic.permits(getMemberAccess(project,actor),action,scope,authority,context))throw new ProjectAccessDeniedException();
+    }
+    @Override
     public void requireWritable(UUID projectId) {
-        if (requireProject(projectId).getStatus() == ProjectStatus.ARCHIVED) throw new ProjectArchivedException();
+        ProjectStatus status=requireProject(projectId).getStatus();
+        if(status==ProjectStatus.ARCHIVED)throw new ProjectArchivedException();
+        if(status!=ProjectStatus.ACTIVE)throw new com.eclectics.worksync.projects.exception.ProjectNotActiveException();
     }
     @Override
     public void requireAssignableMember(UUID projectId, UUID targetUserId) {

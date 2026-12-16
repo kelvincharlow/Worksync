@@ -29,7 +29,7 @@ public class ProjectConfigurationService {
         catch(ProjectAccessDeniedException hidden){throw new ProjectNotFoundException();}
     }
     public ProjectConfigurationResponse get(UUID id,UUID actor) {
-        if(participant(id,actor).role()==ProjectRole.VIEWER)throw new ProjectAccessDeniedException();
+        participant(id,actor);access.requireAction(id,actor,ProjectAction.VIEW_PROJECT_CONFIGURATION);
         return ProjectConfigurationResponse.from(projects.findById(id).orElseThrow(ProjectNotFoundException::new));
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -39,7 +39,7 @@ public class ProjectConfigurationService {
         catch(UserNotFoundException inactive){throw new ProjectAccessDeniedException();}
         var project=projects.lockById(id).orElseThrow(ProjectNotFoundException::new);
         em.refresh(project);
-        if(participant(id,actor).role()!=ProjectRole.MANAGER)throw new ProjectAccessDeniedException();
+        participant(id,actor);access.requireAction(id,actor,ProjectAction.UPDATE_PROJECT_CONFIGURATION);
         if(project.getStatus()==ProjectStatus.ARCHIVED)throw new ProjectArchivedException();
         project.updateConfiguration(request.views(),request.types());
         return ProjectConfigurationResponse.from(projects.saveAndFlush(project));

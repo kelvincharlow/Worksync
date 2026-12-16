@@ -17,7 +17,7 @@ public class ProjectOwnershipController {
     private final ProjectOwnershipService ownership;
     public ProjectOwnershipController(ProjectOwnershipService ownership) {this.ownership=ownership;}
     @PostMapping
-    public ProjectResponse transfer(@PathVariable UUID projectId,@AuthenticationPrincipal WorkSyncPrincipal principal,
+    public ProjectOwnershipResponse transfer(@PathVariable UUID projectId,@AuthenticationPrincipal WorkSyncPrincipal principal,
             @Valid @RequestBody TransferOwnershipRequest request) {
         if(principal==null||principal.userId()==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         return ownership.transfer(projectId,principal.userId(),request);

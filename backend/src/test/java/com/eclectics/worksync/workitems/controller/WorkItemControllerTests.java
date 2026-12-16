@@ -260,7 +260,7 @@ class WorkItemControllerTests {
                 List.of(mockItem), 0, 20, 1, 1, true
         );
 
-        when(queues.work(eq(projectId), eq(actorId), any(), any(), eq(false), eq(false), any()))
+        when(queues.work(eq(projectId), eq(actorId), any(), any(), eq(false), eq(false), eq(true), any()))
                 .thenReturn(mockPage);
 
         mockMvc.perform(get("/api/v1/projects/{projectId}/work-items", projectId)

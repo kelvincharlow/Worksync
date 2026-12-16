@@ -11,6 +11,10 @@ public partial class ProjectWizardStep4 : ComponentBase
     [Inject]
     protected ProjectApiService ProjectApi { get; set; } = default!;
 
+    [Inject] protected ProjectSetupApiService SetupApi {get;set;}=default!;
+    [Parameter] public bool ServerSetupMode {get;set;}
+    [Parameter] public string? SetupETag {get;set;}
+    [Parameter] public EventCallback OnSetupConflict {get;set;}
     [Parameter] public bool ShowWizardHeader {get;set;}=true;
     [Parameter] public bool CanAppointManagers {get;set;}=true;
     [Parameter] public bool Disabled {get;set;}
@@ -147,14 +151,18 @@ public partial class ProjectWizardStep4 : ComponentBase
                     : null
             };
 
-            var result = await ProjectApi.AddProjectMemberAsync(
-                ProjectId,
-                request);
+            var result = ServerSetupMode
+                ? (await SetupApi.Member(ProjectId,request,SetupETag ?? "")).Result
+                : await ProjectApi.AddProjectMemberAsync(ProjectId,request);
 
             if (!result.IsSuccess)
             {
-                _errorMessage = result.ErrorMessage
-                    ?? "The employee could not be added to the project.";
+                _errorMessage = result.ErrorMessage ?? "The employee could not be added to the project.";
+                if(ServerSetupMode && (result.StatusCode is null or 412 or 403 or 404 or 409))
+                {
+                    await OnSetupConflict.InvokeAsync();
+                    _errorMessage="Setup was reloaded. Review the saved team before retrying.";
+                }
 
                 return;
             }

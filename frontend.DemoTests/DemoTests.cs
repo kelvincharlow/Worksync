@@ -27,10 +27,8 @@ using var context=new ProjectContextState(auth);var loader=new ProjectWorkspaceC
 Check((await loader.LoadAsync(FakeHttp.Id)).IsSuccess&&!context.ActiveConfiguration!.ListViewEnabled&&!context.ActiveConfiguration.BoardViewEnabled,"Empty configuration does not enable views");
 transport.FailPermissions=true;context.ClearActiveProject();Check(!(await loader.LoadAsync(FakeHttp.Id,true)).IsSuccess&&!context.HasActiveProject,"Permissions failure stays closed");transport.FailPermissions=false;
 Check(!context.CanCreateProjects,"Membership without PROJECT_CREATE does not authorize creation");
-await auth.SetSessionAsync("test-access","test-refresh",900,new UserRecord{Id="actor",Role="ADMIN",Status="ACTIVE",Permissions=new(){"PROJECT_CREATE"}});Check(context.CanCreateProjects,"Explicit ADMIN grant follows backend contract");
-transport.Creates=0;var wizard=new Wizard{Api=api,Loader=loader,Nav=new TestNav(),SetupService=setup,ProjectContext=context};transport.FailEligible=true;await wizard.Next();Check(wizard.Step==4&&wizard.ProjectId==FakeHttp.Id&&transport.Creates==1,"Directory failure retains created project");transport.FailEligible=false;await wizard.Retry();Check(wizard.Available==1&&transport.Creates==1,"Directory retry never repeats creation");await wizard.Back();await wizard.Next();Check(transport.Creates==1,"Back/Forward never repeats creation");
+await auth.SetSessionAsync("test-access","test-refresh",900,new UserRecord{Id="actor",Role="ADMIN",Status="ACTIVE",Permissions=new(){"PROJECT_CREATE"}});Check(!context.CanCreateProjects,"Legacy ADMIN PROJECT_CREATE alone no longer enables P4 creation");
 foreach(var status in new[]{400,401,403,404,409}){transport.Failure=status;var error=await api.GetMyProjectsAsync();Check(!error.IsSuccess&&error.StatusCode==status,"HTTP "+status+" preserved");}transport.Failure=0;
-transport.Creates=0;transport.InvalidCreation=true;wizard=new(){Api=api,Loader=loader,Nav=new TestNav(),SetupService=setup,ProjectContext=context};await wizard.Next();await wizard.Next();Check(transport.Creates==1,"Ambiguous success does not cause duplicate POST");
 // New lifecycle/navigation regressions supplement, rather than replace, the original checks.
 transport.InvalidCreation=false;
 context.ClearActiveProject();await setup.SaveAsync(FakeHttp.Id,4,Array.Empty<ProjectWizardTeamMember>());
@@ -59,8 +57,6 @@ Check(restoredSetup.Checkpoint is null,"A stale callback cannot save setup under
 await restoredSetup.SaveAsync(FakeHttp.Id,4,new[]{new ProjectWizardTeamMember{EmployeeId="member",Name="Private cached member"}});
 await restoredSetup.CompleteAsync("wrong-project","other");
 Check(restoredSetup.Checkpoint?.ProjectId==FakeHttp.Id,"Stale completion cannot remove another setup");
-transport.Owner=false;var deniedWizard=new Wizard{Api=api,Loader=loader,Nav=new TestNav(),SetupService=restoredSetup,ProjectContext=context};var beforeRecovery=transport.Creates;await deniedWizard.Initialize();
-Check(deniedWizard.RecoveryDenied&&deniedWizard.MembersCount==0&&transport.Creates==beforeRecovery,"Recovery rechecks Owner before publishing cached team data");
 // Management clients and presence-aware project editing.
 var original=new ProjectResponse{Id=FakeHttp.Id,Name="Original",Description="Brief",Requirements="Req",Scope="Scope",Deliverables="Deliver",SuccessCriteria="Success",StartDate=new(2026,12,1),DueDate=new(2026,12,15)};
 var edit=ProjectDetailsInput.From(original);Check(edit.ChangesFrom(original).Count==0,"Unchanged Settings omit every property");
@@ -195,7 +191,7 @@ Check(ProjectNavigation.Groups(context).SelectMany(g=>g.Items).Any(x=>x.Label=="
 await workClient.GetWorkItemsAsync(FakeHttp.Id,type:Worksync.Frontend.Models.WorkItems.Api.WorkItemType.TASK,assignedToMe:true);
 Check(transport.LastPath.Contains("type=TASK")&&transport.LastPath.Contains("assignedToMe=true")&&!transport.LastPath.Contains("creator"),"My Assigned Tasks query uses type and authenticated assignee, never creator");
 await auth.SetSessionAsync("test-access","test-refresh",900,new UserRecord{Id="actor",Role="ADMIN",Status="ACTIVE",Permissions=new(){"PROJECT_CREATE"}});
-Check(context.CanCreateProjects,"Explicit PROJECT_CREATE remains usable for an ACTIVE ADMIN");
+Check(!context.CanCreateProjects,"Legacy PROJECT_CREATE requires structured P4 authorization");
 await auth.SetSessionAsync("test-access","test-refresh",900,new UserRecord{Id="actor",Role="ADMIN",Status="ACTIVE"});
 Check(!context.CanCreateProjects,"ADMIN alone still grants no project creation permission");
 // V2 six-step wizard contract and checkpoint regressions.
@@ -209,24 +205,8 @@ transport.Bodies.Clear();await api.UpdateViewsAsync(FakeHttp.Id,new[]{"LIST","BO
 using(var payload=JsonDocument.Parse(transport.Bodies.Single()))Check(payload.RootElement.TryGetProperty("enabledViews",out _)&&!payload.RootElement.TryGetProperty("enabledWorkTypes",out _),"Views PATCH preserves omitted work types");
 await auth.SetSessionAsync("test-access","test-refresh",900,new UserRecord{Id="actor",Status="ACTIVE",Permissions=new(){"PROJECT_CREATE"}});
 transport.ServerViews=new[]{"BOARD"};transport.ServerTypes=new[]{"TASK","BUG","EPIC"};
-foreach(var oldStep in new[]{5,6}) {
- storage.Data["worksync.project.setup.actor"]=JsonSerializer.Serialize(new ProjectSetupCheckpoint("actor",FakeHttp.Id,oldStep,new(),"visual-board",new(){"BUG"},new(){"list-view"}));
- var legacy=new ProjectSetupState(storage,auth,context);transport.Bodies.Clear();var count=transport.Creates;
- var recovering=new Wizard{Api=api,Loader=loader,Nav=new TestNav(),SetupService=legacy,ProjectContext=context};await recovering.Initialize();
- Check(recovering.Step==5&&!recovering.RecoveryDenied,$"Legacy step {oldStep} resumes at Review");
- Check(recovering.MembersCount==1,$"Legacy step {oldStep} refreshes the saved team from the API, not cached members");
- Check(recovering.Methodology=="SIMPLE_TASKING"&&recovering.Types.SequenceEqual(transport.ServerTypes)&&recovering.Views.SequenceEqual(new[]{"board-view"}),$"Legacy step {oldStep} uses authoritative methodology/types/views");
- Check(transport.Bodies.Count==0&&transport.Creates==count,$"Legacy step {oldStep} recovery never writes configuration or creates a project");
-}
-var versioned=new ProjectSetupState(storage,auth,context);await versioned.SaveAsync(FakeHttp.Id,6,new List<ProjectWizardTeamMember>());
-var versionedRestored=new ProjectSetupState(storage,auth,context);await versionedRestored.InitializeAsync();
-Check(versionedRestored.Checkpoint?.Step==6&&versionedRestored.Checkpoint.Version==2,"V2 checkpoint preserves Views and Launch step");
-transport.ServerViews=Array.Empty<string>();transport.ServerTypes=new[]{"TASK","BUG"};
-transport.Bodies.Clear();transport.Creates=0;
-var fullWizard=new Wizard{Api=api,Loader=loader,Nav=new TestNav(),SetupService=versionedRestored,ProjectContext=context};
-await fullWizard.Next();await fullWizard.Next();Check(fullWizard.Step==5,"Team continues to Review");
-var writes=transport.Bodies.Count;await fullWizard.Next();Check(fullWizard.Step==6&&transport.Bodies.Count==writes,"Review advances to Views without configuration writes");
-await fullWizard.Next();Check(transport.Creates==1&&versionedRestored.Checkpoint is null,"Launch completes the same saved project exactly once");
+// P5 server-owned setup supersedes browser step numbers; no legacy checkpoint is trusted as authority.
+await P5Tests.Run(Check);
 // V2 configuration keeps authoritative selections and never fabricates core backfills.
 var configSource=new ProjectConfigurationApiResponse{EnabledWorkTypes=new(){"TASK","BUG","EPIC"},EnabledViews=new(){"BOARD"}};
 var configInput=ProjectConfigurationInput.From(configSource);
@@ -351,12 +331,18 @@ Check(MilestoneTiming.Resolve(calendarToday.AddDays(-3), "PLANNED", calendarToda
 Check(MilestoneTiming.Resolve(calendarToday.AddDays(-1), "PLANNED", calendarToday).Caption == "day overdue", "Milestone singular overdue");
 Check(MilestoneTiming.Resolve(calendarToday.AddDays(-3), "ACHIEVED", calendarToday).Tone == "complete", "Achieved milestone never overdue");
 Check(MilestoneTiming.Resolve(new DateOnly(2028, 3, 1), "PLANNED", new DateOnly(2028, 2, 28)).Value == "2", "Countdown honors leap-year calendar days");
+await workClient.GetWorkItemsAsync(FakeHttp.Id);
+Check(transport.LastPath.Contains("includeSubtasks=false"),"Main work lists explicitly exclude subtasks before server pagination");
+await workClient.GetWorkItemsAsync(FakeHttp.Id,includeSubtasks:true);
+Check(transport.LastPath.Contains("includeSubtasks=true"),"Work details can explicitly load subtasks");
 Console.WriteLine($"RESULT: {passed} passed, 0 failed");
 
 sealed class Wizard:NewProject{
  public ProjectApiService Api{set=>ProjectApi=value;}public ProjectWorkspaceContextLoader Loader{set=>WorkspaceLoader=value;}public NavigationManager Nav{set=>Navigation=value;}
+ public ProjectSetupApiService SetupApiClient{set=>SetupApi=value;}
  public ProjectSetupState SetupService{set=>Setup=value;} public ProjectContextState ProjectContext{set=>Context=value;}
  public Task Initialize()=>OnInitializedAsync();public bool RecoveryDenied=>RecoveryFailed;public int MembersCount=>TeamMembers.Count;
+ public int SavedMembersCount=>Setup.Checkpoint?.Members.Count??0;
  public string? Methodology=>SelectedApproachId;public List<string> Types=>SelectedPlanningToolIds;public List<string> Views=>EnabledModuleIds;
  public int Step=>CurrentStep;public string? ProjectId=>CreatedProjectId;public int Available=>ApprovedEmployees.Count;
  public void BeginBasics()=>CurrentStep=1; public string Name {set=>ProjectName=value;} public string? NameMessage=>NameError; public string Brief=>ProjectGoal;
@@ -390,9 +376,9 @@ sealed class MemoryJs:IJSRuntime {
  public Dictionary<string,string> Data=new();
  public ValueTask<T> InvokeAsync<T>(string id,object?[]? args) {
   object? result=null;var key=(string)args![0]!;
-  if(id=="sessionStorage.getItem")result=Data.GetValueOrDefault(key);
-  if(id=="sessionStorage.setItem")Data[key]=(string)args[1]!;
-  if(id=="sessionStorage.removeItem")Data.Remove(key);
+  if(id is "sessionStorage.getItem" or "localStorage.getItem")result=Data.GetValueOrDefault(key);
+  if(id is "sessionStorage.setItem" or "localStorage.setItem")Data[key]=(string)args[1]!;
+  if(id is "sessionStorage.removeItem" or "localStorage.removeItem")Data.Remove(key);
   return ValueTask.FromResult(result is null?default(T)!:(T)result);
  }
  public ValueTask<T> InvokeAsync<T>(string id,CancellationToken ct,object?[]? args)=>InvokeAsync<T>(id,args);

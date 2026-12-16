@@ -10,7 +10,7 @@
 <WizardLayout 
     IsBusy="@IsBusy"
     HasSavedProject="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
-    ContinueDisabled="@RecoveryFailed"
+    ContinueDisabled="@(!CanContinue)"
     CurrentStep="@CurrentStep"
     TotalSteps="@TotalSteps"
     ContinueText="@(IsBusy ? "Please wait…" : CurrentStep == TotalSteps ? "Save views and launch" : "Continue")"
@@ -31,6 +31,8 @@
     }
 }
 
+    @if(MayChooseAnotherAuthorization){<button type="button" disabled="@IsBusy" @onclick="StartAnotherAsync">Choose another creation authorization</button>}
+    @if(CreatedProjectId is not null){<div class="setup-recovery-actions"><a href="@($"/projects/{CreatedProjectId}/creation-receipt")">Creation receipt</a><a href="/projects/setup">Setup assignments</a><button type="button" disabled="@IsBusy" @onclick="StartAnotherAsync">Start another project</button></div>}
     @if (Setup.StorageUnavailable)
     {
         <p role="alert">Setup recovery storage is unavailable. Keep this tab open; the project remains saved on the server.</p>
@@ -38,6 +40,14 @@
     @if (RecoveryFailed)
     {
         <p>Setup could not be authorized or restored. You can retry recovery or cancel; no saved project is deleted.</p>
+    }
+    else if (ReadOnlyReceipt)
+    {
+        <section class="form-card"><h2>Project recorded</h2><p>Status: @Receipt!.Status</p><p>Limited Creation is complete. An Administrator assigns the Owner and Setup Operator. You have not been given workspace access.</p><a href="/projects/setup">View setup assignments</a><button type="button" @onclick="RetryRecoveryAsync">Refresh receipt</button></section>
+    }
+    else if (ServerSetup is not null && !CanOperate)
+    {
+        <section class="form-card"><h2>Setup governance</h2><p>Your current access permits governance, not the setup wizard.</p><a href="@($"/projects/{CreatedProjectId}/setup-governance")">Manage setup</a></section>
     }
     else if (CurrentStep == 1)
     {
@@ -51,13 +61,17 @@
                 Give your project a name and a clear purpose.
             </p>
 
+            @if(CreatedProjectId is null && !CreationLocked)
+            {
+                <label for="creation-authority">Creation authorization</label><select id="creation-authority" class="input" @bind="AuthorizationId">@foreach(var grant in Authorizations){<option value="@grant.Id">@grant.Extent.Replace("_"," ") · @grant.Mode.Replace("_"," ") · expires @grant.ExpiresAt.ToLocalTime().ToString("g")</option>}</select>
+            }
             <div class="basics-grid">
                 <div class="basics-main">            <div class="field">
                 <label for="projectName">
                     Project Name <span class="required">*</span>
                 </label>
 
-                <input id="projectName" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
+                <input id="projectName" readonly="@CreationLocked"
                        aria-invalid="@(NameError is not null ? "true" : "false")" aria-describedby="@(NameError is not null ? "project-name-error" : null)"
                        type="text"
                        maxlength="200"
@@ -77,7 +91,7 @@
                     Project Description / Goal (optional)
                 </label>
 
-                <textarea id="projectGoal" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
+                <textarea id="projectGoal" readonly="@CreationLocked"
                           rows="3"
                           placeholder="Briefly describe the goal of this project"
                           class="@(GoalError is not null ? "input invalid" : "input")"
@@ -95,7 +109,7 @@
                 <div class="field">
                     <label for="startDate">Start date</label>
 
-                    <input id="startDate" disabled="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
+                    <input id="startDate" disabled="@CreationLocked"
                             type="date"
                             class="input"
                             @bind="StartDate"
@@ -106,7 +120,7 @@
                 <div class="field">
                     <label for="targetDate">Target date</label>
 
-                    <input id="targetDate" disabled="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
+                    <input id="targetDate" disabled="@CreationLocked"
                            type="date"
                            class="input"
                            min="@StartDate?.ToString("yyyy-MM-dd")"
@@ -120,26 +134,26 @@
             </div>
 
 </div>            <div class="info-banner">
-                Private by default. You’ll be the Project Owner with Manager membership.
+                Private by default. Ownership and permanent membership are appointed separately.
             </div>
 </aside>
             </div>
             <details class="ws-details ws-optional-brief"><summary><span><MudIcon Icon="@Icons.Material.Outlined.Description" Size="Size.Small" />Optional project brief</span><span class="brief-extra">Add requirements, scope and outcomes</span><span class="brief-toggle" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.ExpandMore" Size="Size.Small" /></span></summary>
             <div class="field">
                 <label for="requirements">Requirements (optional)</label>
-                <textarea id="requirements" class="input" rows="3" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))" @bind="Requirements" @bind:event="oninput"></textarea>
+                <textarea id="requirements" class="input" rows="3" readonly="@CreationLocked" @bind="Requirements" @bind:event="oninput"></textarea>
             </div>
             <div class="field">
                 <label for="projectScope">Project Scope (optional)</label>
-                <textarea id="projectScope" class="input" rows="3" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))" @bind="Scope" @bind:event="oninput"></textarea>
+                <textarea id="projectScope" class="input" rows="3" readonly="@CreationLocked" @bind="Scope" @bind:event="oninput"></textarea>
             </div>
             <div class="field">
                 <label for="deliverables">Expected Deliverables (optional)</label>
-                <textarea id="deliverables" class="input" rows="3" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))" @bind="Deliverables" @bind:event="oninput"></textarea>
+                <textarea id="deliverables" class="input" rows="3" readonly="@CreationLocked" @bind="Deliverables" @bind:event="oninput"></textarea>
             </div>
             <div class="field">
                 <label for="successCriteria">Expected Outcomes / Success Criteria (optional)</label>
-                <textarea id="successCriteria" class="input" rows="3" readonly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))" @bind="SuccessCriteria" @bind:event="oninput"></textarea>
+                <textarea id="successCriteria" class="input" rows="3" readonly="@CreationLocked" @bind="SuccessCriteria" @bind:event="oninput"></textarea>
             </div>
 
             </details>
@@ -151,7 +165,7 @@
         <ProjectWizardStep2
             CurrentStep="@CurrentStep"
             TotalSteps="@TotalSteps"
-            ReadOnly="@(!string.IsNullOrWhiteSpace(CreatedProjectId))"
+            ReadOnly="false"
             SelectedApproachId="@SelectedApproachId"
             SelectedApproachIdChanged="HandleApproachChanged" />
     }
@@ -169,7 +183,9 @@
                 ProjectId="@(CreatedProjectId ?? string.Empty)"
                 CurrentStep="@CurrentStep"
                 TotalSteps="@TotalSteps"
-                OwnerName="You"
+                OwnerName="@(ServerSetup?.Members.FirstOrDefault(m=>m.Owner)?.DisplayName ?? "Awaiting Administrator appointment")"
+                ServerSetupMode="true" SetupETag="@SetupETag"
+                OnSetupConflict="RetryRecoveryAsync"
                 ApprovedEmployees="@ApprovedEmployees"
                 AddedMembers="@TeamMembers"
                 OnTeamMembersChanged="HandleTeamMembersChanged" />
@@ -181,7 +197,7 @@
             ProjectName="@ProjectName" Description="@ProjectGoal" Requirements="@Requirements" Scope="@Scope"
             Deliverables="@Deliverables" SuccessCriteria="@SuccessCriteria" StartDate="@StartDate" DueDate="@TargetDate"
             WorkApproach="@SelectedApproachDisplay" Visibility="Private"
-            TeamMemberCount="@(TeamMembers.Count + 1)" Members="@TeamMembers"
+            TeamMemberCount="@TeamMembers.Count" Members="@TeamMembers"
             PlanningTools="@SelectedPlanningToolNames" WorkspaceTools="@SelectedWorkspaceToolNames" />
     }
     else if (CurrentStep == 6)

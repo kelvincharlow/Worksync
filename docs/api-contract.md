@@ -162,7 +162,7 @@ M2 overview calls M3 summaries. These are not inter-service HTTP calls.
 | Actor | Authority and limits |
 | --- | --- |
 | ACTIVE + PROJECT_CREATE | Create a private project; atomically become its Owner and initial MANAGER. Account approval/ADMIN does not grant PROJECT_CREATE. |
-| Owner | Protected designation plus MANAGER membership; exclusively appoint/remove/demote Managers, transfer ownership and archive. Cannot remove/demote self while Owner. |
+| Owner | Protected designation plus MANAGER membership; exclusively appoint/remove/demote Managers and archive. Cannot remove/demote self while Owner. Owner appointment and transfer are Administrator-only. |
 | Additional MANAGER | Edit project/settings/milestones; manage Members/Viewers; create enabled Epic/Story/Task, assign and triage. Cannot administer other Managers or Owner. |
 | MEMBER + TECHNICAL_LEAD | Create enabled Epic/Story/Task, assign work, triage; designate QA verifier only. No project administration. |
 | MEMBER + DEVELOPER | No official Task/subtask creation or assignment. Execute assigned Tasks, report Bugs and submit assigned fixes. No Epic/Story creation. |
@@ -171,10 +171,11 @@ M2 overview calls M3 summaries. These are not inter-service HTTP calls.
 
 Only MEMBER has exactly one responsibility. MANAGER and VIEWER have none; OpenAPI
 `oneOf` enforces this conditional membership request shape. Targets must be ACTIVE.
-Owner transfer requires an existing ACTIVE Manager, is atomic, and leaves the old
-Owner a Manager. Competing mutations must preserve a valid Owner/Manager. Inactive
-Owner recovery remains a separate future security decision; never elevate ADMIN
-silently. Removal/reassignment of members with existing work requires final policy.
+Administrator ownership transfer requires an existing ACTIVE Manager, is atomic, and
+leaves the old Owner a Manager. Owner appointment is Administrator-only for an
+ownerless PENDING_SETUP/CANCELLED project and requires an existing ACTIVE Manager.
+Competing mutations must preserve a valid Owner/Manager. Removal/reassignment of
+members with existing work requires final policy.
 
 All M2/M3 writes reject ARCHIVED projects with 409. Historical authorized reads
 remain available. Views never grant work rights: disabling LIST/BOARD removes
@@ -607,32 +608,44 @@ authorization. Each server operation continues to enforce current authority, and
 writes retain the existing V7 lifecycle-lock and Projects transaction boundaries.
 The effective-permissions slice introduced no migration or cross-module implementation. The configuration slice below adds V8 persistence; feature activation, Work Items/delivery APIs and other planned Projects mutations remain separate work.
 
-## Ownership transfer — merged through PR #21
+## Ownership transfer — P3 lifecycle cutover
 
-POST `/api/v1/projects/{projectId}/ownership-transfer` is merged through PR #21. Only the current ACTIVE designated Owner may call it. The body has
-one required UUID `newOwnerUserId`; unknown/malformed/null values return safe 400.
-The target must be different, ACTIVE and an existing MANAGER in this same project.
-Self/inactive/non-Manager/non-member/missing targets return safe 409
-PROJECT_OWNERSHIP_CONFLICT without exposing account details. Archived transfers
-return 409 PROJECT_ARCHIVED; non-Owner participants 403, hidden/missing projects 404.
-ADMIN and PROJECT_CREATE alone never grant transfer authority.
+POST `/api/v1/projects/{projectId}/ownership-transfer` remains a compatibility route,
+but current ACTIVE Administrator authority is required. The canonical Admin route
+is POST `/api/v1/admin/projects/{projectId}/ownership-transfer`; PUT
+`/api/v1/admin/projects/{projectId}/owner` appoints an Owner to an ownerless
+PENDING_SETUP/CANCELLED project. Each body contains one required UUID
+`newOwnerUserId` and a required 20–1000 character governance `reason`;
+unknown/malformed/null values return safe 400. Targets must be
+currently ACTIVE MANAGER members of that same project. Invalid targets return safe
+409 PROJECT_OWNERSHIP_CONFLICT; archived transfer returns 409 PROJECT_ARCHIVED;
+non-Administrators receive 403.
 
-A writable READ_COMMITTED transaction acquires the unchanged Users lifecycle lock
-before the Project row lock, refreshes the Project, rechecks current Owner and
-membership, locks actor/target membership rows in UUID order and refreshes them,
-then checks current ACTIVE target state. Only owner_user_id is changed; creator,
-status, brief and both MANAGER memberships are preserved. V5's deferred composite
-Owner/MANAGER FK remains authoritative at commit. Failure rolls back the complete
-transaction. Concurrent transfers from the same previous Owner serialize; after
-one succeeds, the other loses Owner authorization. Account blocking that wins the
-lifecycle lock prevents an ineligible target from becoming Owner.
+Writable READ_COMMITTED transactions acquire the existing Users lifecycle lock
+before the Project row lock, refresh project state, then lock and refresh the target
+membership and recheck current ACTIVE account state. Transfer preserves both
+MANAGER memberships and changes only owner_user_id. Appointment is limited to
+ownerless PENDING_SETUP/CANCELLED projects. V17 retains the deferred composite
+Owner/MANAGER FK and requires an Owner for ACTIVE/ARCHIVED projects; failure rolls
+back atomically. Both operations return only ProjectOwnershipResponse (projectId,
+status and ownerUserId), never the project brief or participant data.
 
-The 200 ProjectResponse belongs to the acting previous Owner: ownerUserId identifies
-the new Owner, while permissions.isOwner is false and Owner-only actions disappear.
-The new Owner's next permissions lookup includes ADD_PROJECT_MANAGER and
-TRANSFER_PROJECT_OWNERSHIP. Archived projects expose neither action. Transfer hints
-represent role/lifecycle authority, not a promise that an eligible target exists;
-the mutation always validates the selected target again.
+An active Administrator may perform a separate exception-only archive operation at
+POST `/api/v1/admin/projects/{projectId}/archive-override`. The request requires
+`reasonCode` (`LEGAL_REGULATORY`, `SECURITY_ABUSE`, or `OWNER_UNAVAILABLE`),
+a 20–1000 character `justification`, and a 3–100 character conservative
+`reference` for the first two codes. A reference is optional for
+`OWNER_UNAVAILABLE`. The operation requires ACTIVE project status and archives
+only lifecycle status; it does not add membership or workspace authority. The audit
+write is in the same transaction and rollback occurs if audit persistence fails.
+
+Project Owner archive authority is unchanged. Ownership transfer is not advertised
+as a member action; current Administrator identity is checked from Users state, not
+JWT role claims. Project listing and details return safe summaries for
+PENDING_SETUP/CANCELLED projects; these states expose only VIEW_PROJECT and reject
+normal project and Work Items/Bugs operations. ARCHIVED projects retain existing
+authorized historical reads. No setup wizard, creation authorization flow or Setup
+Operator delegation is part of P3.
 
 Membership PATCH/DELETE are now implemented locally on the current integration branch under the
 approved M2/M3 impact-check contract below; they are not yet merged. Ownership transfer
@@ -1021,3 +1034,31 @@ project configuration or authorization changes are introduced. Applying V14 to
 existing development or production databases requires separate rollout approval.
 
 Additive V15 extends only the palette CHECK constraint to allow PLAIN (neutral white overview cards). Existing V14 and saved preferences remain unchanged.
+
+### Main work list and eligible-user selection refinement
+
+`GET /projects/{projectId}/work-items` accepts `includeSubtasks` (boolean, default true for API compatibility).
+When false, database filtering excludes Task-parented Tasks before pagination and counts, preserving standalone and
+Story-parented Tasks, Stories, Epics and existing Bug behavior. Frontend Planning, Views, My Assigned Tasks, role queues
+and QA completed-Task testing use false; opening a work item explicitly loads children with true. Personal summary
+ordinary-work counts exclude Task-parented subtasks consistently. Subtask records, descriptions, ownership, lifecycle,
+authorization and direct details remain intact; this is not deletion or a new parent visibility grant.
+
+Project eligible-user selection excludes current system ADMIN accounts in both content and count queries. It still
+requires current ACTIVE status and management authority. This selection policy does not remove existing Admin
+memberships, revoke explicit project access, or change the direct membership API's existing authorization policy.
+
+
+## P2 authorization configuration
+
+Backend authorization profiles, supplemental bundles, administration envelopes and audit are defined by [the P2 OpenAPI contract](openapi-authorization-p2.yaml), referenced by the main OpenAPI paths. V16 adds only authorization configuration/audit tables. P3 adds V17 lifecycle constraints and safe ownerless-state projections; existing project/work/history rows are preserved. The six-step wizard, creation authorization flow and Setup Operator delegation remain out of scope.
+
+Organization defaults are versioned; absent or inherited project profiles follow current defaults, explicit overrides do not. Organization and optional project ceilings intersect and apply at evaluation time. Protected Owner/Viewer/category rules cannot be granted through configuration. Supplemental lifecycle is ENABLED/DISABLED/RETIRED, with no deletion. Retired bundles retain existing assignments; disabled bundles suspend them. Reactivation checks current ceilings.
+
+Definition writes use explicit expectedRevision (0 initially) rather than an implicit last-write-wins update. Profile PUT is replacement; bundle PATCH requires the complete definition including explicit state and immutable name. Reasons are required for all administration writes. New controller validation is local, rejects unknown/null/duplicate/invalid JSON, and does not change global Jackson. Stale revisions return sanitized 412; operational-impact/lifecycle conflicts return 409.
+
+`/permissions/me`, creation and details retain their current response shapes while their actions reflect database policy. `/permission-authority/me` separately reports scoped exercise and grant/manage metadata to internal participants; Viewer receives no such metadata. GRANT does not imply MANAGE_REVOKE or exercise. Only Owner may delegate Manager administration; no recursive delegation or self-envelope expansion. Admin identity is rechecked in Users under lifecycle serialization, not trusted from token claims. Governance history is append-only and Owner/Admin-filtered; retention duration remains a production gate.
+
+Profile impact preview reports affected member identifiers only to authorized administrators. Ordinary permission reductions that strand unresolved operational work are rejected. Admin ceilings/defaults can revoke security authority immediately; historical data and unresolved work are retained for authorized reassignment.
+
+P2 scope clarification: the legacy UPDATE_ASSIGNED_WORK key covers existing detail/hierarchy operations as well as progress. Manager/Lead defaults include PROJECT detail/hierarchy authority and ASSIGNED execution; Developer defaults include ASSIGNED only. PROJECT for this action covers the actor's own ASSIGNED execution, but never permits progressing somebody else's Task. Record-owned status/assignment/Bug rules remain mandatory. An ASSIGNED-only Manager profile cannot edit another participant's Task details. New split action keys remain future catalog work, not newly exposed enum values.

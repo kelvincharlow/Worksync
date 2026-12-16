@@ -1,0 +1,20 @@
+@page "/projects/setup"
+@attribute [Authorize(Policy="ActiveUser")]
+@using Worksync.Frontend.Models.Projects.Api
+@using Worksync.Frontend.Services.Projects
+@inject ProjectSetupApiService Api
+<PageTitle>Project setup · WorkSync</PageTitle>
+<section class="ws-page"><header class="ws-page-header"><div><h1>Project setup</h1><p>Temporary setup assignments are separate from project membership.</p></div><a href="/projects">My Projects</a></header>
+@if(_error is not null){<MudAlert Severity="Severity.Error">@_error</MudAlert>}
+<button type="button" disabled="@_busy" @onclick="Load">Refresh assignments</button>
+@if(_busy){<p role="status">Loading assignments…</p>}
+else if(_rows.Count==0){<p>No pending projects are currently assigned to you.</p>}
+else{<table class="ws-table"><thead><tr><th>Project</th><th>Status</th><th>Owner</th><th>Action</th></tr></thead><tbody>@foreach(var row in _rows){<tr><td>@row.Name</td><td>@row.Status</td><td>@row.OwnerAssignment.Replace("_"," ")</td><td><a href="@($"/projects/new?projectId={Uri.EscapeDataString(row.ProjectId)}")">Resume setup</a></td></tr>}</tbody></table>}
+<div><button type="button" disabled="@(_busy||_page==0)" @onclick="Previous">Previous</button><span>Page @(_page+1) · @_total assignments</span><button type="button" disabled="@(_busy||((long)_page+1)*100>=_total)" @onclick="Next">Next</button></div>
+</section>
+@code{
+    private List<SetupAssignment> _rows=[];private bool _busy;private string? _error;private int _page;private long _total;
+    protected override Task OnInitializedAsync()=>Load();
+    private async Task Load(){if(_busy)return;_busy=true;try{var result=(await Api.Assignments(_page)).Result;_rows=result.IsSuccess?result.Data?.Content??[]:[];_total=result.Data?.TotalElements??0;_error=result.ErrorMessage;}finally{_busy=false;}}
+    private async Task Previous(){_page--;await Load();}private async Task Next(){_page++;await Load();}
+}

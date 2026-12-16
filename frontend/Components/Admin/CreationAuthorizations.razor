@@ -1,0 +1,47 @@
+@using Worksync.Frontend.Services.Projects
+@using Worksync.Frontend.Models.Projects.Api
+@inject ProjectSetupApiService Api
+<section class="pa-3" aria-label="Project creation authorizations"><h3>Project creation authorizations</h3><p>Structured access controls creation only. It does not appoint an Owner or permanent member.</p>
+@if(_error is not null){<MudAlert Severity="Severity.Error">@_error</MudAlert>}
+@if(_notice is not null){<p role="status">@_notice</p>}
+<button type="button" disabled="@_busy" @onclick="Load">Refresh authorizations</button>
+<ul>@foreach(var grant in _grants){<li @key="grant.Id"><strong>@grant.Extent.Replace("_"," ")</strong> · @grant.Mode · @grant.Status · expires @grant.ExpiresAt.ToLocalTime().ToString("g")
+@if(grant.Status is "AVAILABLE" or "ACTIVE"){<button type="button" disabled="@_busy" @onclick="()=>Select(grant)">Manage</button>}
+</li>}</ul>
+@if(_selected is {} selected)
+{
+    <h4>Manage authorization</h4><p>@selected.Extent · @selected.Mode</p><label>New expiry (local time)<input type="datetime-local" @bind="_revisedExpiry" /></label><label>Audit reason<input maxlength="1000" @bind="_revisionReason" @bind:event="oninput" /></label><label><input type="checkbox" @bind="_revoke" /> Revoke permanently</label><button type="button" disabled="@(_busy||string.IsNullOrWhiteSpace(_revisionReason))" @onclick="Revise">Save authorization change</button>
+}
+<details><summary>Issue authorization</summary><fieldset disabled="@(_busy||_issueKey is not null)"><label>Usage<select @bind="_mode"><option value="ONE_TIME">One project</option><option value="ONGOING">Ongoing until expiry</option></select></label><label>Extent<select @bind="_extent"><option value="FULL_SETUP">Full Setup</option><option value="LIMITED_CREATION">Limited Creation</option></select></label><label>Expiry (local time)<input type="datetime-local" @bind="_expiry" /></label><label>Audit reason<input maxlength="1000" @bind="_reason" @bind:event="oninput" /></label></fieldset><button type="button" disabled="@(_busy||string.IsNullOrWhiteSpace(_reason)||_expiry<=DateTime.Now)" @onclick="Issue">@(_issueKey is null?"Issue authorization":"Retry same issuance")</button></details>
+</section>
+@code{
+    [Parameter] public string UserId {get;set;}="";
+    private List<CreationAuthorization> _grants=[];private bool _busy,_revoke;private string? _error,_notice,_issueKey;private object? _issueBody;
+    private string _mode="ONE_TIME",_extent="FULL_SETUP",_reason="",_revisionReason="";
+    private DateTime _expiry=DateTime.Now.AddDays(7),_revisedExpiry;private CreationAuthorization? _selected;
+    protected override Task OnParametersSetAsync()=>Load();
+    private async Task Load(){if(_busy)return;_busy=true;try{var result=(await Api.History(UserId)).Result;_grants=result.Data??[];_error=result.ErrorMessage;_selected=null;}finally{_busy=false;}}
+    private void Select(CreationAuthorization grant){_selected=grant;_revisedExpiry=grant.ExpiresAt.LocalDateTime;_revoke=false;_revisionReason="";}
+    private async Task Issue()
+    {
+        if(_busy)return;_busy=true;_error=null;
+        try
+        {
+            _issueKey??=Guid.NewGuid().ToString();_issueBody??=new{mode=_mode,extent=_extent,expiresAt=new DateTimeOffset(_expiry).ToUniversalTime(),reason=_reason};
+            var result=await Api.Issue(UserId,_issueBody,_issueKey);
+            if(!result.Result.IsSuccess){_error=result.Result.ErrorMessage;return;}
+            _grants.RemoveAll(x=>x.Id==result.Result.Data!.Id);_grants.Add(result.Result.Data!);_issueKey=null;_issueBody=null;_reason="";_notice="Authorization issued.";
+        }finally{_busy=false;}
+    }
+    private async Task Revise()
+    {
+        if(_busy||_selected is null)return;_busy=true;_error=null;
+        try
+        {
+            object body=_revoke?new{revoked=true,reason=_revisionReason}:(object)new{expiresAt=new DateTimeOffset(_revisedExpiry).ToUniversalTime(),reason=_revisionReason};
+            var result=await Api.Revise(_selected.Id,body,$"\"{_selected.Revision}\"");
+            if(!result.Result.IsSuccess){_error=result.Result.StatusCode==412?"Authorization changed. Refresh the history before retrying.":result.Result.ErrorMessage;_selected=null;return;}
+            _grants.RemoveAll(x=>x.Id==result.Result.Data!.Id);_grants.Add(result.Result.Data!);_selected=null;_notice="Authorization updated.";
+        }finally{_busy=false;}
+    }
+}

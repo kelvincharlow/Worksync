@@ -98,7 +98,9 @@ public class SecurityConfig {
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 
         // 3. Explicit headers allowed from the browser
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        configuration.setAllowedHeaders(List.of(
+                "Authorization", "Content-Type", "Accept", "If-Match", "Idempotency-Key"));
+        configuration.setExposedHeaders(List.of("ETag", "Idempotency-Replayed"));
 
         // Tokens are sent explicitly in Authorization / JSON, not ambient browser cookies.
         configuration.setAllowCredentials(false);

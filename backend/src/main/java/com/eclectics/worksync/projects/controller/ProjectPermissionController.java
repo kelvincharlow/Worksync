@@ -18,7 +18,7 @@ public class ProjectPermissionController {
     private final ProjectPermissionService permissions;
     public ProjectPermissionController(ProjectPermissionService permissions) {this.permissions=permissions;}
     @GetMapping
-    @ApiResponse(responseCode="200",content=@Content(schema=@Schema(oneOf={ProjectPermissionsResponse.class,ViewerProjectPermissionsResponse.class})))
+    @ApiResponse(responseCode="200",content=@Content(schema=@Schema(oneOf={ProjectPermissionsResponse.class,ViewerProjectPermissionsResponse.class,ProjectLifecyclePermissionsResponse.class})))
     public Object get(@PathVariable UUID projectId,@AuthenticationPrincipal WorkSyncPrincipal principal) {
         if(principal==null || principal.userId()==null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         return permissions.get(projectId,principal.userId());

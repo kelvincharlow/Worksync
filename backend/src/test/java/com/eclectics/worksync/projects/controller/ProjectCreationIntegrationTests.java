@@ -1,33 +1,39 @@
 package com.eclectics.worksync.projects.controller;
 
 import com.eclectics.worksync.auth.service.JwtService;
-import com.eclectics.worksync.projects.dto.CreateProjectRequest;
-import com.eclectics.worksync.projects.repository.ProjectMemberRepository;
-import com.eclectics.worksync.projects.service.ProjectService;
-import com.eclectics.worksync.users.dto.*;
-import com.eclectics.worksync.users.entity.*;
-import com.eclectics.worksync.users.exception.OrganizationPermissionDeniedException;
+import com.eclectics.worksync.projects.dto.*;
+import com.eclectics.worksync.projects.exception.ProjectCreationSetupException;
+import com.eclectics.worksync.projects.exception.ProjectNotActiveException;
+import com.eclectics.worksync.projects.service.ProjectAccessService;
+import com.eclectics.worksync.projects.service.ProjectCreationSetupService;
+import com.eclectics.worksync.users.dto.CreateUserCommand;
+import com.eclectics.worksync.users.dto.UpdatePermissionsRequest;
+import com.eclectics.worksync.users.dto.UserResponse;
+import com.eclectics.worksync.users.entity.AccountStatus;
+import com.eclectics.worksync.users.entity.OrganizationPermission;
+import com.eclectics.worksync.users.entity.SystemRole;
 import com.eclectics.worksync.users.service.UserService;
-import java.util.*;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicBoolean;
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.*;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.*;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {"debug=false", "logging.level.org.springframework=WARN"})
@@ -38,238 +44,601 @@ class ProjectCreationIntegrationTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired UserService users;
     @Autowired JwtService jwt;
-    @Autowired ProjectService projects;
-    @Autowired PlatformTransactionManager manager;
-    @Autowired jakarta.persistence.EntityManager entityManager;
+    @Autowired ProjectCreationSetupService setup;
+    @Autowired ProjectAccessService access;
+    @Autowired PlatformTransactionManager transactionManager;
     @MockitoBean JavaMailSender sender;
-    @MockitoSpyBean ProjectMemberRepository members;
-    final OrganizationPermission permission = OrganizationPermission.PROJECT_CREATE;
-    CreateProjectRequest request() { return new CreateProjectRequest("Project", null, null, null, null, null, null, null); }
-    TransactionTemplate tx() {
-        var tx = new TransactionTemplate(manager);
-        tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        return tx;
-    }
-    @BeforeEach @AfterEach void cleanup() {
-        reset(members);
-        tx().executeWithoutResult(t -> {
-            for (String table : List.of("bug_verifications", "bug_details", "work_item_links", "work_items",
-                    "organization_permissions", "project_members", "projects", "refresh_tokens", "password_reset_tokens", "users")) {
+
+    @BeforeEach
+    @AfterEach
+    void cleanup() {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            for (String table : List.of("project_creation_idempotency", "project_setup_states",
+                    "project_creation_authorization_idempotency", "project_creation_authorizations",
+                    "bug_verifications", "bug_details", "work_item_history", "work_item_links", "work_items",
+                    "authorization_bundle_assignments", "authorization_policy_grants",
+                    "authorization_administration_grants", "authorization_policies",
+                    "project_workspace_preferences", "project_milestones",
+                    "project_enabled_views", "project_enabled_work_types", "project_members",
+                    "projects", "organization_permissions", "refresh_tokens", "password_reset_tokens", "users")) {
                 jdbc.update("DELETE FROM " + table);
             }
         });
     }
-    UserResponse fixture(SystemRole role, AccountStatus state) {
-        var u = users.createPendingUser(new CreateUserCommand("Test", "User", UUID.randomUUID()+"@example.com", "+254712345678", "fixture-hash"));
-        jdbc.update("UPDATE users SET role=?,status=? WHERE id=?", role.name(), state.name(), u.id());
-        return users.getUserById(u.id());
-    }
-    void grant(UUID user) {
-        var admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
-        users.updatePermissions(admin.id(), user, new UpdatePermissionsRequest(List.of(permission)));
-    }
-    void revoke(UUID user) {
-        var admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
-        users.updatePermissions(admin.id(), user, new UpdatePermissionsRequest(List.of()));
-    }
-    String bearer(UserResponse user) {
-        // Deliberately misleading claims: current database state must win.
-        return "Bearer " + jwt.generateToken(user.id().toString(), user.email(), "ADMIN", "ACTIVE", Set.of("PROJECT_CREATE"));
-    }
-    int count(String table) { return jdbc.queryForObject("SELECT count(*) FROM "+table, Integer.class); }
 
-    @Test void createsOwnerAndManagerAtomicallyUsingVerifiedIdentity() throws Exception {
-        var actor = fixture(SystemRole.USER, AccountStatus.ACTIVE); grant(actor.id());
-        mvc.perform(post("/api/v1/projects").header("Authorization", bearer(actor)).contentType("application/json")
-                .content("{\"name\":\"Delivery\",\"description\":\"Brief\",\"startDate\":\"2026-01-01\",\"dueDate\":\"2026-02-01\"}"))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.ownerUserId").value(actor.id().toString()))
-                .andExpect(jsonPath("$.creatorUserId").value(actor.id().toString()))
-                .andExpect(jsonPath("$.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.methodology").value("SIMPLE_TASKING"))
-                .andExpect(jsonPath("$.permissions.role").value("MANAGER"))
-                .andExpect(jsonPath("$.permissions.isOwner").value(true))
-                .andExpect(jsonPath("$.permissions.responsibility").hasJsonPath())
-                .andExpect(jsonPath("$.permissions.actions").value(org.hamcrest.Matchers.containsInAnyOrder("VIEW_INTERNAL_WORK","REPORT_BUG","VERIFY_DESIGNATED_BUG","CREATE_TASK","UPDATE_ASSIGNED_WORK","ASSIGN_WORK","TRIAGE_BUG","DESIGNATE_BUG_VERIFIER","VIEW_PROJECT","VIEW_PROJECT_TEAM","UPDATE_PROJECT_DETAILS","SELECT_ELIGIBLE_USERS","ADD_PROJECT_MEMBER","ADD_PROJECT_MANAGER","UPDATE_PROJECT_MEMBER","UPDATE_PROJECT_MANAGER","REMOVE_PROJECT_MEMBER","REMOVE_PROJECT_MANAGER","TRANSFER_PROJECT_OWNERSHIP","VIEW_PROJECT_CONFIGURATION","UPDATE_PROJECT_CONFIGURATION","VIEW_PROJECT_MILESTONES","CREATE_PROJECT_MILESTONE","UPDATE_PROJECT_MILESTONE","ARCHIVE_PROJECT")))
-                .andExpect(jsonPath("$.permissions.configuration.enabledViews").isEmpty())
-                .andExpect(jsonPath("$.permissions.configuration.enabledWorkTypes").value(org.hamcrest.Matchers.containsInAnyOrder("TASK","BUG")))
-                .andExpect(jsonPath("$.passwordHash").doesNotExist());
-        assertThat(count("projects")).isOne(); assertThat(count("project_members")).isOne();
-        assertThat(jdbc.queryForObject("SELECT role FROM project_members", String.class)).isEqualTo("MANAGER");
-        assertThat(jdbc.queryForObject("SELECT user_id FROM project_members", UUID.class)).isEqualTo(actor.id());
+    private UserResponse fixture(SystemRole role, AccountStatus status) {
+        UserResponse user = users.createPendingUser(new CreateUserCommand("Test", "User",
+                UUID.randomUUID() + "@example.com", "+254712345678", "fixture-hash"));
+        jdbc.update("UPDATE users SET role=?,status=? WHERE id=?", role.name(), status.name(), user.id());
+        return users.getUserById(user.id());
     }
-    @ParameterizedTest @EnumSource(SystemRole.class)
-    void roleWithoutGrantCannotCreate(SystemRole role) throws Exception {
-        var actor = fixture(role, AccountStatus.ACTIVE);
-        mvc.perform(post("/api/v1/projects").header("Authorization", bearer(actor)).contentType("application/json").content("{\"name\":\"Denied\"}"))
-                .andExpect(status().isForbidden());
-        assertThat(count("projects")).isZero();
+
+    private String bearer(UserResponse user) {
+        return "Bearer " + jwt.generateToken(user.id().toString(), user.email(),
+                "ADMIN", "ACTIVE", Set.of("PROJECT_CREATE"));
     }
-    @ParameterizedTest @EnumSource(value=AccountStatus.class, names="ACTIVE", mode=EnumSource.Mode.EXCLUDE)
-    void inactiveStoredGrantCannotCreate(AccountStatus state) throws Exception {
-        var actor = fixture(SystemRole.USER, AccountStatus.ACTIVE); grant(actor.id());
-        jdbc.update("UPDATE users SET status=? WHERE id=?", state.name(), actor.id());
-        mvc.perform(post("/api/v1/projects").header("Authorization", bearer(actor)).contentType("application/json").content("{\"name\":\"Denied\"}"))
-                .andExpect(status().is(state == AccountStatus.PENDING_APPROVAL ? 403 : 401));
-        assertThatThrownBy(() -> projects.createProject(actor.id(), request())).isInstanceOf(OrganizationPermissionDeniedException.class);
+
+    private UUID issue(UserResponse admin, UserResponse recipient, String mode, String extent) throws Exception {
+        String result = issueAction(admin, recipient, UUID.randomUUID(), mode, extent,
+                Instant.now().plusSeconds(3600)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return tools.jackson.databind.json.JsonMapper.builder().build()
+                .readTree(result).get("id").asString().transform(UUID::fromString);
     }
-    @Test void revocationDefeatsExistingJwt() throws Exception {
-        var actor = fixture(SystemRole.USER, AccountStatus.ACTIVE); grant(actor.id()); String token = bearer(actor);
-        revoke(actor.id());
-        mvc.perform(post("/api/v1/projects").header("Authorization", token).contentType("application/json").content("{\"name\":\"Denied\"}"))
-                .andExpect(status().isForbidden());
+
+    private ResultActions issueAction(UserResponse admin, UserResponse recipient, UUID key,
+            String mode, String extent, Instant expiresAt) throws Exception {
+        String body = """
+                {"mode":"%s","extent":"%s","expiresAt":"%s","reason":"P4 integration test"}
+                """.formatted(mode, extent, expiresAt);
+        return mvc.perform(post("/api/v1/admin/users/{userId}/project-creation-authorizations", recipient.id())
+                        .header("Authorization", bearer(admin))
+                        .header("Idempotency-Key", key)
+                        .contentType("application/json").content(body))
+                ;
     }
-    @Test void anonymousCannotCreate() throws Exception {
-        mvc.perform(post("/api/v1/projects").contentType("application/json").content("{\"name\":\"Denied\"}"))
-                .andExpect(status().isUnauthorized());
+
+    private ResultActions create(UserResponse actor, UUID authorization,
+            UUID key, String name) throws Exception {
+        return mvc.perform(post("/api/v1/projects")
+                        .header("Authorization", bearer(actor))
+                        .header("Idempotency-Key", key)
+                        .contentType("application/json")
+                        .content("""
+                                {"creationAuthorizationId":"%s","name":"%s"}
+                                """.formatted(authorization, name)));
     }
-    @ParameterizedTest @ValueSource(strings={"{}", "{\"name\":\" \"}", "{\"name\":null}", "{\"name\":\"A\",\"startDate\":\"2026-03-01\",\"dueDate\":\"2026-02-01\"}", "{\"name\":\"A\",\"ownerUserId\":\"00000000-0000-0000-0000-000000000001\"}", "{\"name\":\"A\",\"creatorUserId\":\"00000000-0000-0000-0000-000000000001\"}", "{\"name\":\"A\",\"role\":\"MANAGER\"}", "{\"name\":\"A\",\"extra\":true}", "{\"name\":\"A\",\"startDate\":\"invalid\"}"})
-    void invalidOrImpersonatingBodiesAreRejected(String body) throws Exception {
-        var actor = fixture(SystemRole.USER, AccountStatus.ACTIVE); grant(actor.id());
-        mvc.perform(post("/api/v1/projects").header("Authorization", bearer(actor)).contentType("application/json").content(body))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PROJECT_REQUEST"));
-        assertThat(count("projects")).isZero(); assertThat(count("project_members")).isZero();
+
+    private UUID projectId(String receipt) throws Exception {
+        return tools.jackson.databind.json.JsonMapper.builder().build()
+                .readTree(receipt).get("projectId").asString().transform(UUID::fromString);
     }
-    @Test void overlongNameIsRejected() throws Exception {
-        var actor = fixture(SystemRole.USER, AccountStatus.ACTIVE); grant(actor.id());
-        mvc.perform(post("/api/v1/projects").header("Authorization", bearer(actor)).contentType("application/json")
-                .content("{\"name\":\"" + "A".repeat(201) + "\"}"))
-                .andExpect(status().isBadRequest());
-        assertThat(count("projects")).isZero();
+
+    @Test
+    void receiptReflectsTerminalStateWithoutChangingOriginalIdempotentCreationResult() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse creator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, creator, "ONE_TIME", "LIMITED_CREATION");
+        UUID key = UUID.randomUUID();
+        String original = create(creator, grant, key, "Terminal receipt").andReturn().getResponse().getContentAsString();
+        UUID project = projectId(original);
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/cancellation", project)
+                .header("Authorization", bearer(admin)).header("If-Match", "\"1\"")
+                .contentType("application/json").content("{\"reason\":\"Receipt regression\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/projects/{projectId}/creation-receipt", project)
+                .header("Authorization", bearer(creator)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.operatorAssignment").value("EXPIRED"))
+                .andExpect(jsonPath("$.permittedNextAction").value("NONE"))
+                .andExpect(jsonPath("$.setupRevision").value(2));
+        create(creator, grant, key, "Terminal receipt").andExpect(status().isOk())
+                .andExpect(content().json(original));
     }
-    static java.util.stream.Stream<Arguments> invalidTextValues() {
-        return java.util.stream.Stream.of("name", "description", "requirements", "scope", "deliverables", "successCriteria")
-                .flatMap(field -> java.util.stream.Stream.of("123", "false", "null", "[]", "{}")
-                        .map(value -> Arguments.of(field, value)));
+
+    @Test
+    void ownerWhoIsAlsoSetupOperatorRetainsIndependentGovernanceActions() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse operator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UserResponse owner = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, operator, "ONE_TIME", "FULL_SETUP");
+        UUID project = projectId(create(operator, grant, UUID.randomUUID(), "Combined authorities")
+                .andReturn().getResponse().getContentAsString());
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/members", project)
+                .header("Authorization", bearer(operator)).header("If-Match", "\"1\"")
+                .contentType("application/json").content("{\"userId\":\""+owner.id()+"\",\"role\":\"MANAGER\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(put("/api/v1/admin/projects/{projectId}/owner", project)
+                .header("Authorization", bearer(admin)).contentType("application/json")
+                .content("{\"newOwnerUserId\":\""+owner.id()+"\",\"reason\":\"Approved Administrator Owner appointment\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/projects/{projectId}/setup/operator", project)
+                .header("Authorization", bearer(admin)).header("If-Match", "\"3\"")
+                .contentType("application/json").content("{\"userId\":\""+owner.id()+"\",\"reason\":\"Owner operates setup\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/projects/{projectId}/setup", project).header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowedActions", org.hamcrest.Matchers.hasItems("UPDATE_BASICS", "ASSIGN_OPERATOR", "CANCEL_SETUP")));
     }
-    @ParameterizedTest @MethodSource("invalidTextValues")
-    void textFieldsRejectNonStringsWithoutPersistence(String field, String value) throws Exception {
-        var actor = fixture(SystemRole.USER, AccountStatus.ACTIVE); grant(actor.id());
-        String body = field.equals("name") ? "{\"name\":" + value + "}"
-                : "{\"name\":\"Project\",\"" + field + "\":" + value + "}";
-        mvc.perform(post("/api/v1/projects").header("Authorization", bearer(actor))
-                .contentType("application/json").content(body))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PROJECT_REQUEST"));
-        assertThat(count("projects")).isZero(); assertThat(count("project_members")).isZero();
+
+    @Test
+    void fullSetupCreatesOwnerlessPendingProjectWithoutMembershipOrConfirmedMethodology() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse creator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, creator, "ONE_TIME", "FULL_SETUP");
+
+        String receipt = create(creator, grant, UUID.randomUUID(), "Pending").andReturn().getResponse().getContentAsString();
+        UUID projectId = projectId(receipt);
+
+        assertThat(jdbc.queryForObject("SELECT status FROM projects WHERE id=?", String.class, projectId))
+                .isEqualTo("PENDING_SETUP");
+        assertThat(jdbc.queryForObject("SELECT creator_user_id FROM projects WHERE id=?", UUID.class, projectId))
+                .isEqualTo(creator.id());
+        assertThat(jdbc.queryForObject("SELECT owner_user_id FROM projects WHERE id=?", UUID.class, projectId))
+                .isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM project_members WHERE project_id=?",
+                Integer.class, projectId)).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT operator_user_id FROM project_setup_states WHERE project_id=?
+                """, UUID.class, projectId)).isEqualTo(creator.id());
+        assertThat(jdbc.queryForObject("""
+                SELECT methodology_confirmed FROM project_setup_states WHERE project_id=?
+                """, Boolean.class, projectId)).isFalse();
+        assertThat(jdbc.queryForObject("""
+                SELECT consumed_project_id FROM project_creation_authorizations WHERE id=?
+                """, UUID.class, grant)).isEqualTo(projectId);
+        assertThat(receipt).contains("\"status\":\"PENDING_SETUP\"", "\"setupRevision\":1",
+                "\"operatorAssignment\":\"ASSIGNED_TO_CREATOR\"", "\"ownerAssignment\":\"AWAITING_ADMIN\"");
     }
-    @Test void omittedOptionalTextAndNullDatesAreAccepted() throws Exception {
-        var actor = fixture(SystemRole.USER, AccountStatus.ACTIVE); grant(actor.id());
-        mvc.perform(post("/api/v1/projects").header("Authorization", bearer(actor)).contentType("application/json")
-                .content("{\"name\":\"Minimal\",\"startDate\":null,\"dueDate\":null}"))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.name").value("Minimal"));
-        assertThat(count("projects")).isOne(); assertThat(count("project_members")).isOne();
+
+    @Test
+    void limitedCreationWaitsForAdminAndDoesNotGrantCreatorSetupAccess() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse creator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, creator, "ONGOING", "LIMITED_CREATION");
+        UUID project = projectId(create(creator, grant, UUID.randomUUID(), "Limited")
+                .andReturn().getResponse().getContentAsString());
+
+        assertThat(jdbc.queryForObject("SELECT operator_user_id FROM project_setup_states WHERE project_id=?",
+                UUID.class, project)).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM project_members WHERE project_id=?",
+                Integer.class, project)).isZero();
+        mvc.perform(get("/api/v1/projects/{projectId}/setup", project)
+                        .header("Authorization", bearer(creator)))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/projects/setup-assignments").header("Authorization", bearer(creator)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content").isEmpty());
     }
-    @Test @SuppressWarnings("unchecked")
-    void allValidTextAndDatesReturnCompleteCreationResponseShape() throws Exception {
-        var actor = fixture(SystemRole.USER, AccountStatus.ACTIVE); grant(actor.id());
-        String json = mvc.perform(post("/api/v1/projects").header("Authorization", bearer(actor)).contentType("application/json")
-                .content("{\"name\":\"Project\",\"description\":\"\",\"requirements\":\"Requirements\",\"scope\":\"Scope\",\"deliverables\":\"Delivery\",\"successCriteria\":\"Success\",\"startDate\":\"2026-01-01\",\"dueDate\":\"2026-02-01\"}"))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        Map<String, Object> response = tools.jackson.databind.json.JsonMapper.builder().build().readValue(json, Map.class);
-        assertThat(response.keySet()).containsExactlyInAnyOrder("id", "creatorUserId", "ownerUserId", "name", "description",
-                "requirements", "scope", "deliverables", "successCriteria", "startDate", "dueDate", "status", "permissions", "createdAt", "updatedAt", "methodology");
-        assertThat(UUID.fromString((String) response.get("id"))).isNotNull();
-        assertThat(response.get("creatorUserId")).isEqualTo(actor.id().toString());
-        assertThat(response.get("ownerUserId")).isEqualTo(actor.id().toString());
-        assertThat(response).containsEntry("name", "Project").containsEntry("description", "")
-                .containsEntry("requirements", "Requirements").containsEntry("scope", "Scope")
-                .containsEntry("deliverables", "Delivery").containsEntry("successCriteria", "Success")
-                .containsEntry("status", "ACTIVE").containsEntry("startDate", "2026-01-01").containsEntry("dueDate", "2026-02-01");
-        assertThat(java.time.Instant.parse((String) response.get("createdAt"))).isNotNull();
-        assertThat(java.time.Instant.parse((String) response.get("updatedAt"))).isNotNull();
-        Map<String, Object> permissions = (Map<String, Object>) response.get("permissions");
-        assertThat(permissions.keySet()).containsExactlyInAnyOrder("role", "responsibility", "isOwner", "actions", "configuration");
-        assertThat(permissions).containsEntry("role", "MANAGER").containsEntry("responsibility", null)
-                .containsEntry("isOwner", true);
-        assertThat((List<String>) permissions.get("actions")).containsExactlyInAnyOrder("VERIFY_DESIGNATED_BUG","VIEW_INTERNAL_WORK","CREATE_TASK","UPDATE_ASSIGNED_WORK","ASSIGN_WORK","REPORT_BUG","TRIAGE_BUG","DESIGNATE_BUG_VERIFIER","VIEW_PROJECT","VIEW_PROJECT_TEAM","UPDATE_PROJECT_DETAILS","SELECT_ELIGIBLE_USERS","ADD_PROJECT_MEMBER","ADD_PROJECT_MANAGER","UPDATE_PROJECT_MEMBER","UPDATE_PROJECT_MANAGER","REMOVE_PROJECT_MEMBER","REMOVE_PROJECT_MANAGER","TRANSFER_PROJECT_OWNERSHIP","VIEW_PROJECT_CONFIGURATION","UPDATE_PROJECT_CONFIGURATION","VIEW_PROJECT_MILESTONES","CREATE_PROJECT_MILESTONE","UPDATE_PROJECT_MILESTONE","ARCHIVE_PROJECT");
-        assertThat((Map<String, Object>) permissions.get("configuration"))
-                .containsOnlyKeys("enabledViews", "enabledWorkTypes")
-                .containsEntry("enabledViews", List.of()).containsEntry("enabledWorkTypes", List.of("BUG","TASK"));
+
+    @Test
+    void legacyProjectCreateGrantDoesNotAuthorizeTheNewCreationFlow() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse creator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        users.updatePermissions(admin.id(), creator.id(),
+                new UpdatePermissionsRequest(List.of(OrganizationPermission.PROJECT_CREATE)));
+
+        mvc.perform(post("/api/v1/projects").header("Authorization", bearer(creator))
+                        .header("Idempotency-Key", UUID.randomUUID()).contentType("application/json")
+                        .content("""
+                                {"creationAuthorizationId":"%s","name":"Denied"}
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CREATION_AUTHORIZATION_NOT_FOUND"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM projects", Integer.class)).isZero();
     }
-    @ParameterizedTest
-    @ValueSource(strings={"null", "0", "true", "false", "[]", "{}", "[\"SIMPLE_TASKING\"]",
-            "\"AGILE_PLANNING\"", "\"UNKNOWN\"", "\"simple_tasking\"", "\" SIMPLE_TASKING\"", "\"\""})
-    void invalidMethodologyNeverCreatesProjectOrMembership(String methodology) throws Exception {
-        var actor=fixture(SystemRole.USER,AccountStatus.ACTIVE); grant(actor.id());
-        mvc.perform(post("/api/v1/projects").header("Authorization",bearer(actor)).contentType("application/json")
-                .content("{\"name\":\"Strict\",\"methodology\":"+methodology+"}"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PROJECT_REQUEST"))
-                .andExpect(jsonPath("$.message").value("Invalid project request"));
-        assertThat(count("projects")).isZero(); assertThat(count("project_members")).isZero();
+
+    @Test
+    void projectCreationIdempotencyReplaysTheSafeReceiptAndRejectsChangedPayload() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse creator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, creator, "ONE_TIME", "FULL_SETUP");
+        UUID key = UUID.randomUUID();
+
+        var first = create(creator, grant, key, "Replay")
+                .andExpect(status().isCreated()).andReturn();
+        var replay = create(creator, grant, key, "Replay")
+                .andExpect(status().isOk()).andExpect(header().string("Idempotency-Replayed", "true"))
+                .andReturn();
+        assertThat(replay.getResponse().getContentAsString()).isEqualTo(first.getResponse().getContentAsString());
+        create(creator, grant, key, "Different").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM projects", Integer.class)).isOne();
     }
-    @Test void explicitSimpleTaskingIsPersistedAndReturned() throws Exception {
-        var actor=fixture(SystemRole.USER,AccountStatus.ACTIVE); grant(actor.id());
-        mvc.perform(post("/api/v1/projects").header("Authorization",bearer(actor)).contentType("application/json")
-                .content("{\"name\":\"Simple\",\"methodology\":\"SIMPLE_TASKING\"}"))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.methodology").value("SIMPLE_TASKING"));
-        assertThat(jdbc.queryForObject("SELECT methodology FROM projects",String.class)).isEqualTo("SIMPLE_TASKING");
+
+    @Test
+    void authorizationIssuanceIdempotencyReplaysAndRejectsDifferentPayload() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse recipient = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID key = UUID.randomUUID();
+        Instant expiry = Instant.now().plusSeconds(3600);
+
+        var first = issueAction(admin, recipient, key, "ONGOING", "FULL_SETUP", expiry)
+                .andExpect(status().isCreated()).andReturn();
+        var replay = issueAction(admin, recipient, key, "ONGOING", "FULL_SETUP", expiry)
+                .andExpect(status().isOk()).andExpect(header().string("Idempotency-Replayed", "true"))
+                .andReturn();
+        assertThat(replay.getResponse().getContentAsString()).isEqualTo(first.getResponse().getContentAsString());
+        issueAction(admin, recipient, key, "ONE_TIME", "FULL_SETUP", expiry)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM project_creation_authorizations", Integer.class)).isOne();
     }
-    @Test void deferredOwnerConstraintFailureAtCommitRollsBackBothInserts() throws Exception {
-        var actor = fixture(SystemRole.USER, AccountStatus.ACTIVE); grant(actor.id());
-        var reachedEndOfMembershipWrite = new AtomicBoolean(false);
-        doAnswer(call -> {
-            com.eclectics.worksync.projects.entity.ProjectMember member = call.getArgument(0);
-            // Repository proxy methods are abstract; use real JPA persistence in this fault injection.
-            entityManager.persist(member);
-            entityManager.flush();
-            // Real database violation: deferred FK allows deletion now but rejects outer commit.
-            jdbc.update("DELETE FROM project_members WHERE id=?", member.getId());
-            reachedEndOfMembershipWrite.set(true);
-            return member;
-        }).when(members).saveAndFlush(any());
-        mvc.perform(post("/api/v1/projects").header("Authorization", bearer(actor)).contentType("application/json")
-                .content("{\"name\":\"Deferred rollback\"}"))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROJECT_CREATION_CONFLICT"));
-        assertThat(reachedEndOfMembershipWrite).isTrue();
-        assertThat(count("projects")).isZero(); assertThat(count("project_members")).isZero();
+
+    @Test
+    void authorizationIssuanceReplayReturnsOriginalResultAfterExpiryAndRecipientDeactivation() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse recipient = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID key = UUID.randomUUID();
+        Instant expiry = Instant.now().plusSeconds(2);
+
+        var first = issueAction(admin, recipient, key, "ONGOING", "LIMITED_CREATION", expiry)
+                .andExpect(status().isCreated()).andReturn();
+        Thread.sleep(2200);
+        jdbc.update("UPDATE users SET status='BLOCKED' WHERE id=?", recipient.id());
+
+        var replay = issueAction(admin, recipient, key, "ONGOING", "LIMITED_CREATION", expiry)
+                .andExpect(status().isOk()).andExpect(header().string("Idempotency-Replayed", "true"))
+                .andReturn();
+        assertThat(replay.getResponse().getContentAsString()).isEqualTo(first.getResponse().getContentAsString());
+        issueAction(admin, recipient, UUID.randomUUID(), "ONGOING", "LIMITED_CREATION",
+                Instant.now().minusSeconds(1))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_CREATION_AUTHORIZATION_REQUEST"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM project_creation_authorizations",
+                Integer.class)).isOne();
     }
-    @Test void membershipFailureRollsBackProjectAndReturnsSafeConflict() throws Exception {
-        var actor = fixture(SystemRole.USER, AccountStatus.ACTIVE); grant(actor.id());
-        doThrow(new org.springframework.dao.DataIntegrityViolationException("private SQL details"))
-                .when(members).saveAndFlush(any());
-        mvc.perform(post("/api/v1/projects").header("Authorization", bearer(actor)).contentType("application/json").content("{\"name\":\"Rollback\"}"))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROJECT_CREATION_CONFLICT"))
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("private SQL"))));
-        assertThat(count("projects")).isZero(); assertThat(count("project_members")).isZero();
+
+    @Test
+    void revokedAuthorizationCannotCreateAndRequiresCurrentRevision() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse creator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, creator, "ONE_TIME", "FULL_SETUP");
+
+        mvc.perform(patch("/api/v1/admin/project-creation-authorizations/{id}", grant)
+                        .header("Authorization", bearer(admin)).header("If-Match", "\"1\"")
+                        .contentType("application/json").content("{\"revoked\":true,\"reason\":\"Revoked\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REVOKED"))
+                .andExpect(header().string("ETag", "\"2\""));
+        mvc.perform(patch("/api/v1/admin/project-creation-authorizations/{id}", grant)
+                        .header("Authorization", bearer(admin)).header("If-Match", "\"1\"")
+                        .contentType("application/json").content("{\"revoked\":true,\"reason\":\"Stale\"}"))
+                .andExpect(status().isPreconditionFailed());
+        create(creator, grant, UUID.randomUUID(), "Revoked")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CREATION_AUTHORIZATION_UNAVAILABLE"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM projects", Integer.class)).isZero();
     }
-    @Test void creationHoldsPermissionLockUntilOuterCommit() throws Exception {
-        var actor = fixture(SystemRole.USER, AccountStatus.ACTIVE); grant(actor.id());
-        var admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
-        var inserted = new CountDownLatch(1); var release = new CountDownLatch(1); var revoking = new CountDownLatch(1);
-        var revoked = new AtomicBoolean(false);
+
+    @Test
+    void oneTimeAuthorizationCanBeConsumedByOnlyOneConcurrentCreation() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse creator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, creator, "ONE_TIME", "FULL_SETUP");
+        var start = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var creation = pool.submit(() -> tx().execute(t -> {
-                var result = projects.createProject(actor.id(), request()); inserted.countDown(); await(release); return result;
-            }));
-            await(inserted);
-            var revocation = pool.submit(() -> { revoking.countDown(); users.updatePermissions(admin.id(), actor.id(), new UpdatePermissionsRequest(List.of())); revoked.set(true); });
-            await(revoking);
-            try { assertThatThrownBy(() -> revocation.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class); }
-            finally { release.countDown(); }
-            creation.get(10, TimeUnit.SECONDS); revocation.get(10, TimeUnit.SECONDS);
-            assertThat(revoked).isTrue(); assertThat(count("projects")).isOne();
-            assertThatThrownBy(() -> projects.createProject(actor.id(), request())).isInstanceOf(OrganizationPermissionDeniedException.class);
-        } finally { release.countDown(); }
+            var one = pool.submit(() -> createDirect(start, creator.id(), grant, UUID.randomUUID(), "Concurrent A"));
+            var two = pool.submit(() -> createDirect(start, creator.id(), grant, UUID.randomUUID(), "Concurrent B"));
+            start.countDown();
+            List<Object> results = List.of(one.get(15, TimeUnit.SECONDS), two.get(15, TimeUnit.SECONDS));
+            assertThat(results.stream().filter(ProjectCreationSetupService.CreationResult.class::isInstance)).hasSize(1);
+            assertThat(results.stream().filter(ProjectCreationSetupException.class::isInstance)).hasSize(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM projects", Integer.class)).isOne();
+        }
     }
-    @Test void revocationWinningLockPreventsWaitingCreation() throws Exception {
-        var actor = fixture(SystemRole.USER, AccountStatus.ACTIVE); grant(actor.id());
-        var admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
-        var held = new CountDownLatch(1); var release = new CountDownLatch(1); var starting = new CountDownLatch(1);
+
+    private Object createDirect(CountDownLatch start, UUID actor, UUID grant, UUID key, String name) {
+        try {
+            assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+            return setup.createPending(actor, key,
+                    new CreatePendingProjectRequest(grant, name, null, null, null, null, null, null, null));
+        } catch (ProjectCreationSetupException expected) {
+            return expected;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
+    }
+
+    @Test
+    void setupOperatorCannotSelfPromoteAndManagerLimitIsMonotonic() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse operator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UserResponse managerOne = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UserResponse managerTwo = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, operator, "ONE_TIME", "FULL_SETUP");
+        UUID project = projectId(create(operator, grant, UUID.randomUUID(), "Limited managers")
+                .andReturn().getResponse().getContentAsString());
+
+        mvc.perform(patch("/api/v1/admin/projects/{projectId}/setup-policy", project)
+                        .header("Authorization", bearer(admin)).header("If-Match", "\"1\"")
+                        .contentType("application/json")
+                        .content("""
+                                {"ownerMayReassignOperator":true,"managerAppointmentLimit":1,"reason":"Limit test"}
+                                """))
+                .andExpect(status().isOk()).andExpect(header().string("ETag", "\"2\""));
+
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/members", project)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"2\"")
+                        .contentType("application/json")
+                        .content("""
+                                {"userId":"%s","role":"MANAGER"}
+                                """.formatted(operator.id())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SETUP_SELF_PROMOTION_FORBIDDEN"));
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/members", project)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"2\"")
+                        .contentType("application/json")
+                        .content("""
+                                {"userId":"%s","role":"MANAGER"}
+                                """.formatted(managerOne.id())))
+                .andExpect(status().isCreated()).andExpect(header().string("ETag", "\"3\""));
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/members", project)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"3\"")
+                        .contentType("application/json")
+                        .content("""
+                                {"userId":"%s","role":"MANAGER"}
+                                """.formatted(managerTwo.id())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SETUP_MANAGER_APPOINTMENT_LIMIT_REACHED"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM project_members WHERE project_id=?",
+                Integer.class, project)).isOne();
+        assertThat(jdbc.queryForObject("SELECT manager_appointments_used FROM project_setup_states WHERE project_id=?",
+                Integer.class, project)).isOne();
+    }
+
+    @Test
+    void setupOperatorMayExplicitlyAssignThemselfMemberOrViewerParticipation() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse operator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, operator, "ONGOING", "FULL_SETUP");
+        UUID memberProject = projectId(create(operator, grant, UUID.randomUUID(), "Self member")
+                .andReturn().getResponse().getContentAsString());
+        UUID viewerProject = projectId(create(operator, grant, UUID.randomUUID(), "Self viewer")
+                .andReturn().getResponse().getContentAsString());
+
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/members", memberProject)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"1\"")
+                        .contentType("application/json")
+                        .content("""
+                                {"userId":"%s","role":"MEMBER","responsibility":"DEVELOPER"}
+                                """.formatted(operator.id())))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.role").value("MEMBER"));
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/members", viewerProject)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"1\"")
+                        .contentType("application/json")
+                        .content("""
+                                {"userId":"%s","role":"VIEWER"}
+                                """.formatted(operator.id())))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.role").value("VIEWER"));
+
+        assertThat(jdbc.queryForObject("""
+                SELECT responsibility FROM project_members WHERE project_id=? AND user_id=?
+                """, String.class, memberProject, operator.id())).isEqualTo("DEVELOPER");
+        assertThat(jdbc.queryForObject("""
+                SELECT role FROM project_members WHERE project_id=? AND user_id=?
+                """, String.class, viewerProject, operator.id())).isEqualTo("VIEWER");
+    }
+
+    @Test
+    void limitedOperatorAssignmentCanBeReassignedAndInvalidatesPreviousOperator() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse creator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UserResponse operatorOne = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UserResponse operatorTwo = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, creator, "ONGOING", "LIMITED_CREATION");
+        UUID project = projectId(create(creator, grant, UUID.randomUUID(), "Delegated")
+                .andReturn().getResponse().getContentAsString());
+
+        mvc.perform(put("/api/v1/projects/{projectId}/setup/operator", project)
+                        .header("Authorization", bearer(admin)).header("If-Match", "\"1\"")
+                        .contentType("application/json")
+                        .content("""
+                                {"userId":"%s","reason":"Initial assignment"}
+                                """.formatted(operatorOne.id())))
+                .andExpect(status().isOk()).andExpect(header().string("ETag", "\"2\""));
+        mvc.perform(put("/api/v1/projects/{projectId}/setup/operator", project)
+                        .header("Authorization", bearer(admin)).header("If-Match", "\"2\"")
+                        .contentType("application/json")
+                        .content("""
+                                {"userId":"%s","reason":"Reassignment"}
+                                """.formatted(operatorTwo.id())))
+                .andExpect(status().isOk()).andExpect(header().string("ETag", "\"3\""));
+        mvc.perform(get("/api/v1/projects/{projectId}/setup", project)
+                        .header("Authorization", bearer(operatorOne)))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/projects/{projectId}/setup", project)
+                        .header("Authorization", bearer(operatorTwo)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.operatorUserId").value(operatorTwo.id().toString()));
+        mvc.perform(get("/api/v1/projects/{projectId}/setup", project)
+                        .header("Authorization", bearer(creator)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void activationRequiresConfigurationAndOwnerAndExpiresTemporaryAuthority() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse operator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, operator, "ONE_TIME", "FULL_SETUP");
+        UUID project = projectId(create(operator, grant, UUID.randomUUID(), "Activation")
+                .andReturn().getResponse().getContentAsString());
+
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/activation", project)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"1\""))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SETUP_VALIDATION_FAILED"));
+
+        UserResponse owner = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/members", project)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"1\"")
+                        .contentType("application/json")
+                        .content("""
+                                {"userId":"%s","role":"MANAGER"}
+                                """.formatted(owner.id())))
+                .andExpect(status().isCreated()).andExpect(header().string("ETag", "\"2\""));
+        mvc.perform(put("/api/v1/admin/projects/{projectId}/owner", project)
+                        .header("Authorization", bearer(admin)).contentType("application/json")
+                        .content("""
+                                {"newOwnerUserId":"%s","reason":"Approved Administrator Owner appointment"}
+                                """.formatted(owner.id())))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/projects/{projectId}/setup/methodology", project)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"3\"")
+                        .contentType("application/json").content("{\"methodology\":\"SIMPLE_TASKING\"}"))
+                .andExpect(status().isOk()).andExpect(header().string("ETag", "\"4\""));
+        mvc.perform(put("/api/v1/projects/{projectId}/setup/configuration", project)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"4\"")
+                        .contentType("application/json")
+                        .content("{\"workTypes\":[\"TASK\",\"BUG\"],\"views\":[]}"))
+                .andExpect(status().isOk()).andExpect(header().string("ETag", "\"5\""));
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/activation", project)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"5\""))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(header().string("ETag", "\"6\""));
+
+        assertThat(jdbc.queryForObject("SELECT status FROM projects WHERE id=?", String.class, project))
+                .isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("SELECT operator_user_id FROM project_setup_states WHERE project_id=?",
+                UUID.class, project)).isNull();
+        assertThat(jdbc.queryForObject("SELECT owner_user_id FROM projects WHERE id=?", UUID.class, project))
+                .isEqualTo(owner.id());
+    }
+
+    @Test
+    void activationAndCancellationRaceHasOneTerminalOutcomeAndExpiresAuthority() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse operator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UserResponse owner = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, operator, "ONE_TIME", "FULL_SETUP");
+        UUID project = projectId(create(operator, grant, UUID.randomUUID(), "Race")
+                .andReturn().getResponse().getContentAsString());
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/members", project)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"1\"")
+                        .contentType("application/json")
+                        .content("""
+                                {"userId":"%s","role":"MANAGER"}
+                                """.formatted(owner.id())))
+                .andExpect(status().isCreated());
+        mvc.perform(put("/api/v1/admin/projects/{projectId}/owner", project)
+                        .header("Authorization", bearer(admin)).contentType("application/json")
+                        .content("""
+                                {"newOwnerUserId":"%s","reason":"Approved Administrator Owner appointment"}
+                                """.formatted(owner.id())))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/projects/{projectId}/setup/methodology", project)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"3\"")
+                        .contentType("application/json").content("{\"methodology\":\"SIMPLE_TASKING\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/projects/{projectId}/setup/configuration", project)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"4\"")
+                        .contentType("application/json").content("{\"workTypes\":[\"TASK\",\"BUG\"]}"))
+                .andExpect(status().isOk());
+
+        var start = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var revocation = pool.submit(() -> tx().executeWithoutResult(t -> {
-                users.updatePermissions(admin.id(), actor.id(), new UpdatePermissionsRequest(List.of())); held.countDown(); await(release);
-            }));
-            await(held);
-            var creation = pool.submit(() -> { starting.countDown(); return projects.createProject(actor.id(), request()); });
-            await(starting);
-            try { assertThatThrownBy(() -> creation.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class); }
-            finally { release.countDown(); }
-            revocation.get(10, TimeUnit.SECONDS);
-            assertThatThrownBy(() -> creation.get(10, TimeUnit.SECONDS)).hasCauseInstanceOf(OrganizationPermissionDeniedException.class);
-            assertThat(count("projects")).isZero(); assertThat(count("project_members")).isZero();
-        } finally { release.countDown(); }
+            var activation = pool.submit(() -> raceCall(start,
+                    () -> setup.activate(operator.id(), project, 5)));
+            var cancellation = pool.submit(() -> raceCall(start,
+                    () -> setup.cancel(admin.id(), project, 5,
+                            new com.eclectics.worksync.projects.dto.CancelProjectSetupRequest("Race cancellation"))));
+            start.countDown();
+            Object activated = activation.get(15, TimeUnit.SECONDS);
+            Object cancelled = cancellation.get(15, TimeUnit.SECONDS);
+            assertThat(List.of(activated, cancelled).stream()
+                    .filter(ProjectSetupResponse.class::isInstance)).hasSize(1);
+            assertThat(List.of(activated, cancelled).stream()
+                    .filter(ProjectCreationSetupException.class::isInstance)).hasSize(1);
+        }
+        assertThat(jdbc.queryForObject("SELECT status FROM projects WHERE id=?", String.class, project))
+                .isIn("ACTIVE", "CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT operator_user_id FROM project_setup_states WHERE project_id=?",
+                UUID.class, project)).isNull();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM authorization_governance_audit WHERE project_id=?
+                  AND event IN ('PROJECT_SETUP_ACTIVATED','PROJECT_SETUP_CANCELLED')
+                """, Integer.class, project)).isOne();
     }
-    static void await(CountDownLatch latch) {
-        try { assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue(); }
-        catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); }
+
+    private Object raceCall(CountDownLatch start, java.util.concurrent.Callable<ProjectSetupResponse> operation) {
+        try {
+            assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+            return operation.call();
+        } catch (ProjectCreationSetupException expected) {
+            return expected;
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    @Test
+    void cancellationExpiresSetupAuthorityAndPendingProjectsRemainNotWritable() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse operator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, operator, "ONE_TIME", "FULL_SETUP");
+        UUID project = projectId(create(operator, grant, UUID.randomUUID(), "Cancelled")
+                .andReturn().getResponse().getContentAsString());
+
+        assertThatThrownBy(() -> access.requireWritable(project)).isInstanceOf(ProjectNotActiveException.class);
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/cancellation", project)
+                        .header("Authorization", bearer(admin)).header("If-Match", "\"1\"")
+                        .contentType("application/json").content("{\"reason\":\"No longer required\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(header().string("ETag", "\"2\""));
+        assertThat(jdbc.queryForObject("SELECT operator_user_id FROM project_setup_states WHERE project_id=?",
+                UUID.class, project)).isNull();
+        assertThat(jdbc.queryForObject("SELECT status FROM projects WHERE id=?", String.class, project))
+                .isEqualTo("CANCELLED");
+        assertThatThrownBy(() -> access.requireWritable(project)).isInstanceOf(ProjectNotActiveException.class);
+    }
+
+    @Test
+    void designatedOwnerCanCancelPendingSetup() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse operator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UserResponse owner = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, operator, "ONE_TIME", "FULL_SETUP");
+        UUID project = projectId(create(operator, grant, UUID.randomUUID(), "Owner cancellation")
+                .andReturn().getResponse().getContentAsString());
+
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/members", project)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"1\"")
+                        .contentType("application/json")
+                        .content("""
+                                {"userId":"%s","role":"MANAGER"}
+                                """.formatted(owner.id())))
+                .andExpect(status().isCreated());
+        mvc.perform(put("/api/v1/admin/projects/{projectId}/owner", project)
+                        .header("Authorization", bearer(admin)).contentType("application/json")
+                        .content("""
+                                {"newOwnerUserId":"%s","reason":"Approved Administrator Owner appointment"}
+                                """.formatted(owner.id())))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/api/v1/projects/{projectId}/setup/cancellation", project)
+                        .header("Authorization", bearer(owner)).header("If-Match", "\"3\"")
+                        .contentType("application/json").content("{\"reason\":\"Owner cancellation\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(header().string("ETag", "\"4\""));
+        assertThat(jdbc.queryForObject("SELECT status FROM projects WHERE id=?", String.class, project))
+                .isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void setupMutationsRequireIfMatchAndStaleRevisionsDoNotChangeState() throws Exception {
+        UserResponse admin = fixture(SystemRole.ADMIN, AccountStatus.ACTIVE);
+        UserResponse operator = fixture(SystemRole.USER, AccountStatus.ACTIVE);
+        UUID grant = issue(admin, operator, "ONGOING", "FULL_SETUP");
+        UUID project = projectId(create(operator, grant, UUID.randomUUID(), "Revision")
+                .andReturn().getResponse().getContentAsString());
+
+        mvc.perform(put("/api/v1/projects/{projectId}/setup/methodology", project)
+                        .header("Authorization", bearer(operator)).contentType("application/json")
+                        .content("{\"methodology\":\"SIMPLE_TASKING\"}"))
+                .andExpect(status().isPreconditionRequired())
+                .andExpect(jsonPath("$.code").value("SETUP_PRECONDITION_REQUIRED"));
+        mvc.perform(put("/api/v1/projects/{projectId}/setup/methodology", project)
+                        .header("Authorization", bearer(operator)).header("If-Match", "\"99\"")
+                        .contentType("application/json").content("{\"methodology\":\"SIMPLE_TASKING\"}"))
+                .andExpect(status().isPreconditionFailed());
+        assertThat(jdbc.queryForObject("SELECT setup_revision FROM project_setup_states WHERE project_id=?",
+                Long.class, project)).isEqualTo(1L);
     }
 }

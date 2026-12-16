@@ -21,6 +21,8 @@ public class ProjectApiService
         _logger = logger;
     }
 
+    public Task<ApiResult<List<CreationAuthorization>>> GetCreationAuthorizationsAsync()=>GetAsync<List<CreationAuthorization>>("projects/creation-authorizations/me");
+
     public Task<ApiResult<ProjectOverviewApiResponse>> GetOverviewAsync(string projectId)
         => GetAsync<ProjectOverviewApiResponse>($"projects/{Uri.EscapeDataString(projectId)}/overview");
 

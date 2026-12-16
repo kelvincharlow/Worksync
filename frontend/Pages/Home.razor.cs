@@ -67,7 +67,8 @@ public partial class Home : IDisposable
     {
         if (_isLoading || _disposed || _errorMessage is not null) return;
         var generation = _progressGeneration;
-        var visible = PageProjects.Where(p => p.CurrentUserRole != ProjectRole.VIEWER &&
+        var visible = PageProjects.Where(p => !IsLifecycleRestricted(p.Status) &&
+            p.CurrentUserRole != ProjectRole.VIEWER &&
             !_progress.ContainsKey(p.Id) && !_progressPending.Contains(p.Id)).ToList();
         foreach (var project in visible) _progressPending.Add(project.Id);
         await Task.WhenAll(visible.Select(async project =>
@@ -185,7 +186,8 @@ public partial class Home : IDisposable
         if (_openingProjectId is not null || string.IsNullOrWhiteSpace(projectId))
             return;
 
-        if (ProjectContext.IsSetupProject(projectId)) { Navigation.NavigateTo("/projects/new"); return; }
+        if(ProjectContext.AccessibleProjects.FirstOrDefault(p=>p.Id==projectId)?.Status==ProjectStatus.PENDING_SETUP){Navigation.NavigateTo($"/projects/{Uri.EscapeDataString(projectId)}/setup-governance");return;}
+        if (ProjectContext.IsSetupProject(projectId)) { Navigation.NavigateTo($"/projects/new?projectId={Uri.EscapeDataString(projectId)}"); return; }
         _errorMessage = null;
         _openingProjectId=projectId;
 
@@ -217,9 +219,30 @@ public partial class Home : IDisposable
         {
             ProjectStatus.ACTIVE => "ws-status-active",
             ProjectStatus.ARCHIVED => "ws-status-archived",
+            ProjectStatus.PENDING_SETUP => "ws-status-pending",
+            ProjectStatus.CANCELLED => "ws-status-cancelled",
             _ => string.Empty
         };
     }
+
+    private static bool IsLifecycleRestricted(ProjectStatus status) =>
+        status is ProjectStatus.PENDING_SETUP or ProjectStatus.CANCELLED;
+
+    private static string ProjectStatusLabel(ProjectStatus status) => status switch
+    {
+        ProjectStatus.ACTIVE => "Active",
+        ProjectStatus.ARCHIVED => "Archived",
+        ProjectStatus.PENDING_SETUP => "Pending setup",
+        ProjectStatus.CANCELLED => "Cancelled",
+        _ => status.ToString()
+    };
+
+    private string WorkspaceActionLabel(ProjectSummary project) =>
+        IsLifecycleRestricted(project.Status)
+            ? ProjectStatusLabel(project.Status)
+            : ProjectContext.IsSetupProject(project.Id)
+                ? "Resume setup"
+                : "Open workspace";
 
     private static string ParticipantLabel(ProjectSummary project) => project.CurrentUserRole == ProjectRole.MEMBER
         ? project.CurrentUserResponsibility switch { ProjectResponsibility.TECHNICAL_LEAD=>"Technical Lead",ProjectResponsibility.DEVELOPER=>"Developer",ProjectResponsibility.QA_TESTER=>"QA Tester",_=>"Member" }

@@ -19,4 +19,11 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
     Optional<com.eclectics.worksync.projects.dto.ProjectMemberAccess> findCurrentAccess(
             @org.springframework.data.repository.query.Param("project") UUID project,
             @org.springframework.data.repository.query.Param("actor") UUID actor);
+    @org.springframework.data.jpa.repository.Query("""
+        select new com.eclectics.worksync.projects.dto.ProjectMemberAccess(p.id,m.userId,m.role,m.responsibility,
+            case when p.ownerUserId=m.userId then true else false end,p.status)
+        from Project p join ProjectMember m on m.projectId=p.id where p.id=:project
+        """)
+    java.util.List<com.eclectics.worksync.projects.dto.ProjectMemberAccess> findAllCurrentAccess(
+        @org.springframework.data.repository.query.Param("project") UUID project);
 }

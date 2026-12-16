@@ -73,7 +73,7 @@ public class UserApiService
     // PATCH /api/v1/admin/users/{userId}/reject
     public Task<ApiResult<UserRecord>> RejectUserAsync(string userId, string? reason = null)
     {
-        var cleanReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        var cleanReason = reason?.Trim() ?? string.Empty;
         var body = new ReasonRequest { Reason = cleanReason };
 
         return SendJsonAsync<UserRecord>(
@@ -103,7 +103,8 @@ public class UserApiService
     // Replaces the user's complete organization permissions collection.
     public Task<ApiResult<UserRecord>> UpdateUserPermissionsAsync(
         string userId,
-        List<string> permissions)
+        List<string> permissions,
+        string reason)
     {
         var body = new UpdatePermissionsRequest
         {
@@ -111,7 +112,8 @@ public class UserApiService
                 .Where(permission => !string.IsNullOrWhiteSpace(permission))
                 .Select(permission => permission.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList()
+                .ToList(),
+            Reason = reason.Trim()
         };
 
         return SendJsonAsync<UserRecord>(

@@ -66,18 +66,28 @@ class ProjectPermissionIntegrationTests {
         var actor=owner;ProjectRole role=label.equals("OWNER")?ProjectRole.MANAGER:ProjectRole.valueOf(label);
         boolean isOwner=label.equals("OWNER");
         if(!isOwner){actor=fixture(SystemRole.USER,AccountStatus.ACTIVE);teams.addMember(project,owner.id(),new AddProjectMemberRequest(actor.id(),role,responsibility));}
-        if(status==ProjectStatus.ARCHIVED)jdbc.update("UPDATE projects SET status='ARCHIVED' WHERE id=?",project);
+        if(status!=ProjectStatus.ACTIVE)jdbc.update("UPDATE projects SET status=? WHERE id=?",status.name(),project);
         String body=mvc.perform(get(path()).header("Authorization",token(actor))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value(role.name())).andExpect(jsonPath("$.isOwner").value(isOwner))
                 .andExpect(jsonPath("$.responsibility").hasJsonPath()).andReturn().getResponse().getContentAsString();
         Map<String,Object> result=tools.jackson.databind.json.JsonMapper.builder().build().readValue(body,Map.class);
         assertThat(result.get("responsibility")).isEqualTo(responsibility==null?null:responsibility.name());
+        if(status==ProjectStatus.PENDING_SETUP||status==ProjectStatus.CANCELLED){
+            assertThat(result.keySet()).containsExactlyInAnyOrder("role","responsibility","isOwner","actions");
+            assertThat((List<String>)result.get("actions")).containsExactly("VIEW_PROJECT");
+            assertThat(body).doesNotContain("configuration","enabledViews","enabledWorkTypes","ownerUserId","creatorUserId");
+            String detail=mvc.perform(get("/api/v1/projects/"+project).header("Authorization",token(actor))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value(status.name())).andExpect(jsonPath("$.ownerUserId").doesNotExist())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(detail).doesNotContain("Private brief","description","permissions","configuration");
+            return;
+        }
         Set<String> expected=new HashSet<>(Set.of("VIEW_PROJECT"));
         if(role!=ProjectRole.VIEWER)expected.addAll(Set.of("VIEW_PROJECT_TEAM","VIEW_PROJECT_CONFIGURATION","VIEW_PROJECT_MILESTONES"));
         if(role==ProjectRole.MEMBER){expected.add("VIEW_PROJECT_PREFERENCES");if(status==ProjectStatus.ACTIVE)expected.add("UPDATE_PROJECT_PREFERENCES");}
         if(status==ProjectStatus.ACTIVE && role==ProjectRole.MANAGER) {
             expected.addAll(Set.of("UPDATE_PROJECT_MEMBER","REMOVE_PROJECT_MEMBER","UPDATE_PROJECT_DETAILS","SELECT_ELIGIBLE_USERS","ADD_PROJECT_MEMBER","UPDATE_PROJECT_CONFIGURATION","CREATE_PROJECT_MILESTONE","UPDATE_PROJECT_MILESTONE"));
-            if(isOwner)expected.addAll(Set.of("UPDATE_PROJECT_MANAGER","REMOVE_PROJECT_MANAGER","ADD_PROJECT_MANAGER","TRANSFER_PROJECT_OWNERSHIP","ARCHIVE_PROJECT"));
+            if(isOwner)expected.addAll(Set.of("UPDATE_PROJECT_MANAGER","REMOVE_PROJECT_MANAGER","ADD_PROJECT_MANAGER","ARCHIVE_PROJECT"));
         }
         if(role!=ProjectRole.VIEWER){
             expected.add("VIEW_INTERNAL_WORK");
@@ -104,6 +114,27 @@ class ProjectPermissionIntegrationTests {
             assertThat((List<String>)((Map<String,Object>)document.get("permissions")).get("actions")).containsExactlyInAnyOrderElementsOf(expected);
         }
     }
+    @Test void scopedFoundationUsesCurrentDatabaseMembershipAndRecordIdentity() {
+        var developer=fixture(SystemRole.USER,AccountStatus.ACTIVE);
+        teams.addMember(project,owner.id(),new AddProjectMemberRequest(developer.id(),ProjectRole.MEMBER,ProjectResponsibility.DEVELOPER));
+        var boundary=scopedAccess;
+        var context=new com.eclectics.worksync.projects.authorization.ProjectPermissionContext(project,developer.id());
+        assertThatCode(() -> boundary.requireScopedAction(project,developer.id(),ProjectAction.UPDATE_ASSIGNED_WORK,
+                com.eclectics.worksync.projects.authorization.PermissionScope.ASSIGNED,
+                com.eclectics.worksync.projects.authorization.PermissionAuthority.EXERCISE,context)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> boundary.requireScopedAction(project,developer.id(),ProjectAction.UPDATE_ASSIGNED_WORK,
+                com.eclectics.worksync.projects.authorization.PermissionScope.ASSIGNED,
+                com.eclectics.worksync.projects.authorization.PermissionAuthority.EXERCISE,
+                new com.eclectics.worksync.projects.authorization.ProjectPermissionContext(project,owner.id())))
+                .isInstanceOf(com.eclectics.worksync.projects.exception.ProjectAccessDeniedException.class);
+        jdbc.update("UPDATE project_members SET responsibility='QA_TESTER' WHERE project_id=? AND user_id=?",project,developer.id());
+        assertThatThrownBy(() -> boundary.requireScopedAction(project,developer.id(),ProjectAction.UPDATE_ASSIGNED_WORK,
+                com.eclectics.worksync.projects.authorization.PermissionScope.ASSIGNED,
+                com.eclectics.worksync.projects.authorization.PermissionAuthority.EXERCISE,context))
+                .isInstanceOf(com.eclectics.worksync.projects.exception.ProjectAccessDeniedException.class);
+    }
+    @Autowired ProjectAccessService scopedAccess;
+
     @ParameterizedTest @EnumSource(SystemRole.class)
     void systemRoleOrOrganizationGrantNeverReplaceMembership(SystemRole role) throws Exception {
         var actor=fixture(role,AccountStatus.ACTIVE);

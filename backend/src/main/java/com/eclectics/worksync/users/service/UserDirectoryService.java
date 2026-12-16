@@ -38,6 +38,10 @@ public class UserDirectoryService {
     public Optional<UserSelection> findActive(UUID id) {
         return users.findActiveSelection(Objects.requireNonNull(id));
     }
+    /** Eligible project membership target: active non-Admin and not already a member. */
+    public Optional<UserSelection> findEligibleProjectMember(UUID projectId, UUID userId) {
+        return users.findActiveNonMember(Objects.requireNonNull(projectId), Objects.requireNonNull(userId));
+    }
     /** Reuse V7's exact lifecycle lock before Projects row locks; no PROJECT_CREATE grant is needed.
      * The outer writable READ_COMMITTED membership transaction owns the lock through commit.
      * Scalar lookup avoids stale entity state and serializes against Users block/reject operations.

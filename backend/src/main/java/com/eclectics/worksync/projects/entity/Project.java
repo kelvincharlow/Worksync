@@ -18,7 +18,7 @@ public class Project {
     private UUID id;
     @NotNull @Column(name = "creator_user_id", nullable = false, updatable = false)
     private UUID creatorUserId;
-    @NotNull @Column(name = "owner_user_id", nullable = false)
+    @Column(name = "owner_user_id")
     private UUID ownerUserId;
     @NotBlank @Size(max = 200) @Column(nullable = false, length = 200)
     private String name;
@@ -86,11 +86,42 @@ public class Project {
         if (!isDateRangeValid()) throw new IllegalArgumentException("Invalid project date range");
     }
 
-    /** Called only by the locked transfer service after checking current Owner and target MANAGER eligibility. */
+    public static Project pendingSetup(UUID creatorUserId, String name, String description, String requirements,
+            String scope, String deliverables, String successCriteria, LocalDate startDate, LocalDate dueDate,
+            ProjectMethodology methodology) {
+        Project project = new Project(creatorUserId, name, description, requirements, scope, deliverables,
+                successCriteria, startDate, dueDate, methodology);
+        project.ownerUserId = null;
+        project.status = ProjectStatus.PENDING_SETUP;
+        return project;
+    }
+
+    /** Called only by the locked administrator service after validating target MANAGER eligibility. */
+    public void appointOwner(UUID newOwnerUserId) {
+        Objects.requireNonNull(newOwnerUserId, "New Owner is required");
+        if (ownerUserId != null || (status != ProjectStatus.PENDING_SETUP && status != ProjectStatus.CANCELLED)) {
+            throw new IllegalStateException("Owner appointment requires an ownerless pending or cancelled project");
+        }
+        ownerUserId = newOwnerUserId;
+    }
+
+    /** Called only by the locked administrator service after validating target MANAGER eligibility. */
     public void transferOwnership(UUID newOwnerUserId) {
         Objects.requireNonNull(newOwnerUserId,"New Owner is required");
-        if(newOwnerUserId.equals(ownerUserId)) throw new IllegalArgumentException("Different Owner required");
+        if(ownerUserId == null || newOwnerUserId.equals(ownerUserId)) throw new IllegalArgumentException("Different Owner required");
         ownerUserId=newOwnerUserId;
+    }
+
+    public void cancelSetup() {
+        if (status != ProjectStatus.PENDING_SETUP) throw new IllegalStateException("Only pending setup can be cancelled");
+        status = ProjectStatus.CANCELLED;
+    }
+
+    public void activateSetup() {
+        if (status != ProjectStatus.PENDING_SETUP || ownerUserId == null) {
+            throw new IllegalStateException("Activation requires a pending project with an Owner");
+        }
+        status = ProjectStatus.ACTIVE;
     }
 
     /** One-way lifecycle change; authorization and locks belong to ProjectArchiveService. */
@@ -112,6 +143,12 @@ public class Project {
     @Transient
     public boolean isDateRangeValid() {
         return startDate == null || dueDate == null || !startDate.isAfter(dueDate);
+    }
+
+    @AssertTrue(message = "ACTIVE and ARCHIVED projects require a designated Owner")
+    @Transient
+    public boolean isOwnerValidForLifecycle() {
+        return status != null && ((status != ProjectStatus.ACTIVE && status != ProjectStatus.ARCHIVED) || ownerUserId != null);
     }
 
     @PrePersist private void insertTimestamps() { createdAt = updatedAt = Instant.now(); }

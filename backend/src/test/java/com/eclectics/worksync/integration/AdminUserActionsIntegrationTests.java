@@ -70,7 +70,10 @@ class AdminUserActionsIntegrationTests {
     }
 
     private String statusBody(String state) {
-        return JsonMapper.builder().build().writeValueAsString(java.util.Map.of("status", state));
+        java.util.Map<String,Object> body = new java.util.LinkedHashMap<>();
+        body.put("status", state);
+        if("BLOCKED".equals(state)) body.put("reason","Approved account blocking governance reason");
+        return JsonMapper.builder().build().writeValueAsString(body);
     }
 
     @ParameterizedTest
@@ -86,7 +89,7 @@ class AdminUserActionsIntegrationTests {
         var request = patch("/api/v1/admin/users/" + target.id() + "/" + endpoint)
                 .header("Authorization", authorization(admin));
         if (endpoint.equals("status")) request.contentType(MediaType.APPLICATION_JSON).content(statusBody(operation));
-        if (endpoint.equals("reject")) request.contentType(MediaType.APPLICATION_JSON).content(JsonMapper.builder().build().writeValueAsString(java.util.Map.of("reason", "Optional")));
+        if (endpoint.equals("reject")) request.contentType(MediaType.APPLICATION_JSON).content(JsonMapper.builder().build().writeValueAsString(java.util.Map.of("reason", "Approved account rejection governance reason")));
         mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.status").value(after.name()))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist()).andExpect(jsonPath("$.reason").doesNotExist());
         var persisted = jdbc.queryForMap("SELECT * FROM users WHERE id = ?", target.id());
@@ -107,6 +110,8 @@ class AdminUserActionsIntegrationTests {
         var request = patch("/api/v1/admin/users/" + target.id() + "/" + endpoint)
                 .header("Authorization", authorization(admin));
         if (endpoint.equals("status")) request.contentType(MediaType.APPLICATION_JSON).content(statusBody(operation));
+        if (endpoint.equals("reject")) request.contentType(MediaType.APPLICATION_JSON).content(
+                JsonMapper.builder().build().writeValueAsString(java.util.Map.of("reason","Approved account rejection governance reason")));
         mvc.perform(request).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVALID_ACCOUNT_STATUS_TRANSITION"));
         assertThat(users.getUserById(target.id()).status()).isEqualTo(state);
@@ -244,6 +249,8 @@ class AdminUserActionsIntegrationTests {
             var request = patch("/api/v1/admin/users/" + UUID.randomUUID() + "/" + endpoint)
                     .header("Authorization", authorization(actor));
             if (endpoint.equals("status")) request.contentType(MediaType.APPLICATION_JSON).content(statusBody("BLOCKED"));
+            if (endpoint.equals("reject")) request.contentType(MediaType.APPLICATION_JSON).content(
+                    JsonMapper.builder().build().writeValueAsString(java.util.Map.of("reason","Approved account rejection governance reason")));
             mvc.perform(request).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
         }
     }

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 @Service @Transactional(readOnly=true)
 public class ProjectPreferenceService {
+ @org.springframework.beans.factory.annotation.Autowired private ProjectAccessService access;
  private final ProjectRepository projects;
  private final ProjectMemberRepository members;
  private final ProjectWorkspacePreferenceRepository preferences;
@@ -24,7 +25,7 @@ public class ProjectPreferenceService {
   if(member.getRole()!=ProjectRole.MEMBER||!member.isRoleResponsibilityValid())throw new ProjectAccessDeniedException();
  }
  public ProjectPreferenceResponse get(UUID project,UUID actor){
-  authorize(project,actor);
+  authorize(project,actor);access.requireAction(project,actor,ProjectAction.VIEW_PROJECT_PREFERENCES);
   var id=new ProjectPreferenceId(project,actor);
   var saved=preferences.findById(id).orElseGet(()->new ProjectWorkspacePreference(id));
   if(em.contains(saved))em.refresh(saved);
@@ -36,7 +37,7 @@ public class ProjectPreferenceService {
   java.util.Objects.requireNonNull(request);
   try{users.lockActiveActorForMembershipWrite(actor);}catch(UserNotFoundException inactive){throw new ProjectAccessDeniedException();}
   var project=projects.lockById(projectId).orElseThrow(ProjectNotFoundException::new);em.refresh(project);
-  authorize(projectId,actor);
+  authorize(projectId,actor);access.requireAction(projectId,actor,ProjectAction.UPDATE_PROJECT_PREFERENCES);
   if(project.getStatus()==ProjectStatus.ARCHIVED)throw new ProjectArchivedException();
   var id=new ProjectPreferenceId(projectId,actor);
   var saved=preferences.findById(id).orElse(null);

@@ -63,17 +63,20 @@ public class AdminUserController {
     @PatchMapping("/{userId}/reject")
     public UserResponse reject(@AuthenticationPrincipal WorkSyncPrincipal principal,
             @PathVariable UUID userId, @Valid @RequestBody(required = false) ReasonRequest request) {
-        // The draft accepts an optional reason; no reason storage/delivery exists yet.
-        return userService.rejectUser(actorId(principal), userId);
+        if(request == null) throw new IllegalArgumentException("A rejection reason is required");
+        return userService.rejectUser(actorId(principal), userId, request.reason());
     }
 
     @PatchMapping("/{userId}/status")
     public UserResponse changeStatus(@AuthenticationPrincipal WorkSyncPrincipal principal,
             @PathVariable UUID userId, @Valid @RequestBody ChangeAccountStatusRequest request) {
         // Requested destination is constrained input, never a caller authority or general status setter.
-        return "BLOCKED".equals(request.status())
-                ? userService.blockUser(actorId(principal), userId)
-                : userService.unblockUser(actorId(principal), userId);
+        if ("BLOCKED".equals(request.status())) {
+            if (request.reason()==null || request.reason().trim().length()<20 || request.reason().trim().length()>1000)
+                throw new IllegalArgumentException("A blocking reason of 20 to 1000 characters is required");
+            return userService.blockUser(actorId(principal), userId, request.reason());
+        }
+        return userService.unblockUser(actorId(principal), userId);
     }
 
     @PatchMapping("/{userId}/permissions")

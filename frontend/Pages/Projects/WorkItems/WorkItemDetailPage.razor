@@ -164,7 +164,7 @@ else if(_item is not null){
     private async Task LoadChildrenAsync(int version){
         if(_item is null)return;var id=_item.Id;var type=_item.Type==WorkItemType.EPIC?WorkItemType.STORY:WorkItemType.TASK;var found=new Dictionary<Guid,WorkItemResponse>();_childrenLoading=true;_childrenError=null;
         try {for(var page=0;;page++){
-            var result=await WorkItemApi.GetWorkItemsAsync(ProjectId,type:type,page:page,size:100);if(version!=_version)return;
+            var result=await WorkItemApi.GetWorkItemsAsync(ProjectId,type:type,page:page,size:100,includeSubtasks:true);if(version!=_version)return;
             if(!result.IsSuccess||result.Data is null){_childrenError=result.ErrorMessage??"Could not load associated work.";return;}
             foreach(var child in result.Data.Content.Where(c=>c.ParentId==id))found[child.Id]=child;
             _subtasks=found.Values.OrderByDescending(c=>c.CreatedAt).ToList();StateHasChanged();if(result.Data.Last)break;

@@ -21,8 +21,8 @@ public partial class Dashboard
     private UserRecord? CurrentUser => _profile ?? Auth.User;
 
     // Navigation hint only. Every creation request still checks fresh V7 authority.
-    private bool CanCreateProjects => CurrentUser is { Status: "ACTIVE", Permissions: var grants }
-        && grants?.Contains("PROJECT_CREATE", StringComparer.Ordinal) == true;
+    [Inject] private Worksync.Frontend.Services.Projects.ProjectContextState CreationContext {get;set;}=default!;
+    private bool CanCreateProjects => CreationContext.CanCreateProjects;
 
     private string DisplayFirstName =>
         string.IsNullOrWhiteSpace(CurrentUser?.FirstName)

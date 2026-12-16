@@ -3,6 +3,7 @@ package com.eclectics.worksync.workitems.controller;
 import com.eclectics.worksync.projects.exception.ProjectAccessDeniedException;
 import com.eclectics.worksync.projects.exception.ProjectArchivedException;
 import com.eclectics.worksync.projects.exception.ProjectNotFoundException;
+import com.eclectics.worksync.projects.exception.ProjectNotActiveException;
 import com.eclectics.worksync.workitems.dto.WorkItemErrorResponse;
 import com.eclectics.worksync.workitems.exception.InvalidAssigneeException;
 import com.eclectics.worksync.workitems.exception.InvalidBugTransitionException;
@@ -48,6 +49,12 @@ public class WorkItemExceptionHandler {
                 : "Project is archived and cannot be modified";
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new WorkItemErrorResponse("PROJECT_ARCHIVED", message));
+    }
+
+    @ExceptionHandler(ProjectNotActiveException.class)
+    public ResponseEntity<WorkItemErrorResponse> handleProjectNotActive(ProjectNotActiveException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new WorkItemErrorResponse("PROJECT_NOT_ACTIVE", ex.getMessage()));
     }
 
     @ExceptionHandler(ProjectNotFoundException.class)

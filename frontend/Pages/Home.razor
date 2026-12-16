@@ -21,7 +21,7 @@
         </div>
         <div class="ws-launcher-toolbar">
             <div class="ws-launcher-search"><MudIcon Icon="@Icons.Material.Outlined.Search" Size="Size.Small" /><input aria-label="Find a project" placeholder="Find a project" maxlength="150" @bind="_projectSearch" @bind:event="oninput" @bind:after="ResetProjectPage" /></div>
-            <label class="ws-launcher-status"><span class="ws-launcher-sr">Project status</span><select aria-label="Project status" @bind="_statusSelection" @bind:after="ResetProjectPage"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="ARCHIVED">Archived</option></select></label>
+            <label class="ws-launcher-status"><span class="ws-launcher-sr">Project status</span><select aria-label="Project status" @bind="_statusSelection" @bind:after="ResetProjectPage"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="ARCHIVED">Archived</option><option value="PENDING_SETUP">Pending setup</option><option value="CANCELLED">Cancelled</option></select></label>
             <label class="ws-launcher-status"><span class="ws-launcher-sr">Sort projects</span><select aria-label="Sort projects" @bind="_sortSelection" @bind:after="ResetProjectPage"><option value="newest">Newest first</option><option value="name">Name A–Z</option></select></label>
             <div class="ws-launcher-presentation" role="group" aria-label="Project presentation"><button type="button" aria-label="Grid view" aria-pressed="@(!_listPresentation?"true":"false")" @onclick="()=>SetPresentationAsync(false)"><MudIcon Icon="@Icons.Material.Outlined.GridView" Size="Size.Small" /></button><button type="button" aria-label="List view" aria-pressed="@(_listPresentation?"true":"false")" @onclick="()=>SetPresentationAsync(true)"><MudIcon Icon="@Icons.Material.Outlined.ViewList" Size="Size.Small" /></button></div>
         </div>
@@ -41,9 +41,13 @@
                                 <th scope="row">
                                     <div class="ws-table-identity"><span class="ws-launcher-avatar" aria-hidden="true">@ProjectMonogram(project.Name)</span><div><h2>@project.Name</h2><p>@(project.IsCurrentUserOwner?"Owner":ParticipantLabel(project))</p></div></div>
                                 </th>
-                                <td><span class="ws-launcher-project-status @(project.Status==Worksync.Frontend.Models.Projects.ProjectStatus.ACTIVE?"ws-launcher-active":null)"><span aria-hidden="true"></span>@(project.Status==Worksync.Frontend.Models.Projects.ProjectStatus.ACTIVE?"Active":"Archived")</span></td>
+                                <td><span class="ws-launcher-project-status @(project.Status==Worksync.Frontend.Models.Projects.ProjectStatus.ACTIVE?"ws-launcher-active":null)"><span aria-hidden="true"></span>@ProjectStatusLabel(project.Status)</span></td>
                                 <td>
-                                    @if(project.CurrentUserRole != Worksync.Frontend.Models.Projects.ProjectRole.VIEWER)
+                                    @if(IsLifecycleRestricted(project.Status))
+                                    {
+                                        <span class="ws-table-muted">Unavailable until the project is active</span>
+                                    }
+                                    else if(project.CurrentUserRole != Worksync.Frontend.Models.Projects.ProjectRole.VIEWER)
                                     {
                                         <div class="ws-table-progress" data-task-progress="@project.Id">
                                         @if(_progress.TryGetValue(project.Id,out var progress))
@@ -73,7 +77,7 @@
                                     }
                                     else {<span class="ws-table-muted" aria-label="Team preview unavailable">—</span>}
                                 </td>
-                                <td><button type="button" class="ws-project-open" data-project-id="@project.Id" aria-label="@($"{(ProjectContext.IsSetupProject(project.Id)?"Resume setup":"Open workspace")}: {project.Name}")" disabled="@(_openingProjectId is not null)" @onclick="()=>OpenProjectAsync(project.Id)">@(_openingProjectId==project.Id?"Opening…":ProjectContext.IsSetupProject(project.Id)?"Resume setup":"Open workspace")<MudIcon Icon="@Icons.Material.Outlined.ChevronRight" Size="Size.Small" aria-hidden="true" /></button></td>
+                                <td><button type="button" class="ws-project-open" data-project-id="@project.Id" aria-label="@($"{WorkspaceActionLabel(project)}: {project.Name}")" disabled="@(_openingProjectId is not null||project.Status==Worksync.Frontend.Models.Projects.ProjectStatus.CANCELLED)" @onclick="()=>OpenProjectAsync(project.Id)">@(_openingProjectId==project.Id?"Opening…":WorkspaceActionLabel(project))<MudIcon Icon="@Icons.Material.Outlined.ChevronRight" Size="Size.Small" aria-hidden="true" /></button></td>
                             </tr>
                         }
                         </tbody>
@@ -93,8 +97,12 @@
                                 <p class="ws-launcher-role"><span class="ws-launcher-role-badge">@(project.IsCurrentUserOwner?"Owner":ParticipantLabel(project))</span></p>
                             </div>
                         </div>
-                    <span class="ws-card-status @(project.CurrentUserRole==Worksync.Frontend.Models.Projects.ProjectRole.VIEWER?"ws-card-status-only":null) ws-launcher-project-status @(project.Status==Worksync.Frontend.Models.Projects.ProjectStatus.ACTIVE?"ws-launcher-active":null)"><span aria-hidden="true"></span>@(project.Status==Worksync.Frontend.Models.Projects.ProjectStatus.ACTIVE?"Active":"Archived")</span>
-                    @if(project.CurrentUserRole != Worksync.Frontend.Models.Projects.ProjectRole.VIEWER)
+                    <span class="ws-card-status @(project.CurrentUserRole==Worksync.Frontend.Models.Projects.ProjectRole.VIEWER?"ws-card-status-only":null) ws-launcher-project-status @(project.Status==Worksync.Frontend.Models.Projects.ProjectStatus.ACTIVE?"ws-launcher-active":null)"><span aria-hidden="true"></span>@ProjectStatusLabel(project.Status)</span>
+                    @if(IsLifecycleRestricted(project.Status))
+                    {
+                        <span class="ws-progress-unavailable">Workspace unavailable until the project is active</span>
+                    }
+                    else if(project.CurrentUserRole != Worksync.Frontend.Models.Projects.ProjectRole.VIEWER)
                     {
                         <div class="ws-launcher-progress" data-task-progress="@project.Id">
                         @if(_progress.TryGetValue(project.Id,out var progress))
@@ -121,12 +129,12 @@
                                 @if(team.TotalElements > team.Content.Count){<span class="ws-people-more" aria-label="@($"{team.TotalElements - team.Content.Count} more team members")">+@(team.TotalElements - team.Content.Count)</span>}
                             </div>
                         }
-                        <button type="button" class="ws-project-open" data-project-id="@project.Id" aria-label="@($"{(ProjectContext.IsSetupProject(project.Id)?"Resume setup":"Open workspace")}: {project.Name}")" disabled="@(_openingProjectId is not null)" @onclick="()=>OpenProjectAsync(project.Id)">@(_openingProjectId==project.Id?"Opening…":ProjectContext.IsSetupProject(project.Id)?"Resume setup":"Open workspace")<MudIcon Icon="@Icons.Material.Outlined.ChevronRight" Size="Size.Small" aria-hidden="true" /></button></div>
+                        <button type="button" class="ws-project-open" data-project-id="@project.Id" aria-label="@($"{WorkspaceActionLabel(project)}: {project.Name}")" disabled="@(_openingProjectId is not null||project.Status==Worksync.Frontend.Models.Projects.ProjectStatus.CANCELLED)" @onclick="()=>OpenProjectAsync(project.Id)">@(_openingProjectId==project.Id?"Opening…":WorkspaceActionLabel(project))<MudIcon Icon="@Icons.Material.Outlined.ChevronRight" Size="Size.Small" aria-hidden="true" /></button></div>
                 </article>
             }
             </div>
             }
-            @if(PageProjects.Any(project => project.CurrentUserRole != Worksync.Frontend.Models.Projects.ProjectRole.VIEWER))
+            @if(PageProjects.Any(project => !IsLifecycleRestricted(project.Status) && project.CurrentUserRole != Worksync.Frontend.Models.Projects.ProjectRole.VIEWER))
             {
                 <p class="ws-launcher-progress-note">Progress counts main tasks only, not subtasks.</p>
             }
@@ -138,3 +146,5 @@
         <section class="ws-launcher-empty"><span class="ws-launcher-empty-icon"><MudIcon Icon="@Icons.Material.Outlined.FolderOpen" Size="Size.Large" /></span><h2>@(ProjectContext.CanCreateProjects?"Start your first project":"No projects yet")</h2><p>@(ProjectContext.CanCreateProjects?"Create a project and bring your team together.":"Projects appear here when an Owner or Manager adds you.")</p></section>
     }
 </div>
+
+<div class="pa-4"><a href="/projects/setup">Resume an assigned project setup</a></div>

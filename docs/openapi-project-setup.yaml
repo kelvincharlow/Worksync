@@ -1,0 +1,1667 @@
+openapi: 3.0.3
+info:
+  title: WorkSync server-owned project setup
+  version: P5
+servers:
+- url: /api/v1
+security:
+- BearerAuth: []
+paths:
+  /projects:
+    post:
+      operationId: createProject
+      summary: Create ownerless pending project using structured authorization
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: &id001
+                $ref: '#/components/schemas/CreationReceipt'
+          headers:
+            ETag:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+        '200':
+          description: Identical idempotent replay; original safe result
+          content:
+            application/json:
+              schema: *id001
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePendingProjectRequest'
+  /projects/creation-authorizations/me:
+    get:
+      operationId: listMyCreationAuthorizations
+      summary: List current available authorizations
+      tags:
+      - Project setup
+      parameters: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CreationAuthorization'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/users/{userId}/project-creation-authorizations:
+    get:
+      operationId: listCreationAuthorizationHistory
+      summary: Admin creation authorization history
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/userId'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CreationAuthorization'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: issueCreationAuthorization
+      summary: Admin issue creation authorization
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/userId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: &id002
+                $ref: '#/components/schemas/CreationAuthorization'
+          headers:
+            ETag:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+        '200':
+          description: Identical idempotent replay; original safe result
+          content:
+            application/json:
+              schema: *id002
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueAuthorization'
+  /admin/project-creation-authorizations/{authorizationId}:
+    patch:
+      operationId: reviseCreationAuthorization
+      summary: Admin update expiry or revoke
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/authorizationId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreationAuthorization'
+          headers:
+            ETag:
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviseAuthorization'
+  /projects/setup-assignments:
+    get:
+      operationId: listSetupAssignments
+      summary: List current operator assignments
+      tags:
+      - Project setup
+      parameters:
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentPage'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /projects/{projectId}/creation-receipt:
+    get:
+      operationId: getCreationReceipt
+      summary: Creator/Admin current safe receipt status; no workspace access
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/projectId'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreationReceipt'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /projects/{projectId}/setup:
+    get:
+      operationId: getProjectSetup
+      summary: Read server-owned setup projection with exact ETag
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/projectId'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Setup'
+          headers:
+            ETag:
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /projects/{projectId}/setup/basics:
+    patch:
+      operationId: updateSetupBasics
+      summary: updateSetupBasics
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Setup'
+          headers:
+            ETag:
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PendingProjectBasics'
+  /projects/{projectId}/setup/methodology:
+    put:
+      operationId: confirmSetupMethodology
+      summary: confirmSetupMethodology
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Setup'
+          headers:
+            ETag:
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Methodology'
+  /projects/{projectId}/setup/configuration:
+    put:
+      operationId: configureSetup
+      summary: configureSetup
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Setup'
+          headers:
+            ETag:
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Configuration'
+  /projects/{projectId}/setup/operator:
+    put:
+      operationId: assignSetupOperator
+      summary: assignSetupOperator
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Setup'
+          headers:
+            ETag:
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Operator'
+  /projects/{projectId}/setup/activation:
+    post:
+      operationId: activateProjectSetup
+      summary: activateProjectSetup
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Setup'
+          headers:
+            ETag:
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /projects/{projectId}/setup/cancellation:
+    post:
+      operationId: cancelProjectSetup
+      summary: cancelProjectSetup
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Setup'
+          headers:
+            ETag:
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+  /projects/{projectId}/setup/members:
+    post:
+      operationId: assignSetupMember
+      summary: Operator assigns one permanent non-Owner membership
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: ./openapi.yaml#/components/schemas/ProjectMemberResponse
+          headers:
+            ETag:
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignMember'
+  /projects/{projectId}/setup/eligible-users:
+    get:
+      operationId: listSetupEligibleUsers
+      summary: Operator-only active eligible user selection
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/projectId'
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: search
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: ./openapi.yaml#/components/schemas/EligibleUserPageResponse
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/projects/{projectId}/setup-policy:
+    patch:
+      operationId: updateSetupPolicy
+      summary: Admin replace bounded setup restrictions
+      tags:
+      - Project setup
+      parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Setup'
+          headers:
+            ETag:
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Policy'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CreatePendingProjectRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        creationAuthorizationId: &id011
+          type: string
+          format: uuid
+        name: &id003
+          type: string
+          minLength: 1
+          maxLength: 200
+        description: &id004
+          type: string
+        requirements: &id005
+          type: string
+        scope: &id006
+          type: string
+        deliverables: &id007
+          type: string
+        successCriteria: &id008
+          type: string
+        startDate: &id009
+          type: string
+          format: date
+          nullable: true
+        dueDate: &id010
+          type: string
+          format: date
+          nullable: true
+      required:
+      - creationAuthorizationId
+      - name
+    PendingProjectBasics:
+      type: object
+      additionalProperties: false
+      properties:
+        name: *id003
+        description: *id004
+        requirements: *id005
+        scope: *id006
+        deliverables: *id007
+        successCriteria: *id008
+        startDate: *id009
+        dueDate: *id010
+      required:
+      - name
+    CreationAuthorization:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id011
+        mode:
+          type: string
+          enum:
+          - ONE_TIME
+          - ONGOING
+        extent:
+          type: string
+          enum:
+          - FULL_SETUP
+          - LIMITED_CREATION
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - EXPIRED
+          - REVOKED
+          - CONSUMED
+        expiresAt:
+          type: string
+          format: date-time
+        revision: &id012
+          type: integer
+          format: int64
+          minimum: 1
+      required:
+      - id
+      - mode
+      - extent
+      - status
+      - expiresAt
+      - revision
+    IssueAuthorization:
+      type: object
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum:
+          - ONE_TIME
+          - ONGOING
+        extent:
+          type: string
+          enum:
+          - FULL_SETUP
+          - LIMITED_CREATION
+        expiresAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - mode
+      - extent
+      - expiresAt
+      - reason
+    ReviseAuthorization:
+      type: object
+      additionalProperties: false
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+        revoked:
+          type: boolean
+          enum:
+          - true
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - reason
+      anyOf:
+      - required:
+        - expiresAt
+      - required:
+        - revoked
+    CreationReceipt:
+      type: object
+      additionalProperties: false
+      properties:
+        receiptId: *id011
+        projectId: *id011
+        status:
+          type: string
+          enum:
+          - PENDING_SETUP
+          - ACTIVE
+          - ARCHIVED
+          - CANCELLED
+        mode:
+          type: string
+          enum:
+          - FULL_SETUP
+          - LIMITED_CREATION
+        ownerAssignment:
+          type: string
+          enum:
+          - AWAITING_ADMIN
+          - ASSIGNED
+        operatorAssignment:
+          type: string
+          enum:
+          - AWAITING_ADMIN
+          - ASSIGNED_TO_CREATOR
+          - ASSIGNED
+          - EXPIRED
+        setupRevision: *id012
+        permittedNextAction:
+          type: string
+          enum:
+          - CONTINUE_SETUP
+          - WAIT_FOR_OPERATOR
+          - NONE
+      required:
+      - receiptId
+      - projectId
+      - status
+      - mode
+      - ownerAssignment
+      - operatorAssignment
+      - setupRevision
+      - permittedNextAction
+    SetupMember:
+      type: object
+      additionalProperties: false
+      properties:
+        userId: *id011
+        displayName:
+          type: string
+        role:
+          type: string
+          enum:
+          - MANAGER
+          - MEMBER
+          - VIEWER
+        responsibility:
+          type: string
+          enum:
+          - TECHNICAL_LEAD
+          - DEVELOPER
+          - QA_TESTER
+          nullable: true
+        owner:
+          type: boolean
+      required:
+      - userId
+      - displayName
+      - role
+      - responsibility
+      - owner
+    Setup:
+      type: object
+      additionalProperties: false
+      properties:
+        projectId: *id011
+        status:
+          type: string
+          enum:
+          - PENDING_SETUP
+          - ACTIVE
+          - CANCELLED
+        setupRevision: *id012
+        creationMode:
+          type: string
+          enum:
+          - FULL_SETUP
+          - LIMITED_CREATION
+        ownerUserId:
+          type: string
+          format: uuid
+          nullable: true
+        operatorUserId:
+          type: string
+          format: uuid
+          nullable: true
+        assignmentGeneration: *id012
+        ownerAssignment:
+          type: string
+        operatorAssignment:
+          type: string
+        name: *id003
+        description:
+          type: string
+          nullable: true
+        requirements:
+          type: string
+          nullable: true
+        scope:
+          type: string
+          nullable: true
+        deliverables:
+          type: string
+          nullable: true
+        successCriteria:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date
+          nullable: true
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+        methodology:
+          type: string
+          enum:
+          - SIMPLE_TASKING
+        methodologyConfirmed:
+          type: boolean
+        enabledViews:
+          type: array
+          items:
+            type: string
+            enum:
+            - LIST
+            - BOARD
+        enabledWorkTypes:
+          type: array
+          items:
+            type: string
+            enum:
+            - TASK
+            - BUG
+            - EPIC
+            - STORY
+        configurationConfirmed:
+          type: boolean
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/SetupMember'
+        completedSteps:
+          type: array
+          items:
+            type: string
+            enum:
+            - BASICS
+            - METHODOLOGY
+            - CONFIGURATION
+            - OWNER
+        allowedActions:
+          type: array
+          items:
+            type: string
+            enum:
+            - UPDATE_BASICS
+            - CONFIRM_METHODOLOGY
+            - UPDATE_CONFIGURATION
+            - ASSIGN_MEMBER
+            - ASSIGN_OPERATOR
+            - ACTIVATE
+            - CANCEL_SETUP
+      required:
+      - projectId
+      - status
+      - setupRevision
+      - creationMode
+      - ownerUserId
+      - operatorUserId
+      - assignmentGeneration
+      - ownerAssignment
+      - operatorAssignment
+      - name
+      - description
+      - requirements
+      - scope
+      - deliverables
+      - successCriteria
+      - startDate
+      - dueDate
+      - methodology
+      - methodologyConfirmed
+      - enabledViews
+      - enabledWorkTypes
+      - configurationConfirmed
+      - members
+      - completedSteps
+      - allowedActions
+    Configuration:
+      type: object
+      additionalProperties: false
+      properties:
+        workTypes:
+          type: array
+          items:
+            type: string
+            enum:
+            - TASK
+            - BUG
+            - EPIC
+            - STORY
+          uniqueItems: true
+          description: Must contain TASK and BUG.
+        views:
+          type: array
+          items:
+            type: string
+            enum:
+            - LIST
+            - BOARD
+          uniqueItems: true
+      required:
+      - workTypes
+    Methodology:
+      type: object
+      additionalProperties: false
+      properties:
+        methodology:
+          type: string
+          enum:
+          - SIMPLE_TASKING
+      required:
+      - methodology
+    AssignMember:
+      type: object
+      additionalProperties: false
+      properties:
+        userId: *id011
+        role:
+          type: string
+          enum:
+          - MANAGER
+          - MEMBER
+          - VIEWER
+        responsibility:
+          type: string
+          enum:
+          - TECHNICAL_LEAD
+          - DEVELOPER
+          - QA_TESTER
+          nullable: true
+      required:
+      - userId
+      - role
+    Operator:
+      type: object
+      additionalProperties: false
+      properties:
+        userId: *id011
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - userId
+      - reason
+    Reason:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - reason
+    Policy:
+      type: object
+      additionalProperties: false
+      properties:
+        ownerMayReassignOperator:
+          type: boolean
+        managerAppointmentLimit:
+          type: integer
+          minimum: 0
+          nullable: true
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - ownerMayReassignOperator
+      - reason
+    Assignment:
+      type: object
+      additionalProperties: false
+      properties:
+        projectId: *id011
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - PENDING_SETUP
+        setupRevision: *id012
+        ownerAssignment:
+          type: string
+      required:
+      - projectId
+      - name
+      - status
+      - setupRevision
+      - ownerAssignment
+    AssignmentPage:
+      type: object
+      additionalProperties: false
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Assignment'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+        totalElements:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+      required:
+      - content
+      - page
+      - size
+      - totalElements
+      - totalPages
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+      required:
+      - code
+      - message
+      - timestamp
+  parameters:
+    projectId:
+      name: projectId
+      in: path
+      required: true
+      schema: *id011
+    userId:
+      name: userId
+      in: path
+      required: true
+      schema: *id011
+    authorizationId:
+      name: authorizationId
+      in: path
+      required: true
+      schema: *id011
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: ^"[1-9][0-9]*"$
+      description: Exact ETag returned by setup; authorization history revisions are
+        encoded as quoted revision numbers.
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: *id011
+      description: Stable RFC 4122 UUID. Retry only the identical payload with this
+        key.

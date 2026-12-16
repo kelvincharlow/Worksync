@@ -1,11 +1,12 @@
 package com.eclectics.worksync.users.dto;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/** Administrator request only. Optional reasons are validated but not persisted or delivered. */
+/** Administrator request only. Rejection reasons are persisted in governance audit. */
 public record ReasonRequest(
-        @Size(max = 500) String reason
+        @NotBlank @Size(min=20,max=1000) String reason
 ) {
     @JsonAnySetter
     public void rejectUnknownField(String field, Object value) {

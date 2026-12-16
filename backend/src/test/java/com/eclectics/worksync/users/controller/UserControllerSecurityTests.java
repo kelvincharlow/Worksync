@@ -245,8 +245,8 @@ class UserControllerSecurityTests {
         UserResponse response = user(TARGET, SystemRole.USER, destination);
         switch (action) {
             case "approve" -> when(service.approveUser(ACTOR, TARGET)).thenReturn(response);
-            case "reject" -> when(service.rejectUser(ACTOR, TARGET)).thenReturn(response);
-            case "block" -> when(service.blockUser(ACTOR, TARGET)).thenReturn(response);
+            case "reject" -> when(service.rejectUser(ACTOR, TARGET, "Optional explanation")).thenReturn(response);
+            case "block" -> when(service.blockUser(ACTOR, TARGET, "Approved blocking governance reason")).thenReturn(response);
             default -> when(service.unblockUser(ACTOR, TARGET)).thenReturn(response);
         }
         mvc.perform(actionRequest(action).header("Authorization", authorization))
@@ -270,8 +270,8 @@ class UserControllerSecurityTests {
         mvc.perform(actionRequest(action).header("Authorization",
                 bearer(SystemRole.ADMIN, AccountStatus.PENDING_APPROVAL))).andExpect(status().isForbidden());
         verify(service, never()).approveUser(any(), any());
-        verify(service, never()).rejectUser(any(), any());
-        verify(service, never()).blockUser(any(), any());
+        verify(service, never()).rejectUser(any(), any(), any());
+        verify(service, never()).blockUser(any(), any(), any());
         verify(service, never()).unblockUser(any(), any());
     }
 
@@ -287,11 +287,11 @@ class UserControllerSecurityTests {
     @Test
     void rejectionAcceptsOptionalReasonWithoutChangingServiceContract() throws Exception {
         String auth = bearer(SystemRole.ADMIN, AccountStatus.ACTIVE);
-        when(service.rejectUser(ACTOR, TARGET)).thenReturn(user(TARGET, SystemRole.USER, AccountStatus.REJECTED));
+        when(service.rejectUser(ACTOR, TARGET, "Optional explanation")).thenReturn(user(TARGET, SystemRole.USER, AccountStatus.REJECTED));
         mvc.perform(patch("/api/v1/admin/users/" + TARGET + "/reject").header("Authorization", auth)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Optional explanation\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.reason").doesNotExist());
-        verify(service).rejectUser(ACTOR, TARGET);
+        verify(service).rejectUser(ACTOR, TARGET, "Optional explanation");
     }
 
     @ParameterizedTest
@@ -312,7 +312,7 @@ class UserControllerSecurityTests {
             String prefix = endpoint.equals("status") ? "\"status\":\"BLOCKED\"," : "";
             mvc.perform(patch("/api/v1/admin/users/" + TARGET + "/" + endpoint)
                     .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
-                    .content("{" + prefix + "\"reason\":\"" + "x".repeat(501) + "\"}"))
+                    .content("{" + prefix + "\"reason\":\"" + "x".repeat(1001) + "\"}"))
                     .andExpect(status().isBadRequest());
         }
         mvc.perform(patch("/api/v1/admin/users/" + TARGET + "/reject")
@@ -328,7 +328,7 @@ class UserControllerSecurityTests {
         mvc.perform(actionRequest("approve").header("Authorization", auth))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVALID_ACCOUNT_STATUS_TRANSITION"));
-        when(service.blockUser(ACTOR, TARGET)).thenThrow(
+        when(service.blockUser(ACTOR, TARGET, "Approved blocking governance reason")).thenThrow(
                 new com.eclectics.worksync.users.exception.ProtectedAdministratorOperationException());
         mvc.perform(actionRequest("block").header("Authorization", auth))
                 .andExpect(status().isConflict())
@@ -338,7 +338,7 @@ class UserControllerSecurityTests {
     @Test
     void revokedServiceAuthorizationIs403AndMissingTargetIs404() throws Exception {
         String auth = bearer(SystemRole.ADMIN, AccountStatus.ACTIVE);
-        when(service.rejectUser(ACTOR, TARGET)).thenThrow(new UserNotFoundException());
+        when(service.rejectUser(ACTOR, TARGET, "Optional explanation")).thenThrow(new UserNotFoundException());
         mvc.perform(actionRequest("reject").header("Authorization", auth)).andExpect(status().isNotFound());
         when(service.approveUser(ACTOR, TARGET)).thenThrow(
                 new com.eclectics.worksync.users.exception.AdministratorAccessDeniedException());
@@ -348,9 +348,13 @@ class UserControllerSecurityTests {
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder actionRequest(String action) {
         String path = "/api/v1/admin/users/" + TARGET + "/";
         if (action.equals("block") || action.equals("unblock")) {
+            String body = action.equals("block")
+                    ? "{\"status\":\"BLOCKED\",\"reason\":\"Approved blocking governance reason\"}"
+                    : "{\"status\":\"ACTIVE\"}";
             return patch(path + "status").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"status\":\"" + (action.equals("block") ? "BLOCKED" : "ACTIVE") + "\"}");
+                    .content(body);
         }
-        return patch(path + action);
+        return patch(path + action).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"Optional explanation\"}");
     }
 }

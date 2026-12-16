@@ -52,12 +52,12 @@ class ProjectArchiveIntegrationTests {
     @Autowired EntityManager entityManager;
     @Autowired JwtService jwt;
     @MockitoBean JavaMailSender sender;
-    UserResponse owner;
+    UserResponse owner,admin;
     UUID project;
     TransactionTemplate tx(){var t=new TransactionTemplate(manager);t.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);return t;}
     @BeforeEach void setup(){
         cleanup();owner=fixture(SystemRole.USER,AccountStatus.ACTIVE);
-        var admin=fixture(SystemRole.ADMIN,AccountStatus.ACTIVE);
+        admin=fixture(SystemRole.ADMIN,AccountStatus.ACTIVE);
         users.updatePermissions(admin.id(),owner.id(),new UpdatePermissionsRequest(List.of(OrganizationPermission.PROJECT_CREATE)));
         project=creation.createProject(owner.id(),new CreateProjectRequest("Transfer",null,null,null,null,null,null,null)).id();
     }
@@ -99,6 +99,10 @@ class ProjectArchiveIntegrationTests {
                 .andExpect(jsonPath("$.actions").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("ARCHIVE_PROJECT"))));
         mvc.perform(get("/api/v1/projects/"+project).header("Authorization",token(viewer))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ARCHIVED")).andExpect(jsonPath("$.permissions").doesNotExist()).andExpect(jsonPath("$.description").doesNotExist());
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM authorization_governance_audit
+                WHERE project_id=? AND event='PROJECT_ARCHIVED'
+                """, Integer.class, project)).isOne();
     }
     @Test void activeOwnerCanArchiveAfterProjectCreateGrantIsRevoked() throws Exception {
         var admin=fixture(SystemRole.ADMIN,AccountStatus.ACTIVE);
@@ -112,6 +116,34 @@ class ProjectArchiveIntegrationTests {
         assertThat(users.getGrantedPermissions(owner.id())).isEmpty();
         assertThat(jdbc.queryForList("SELECT * FROM organization_permissions ORDER BY user_id,permission")).isEqualTo(permissionsBefore);
     }
+    @Test void administratorArchiveOverrideRequiresActiveProjectReasonReferenceAndAuditsAtomically() throws Exception {
+        var admin=fixture(SystemRole.ADMIN,AccountStatus.ACTIVE);
+        String token="Bearer "+jwt.generateToken(admin.id().toString(),admin.email(),"ADMIN","ACTIVE",Set.of());
+
+        mvc.perform(post("/api/v1/admin/projects/"+project+"/archive-override")
+                        .header("Authorization",token).contentType("application/json")
+                        .content("{\"reasonCode\":\"LEGAL_REGULATORY\",\"justification\":\"A documented closure order requires permanent project archival.\",\"reference\":\"CASE-2026-100\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ARCHIVED"));
+        assertThat(jdbc.queryForObject("SELECT status FROM projects WHERE id=?",String.class,project)).isEqualTo("ARCHIVED");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM authorization_governance_audit
+                WHERE project_id=? AND event='PROJECT_ARCHIVE_OVERRIDDEN'
+                """, Integer.class, project)).isOne();
+
+        mvc.perform(post("/api/v1/admin/projects/"+project+"/archive-override")
+                        .header("Authorization",token).contentType("application/json")
+                        .content("{\"reasonCode\":\"SECURITY_ABUSE\",\"justification\":\"A substantiated abuse incident requires permanent closure.\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test void administratorArchiveOverrideRejectsNonAdministratorsAndPreservesProject() throws Exception {
+        mvc.perform(post("/api/v1/admin/projects/"+project+"/archive-override")
+                        .header("Authorization",token(owner)).contentType("application/json")
+                        .content("{\"reasonCode\":\"OWNER_UNAVAILABLE\",\"justification\":\"The Owner is permanently unavailable and transfer is not possible.\",\"reference\":\"INCIDENT-42\"}"))
+                .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT status FROM projects WHERE id=?",String.class,project)).isEqualTo("ACTIVE");
+    }
+
     @Test void adminWithoutAnyGrantsOrMembershipCannotArchivePrivateProject() throws Exception {
         var admin=fixture(SystemRole.ADMIN,AccountStatus.ACTIVE);
         assertThat(users.getGrantedPermissions(admin.id())).isEmpty();
@@ -185,12 +217,14 @@ class ProjectArchiveIntegrationTests {
         var requests=List.of(
             patch(root).content("{\"name\":\"Changed\"}"),
             post(root+"/members").content("{\"userId\":\""+candidate.id()+"\",\"role\":\"VIEWER\"}"),
-            post(root+"/ownership-transfer").content("{\"newOwnerUserId\":\""+target.id()+"\"}"),
             patch(root+"/configuration").content("{\"enabledViews\":[]}"),
             post(root+"/milestones").content("{\"title\":\"New\",\"dueDate\":\"2027-01-01\"}"),
             patch(root+"/milestones/"+item.id()).content("{\"status\":\"ACHIEVED\"}"),patch(path()));
         for(var request:requests)mvc.perform(request.header("Authorization",token).contentType("application/json"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROJECT_ARCHIVED"));
+        mvc.perform(post(root+"/ownership-transfer").content("{\"newOwnerUserId\":\""+target.id()+"\",\"reason\":\"Approved Administrator ownership transfer governance\"}")
+                        .header("Authorization",token).contentType("application/json"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PROJECT_ACCESS_DENIED"));
         assertThatThrownBy(()->access.requireWritable(project)).isInstanceOf(ProjectArchivedException.class);
         // This verifies the Projects guard, not archive safety of Work Items repository writes.
     }
@@ -237,7 +271,7 @@ class ProjectArchiveIntegrationTests {
         switch(race){
             case DETAILS -> details.update(project,owner.id(),tools.jackson.databind.json.JsonMapper.builder().build().readValue("{\"name\":\"Racing edit\"}",UpdateProjectRequest.class));
             case MEMBER -> team.addMember(project,owner.id(),new AddProjectMemberRequest(candidate.id(),ProjectRole.VIEWER,null));
-            case TRANSFER -> ownership.transfer(project,owner.id(),new TransferOwnershipRequest(target.id()));
+            case TRANSFER -> ownership.transfer(project,admin.id(),new TransferOwnershipRequest(target.id()));
             case CONFIGURATION -> {var request=new UpdateProjectConfigurationRequest();request.setEnabledViews(tools.jackson.databind.json.JsonMapper.builder().build().readTree("[]"));configuration.update(project,owner.id(),request);}
             case MILESTONE_CREATE -> milestones.create(project,owner.id(),new CreateMilestoneRequest("Racing",java.time.LocalDate.of(2027,1,1)));
             case MILESTONE_UPDATE -> milestones.update(project,item.id(),owner.id(),request("{\"status\":\"ACHIEVED\"}"));

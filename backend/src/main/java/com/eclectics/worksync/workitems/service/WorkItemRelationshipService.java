@@ -2,6 +2,9 @@ package com.eclectics.worksync.workitems.service;
 
 import com.eclectics.worksync.projects.entity.ProjectAction;
 import com.eclectics.worksync.projects.service.ProjectAccessService;
+import com.eclectics.worksync.projects.authorization.PermissionAuthority;
+import com.eclectics.worksync.projects.authorization.PermissionScope;
+import com.eclectics.worksync.projects.authorization.ProjectPermissionContext;
 import com.eclectics.worksync.workitems.dto.CreateWorkItemLinkRequest;
 import com.eclectics.worksync.workitems.dto.WorkItemLinkResponse;
 import com.eclectics.worksync.workitems.entity.WorkItem;
@@ -30,6 +33,8 @@ public class WorkItemRelationshipService {
     private final WorkItemLinkRepository workItemLinkRepository;
     private final ProjectAccessService projectAccessService;
 
+    private record LinkEndpoints(WorkItem source, WorkItem target) { }
+
     public WorkItemRelationshipService(
             WorkItemRepository workItemRepository,
             WorkItemLinkRepository workItemLinkRepository,
@@ -53,7 +58,9 @@ public class WorkItemRelationshipService {
         projectAccessService.requireAction(
                 projectId, actorId, ProjectAction.UPDATE_ASSIGNED_WORK);
 
-        validateLinkRelationship(projectId, sourceId, request.targetId(), request.linkType());
+        LinkEndpoints endpoints = resolveLinkEndpoints(projectId, sourceId, request.targetId());
+        requireLinkMutationPermission(projectId, actorId, endpoints.source());
+        requireLinkMutationPermission(projectId, actorId, endpoints.target());
 
         // Prevent duplicate link
         if (workItemLinkRepository.existsByProjectIdAndSourceIdAndTargetIdAndLinkType(
@@ -121,6 +128,9 @@ public class WorkItemRelationshipService {
 
         WorkItemLink link = workItemLinkRepository.findByIdAndProjectId(linkId, projectId)
                 .orElseThrow(() -> new WorkItemNotFoundException("Link not found: " + linkId));
+        LinkEndpoints endpoints = resolveLinkEndpoints(projectId, link.getSourceId(), link.getTargetId());
+        requireLinkMutationPermission(projectId, actorId, endpoints.source());
+        requireLinkMutationPermission(projectId, actorId, endpoints.target());
 
         workItemLinkRepository.delete(link);
     }
@@ -170,20 +180,30 @@ public class WorkItemRelationshipService {
             UUID targetId, 
             WorkItemLinkType linkType) {
 
+        resolveLinkEndpoints(projectId, sourceId, targetId);
+    }
+
+    private LinkEndpoints resolveLinkEndpoints(UUID projectId, UUID sourceId, UUID targetId) {
         if (sourceId.equals(targetId)) {
             throw new InvalidWorkItemRelationshipException(
                     "Work item cannot link to itself");
         }
 
-        if (!workItemRepository.existsByIdAndProjectId(sourceId, projectId)) {
-            throw new WorkItemNotFoundException(
-                    "Source work item not found in project: " + sourceId);
-        }
+        WorkItem source = workItemRepository.findByIdAndProjectId(sourceId, projectId)
+                .orElseThrow(() -> new WorkItemNotFoundException(
+                        "Source work item not found in project: " + sourceId));
+        WorkItem target = workItemRepository.findByIdAndProjectId(targetId, projectId)
+                .orElseThrow(() -> new WorkItemNotFoundException(
+                        "Target work item not found in project: " + targetId));
+        return new LinkEndpoints(source, target);
+    }
 
-        if (!workItemRepository.existsByIdAndProjectId(targetId, projectId)) {
-            throw new WorkItemNotFoundException(
-                    "Target work item not found in project: " + targetId);
-        }
+    private void requireLinkMutationPermission(UUID projectId, UUID actorId, WorkItem item) {
+        PermissionScope scope = actorId.equals(item.getAssigneeId())
+                ? PermissionScope.ASSIGNED : PermissionScope.PROJECT;
+        projectAccessService.requireScopedAction(projectId, actorId, ProjectAction.UPDATE_ASSIGNED_WORK,
+                scope, PermissionAuthority.EXERCISE,
+                new ProjectPermissionContext(projectId, item.getAssigneeId()));
     }
 
     private void validateTypeHierarchy(WorkItemType childType, WorkItemType parentType) {

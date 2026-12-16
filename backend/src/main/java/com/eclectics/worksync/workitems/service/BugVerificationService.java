@@ -116,6 +116,7 @@ public class BugVerificationService {
         projectAccessService.requireWritable(projectId);
 
         ProjectMemberAccess actorAccess = projectAccessService.getMemberAccess(projectId, actorId);
+        projectAccessService.requireAction(projectId, actorId, ProjectAction.VERIFY_DESIGNATED_BUG);
         if (actorAccess.role() == ProjectRole.VIEWER) {
             throw new ProjectAccessDeniedException();
         }

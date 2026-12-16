@@ -7,7 +7,7 @@
     </header>
     <div class="wizard-shell">
         <div class="wizard-rail" aria-label="Project setup steps"><WizardStepper CurrentStep="@CurrentStep" /></div>
-        @if(HasSavedProject){<div class="wizard-saved-notice" role="status"><MudIcon Icon="@Icons.Material.Outlined.CheckCircle" Size="Size.Small" /><p>This project is saved. You can resume setup from My Projects.</p></div>}
+        @if(HasSavedProject){<div class="wizard-saved-notice" role="status"><MudIcon Icon="@Icons.Material.Outlined.CheckCircle" Size="Size.Small" /><p>This project is saved. Resume through Project setup while your assignment remains active.</p></div>}
         <div class="wizard-bottom-card" aria-busy="@IsBusy.ToString().ToLowerInvariant()">
             <div class="wizard-content"><span class="wizard-chapter" aria-hidden="true">@CurrentStep.ToString("00")</span><fieldset class="wizard-interaction" disabled="@IsBusy">@ChildContent</fieldset></div>
             <footer class="wizard-footer">

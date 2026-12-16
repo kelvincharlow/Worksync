@@ -33,8 +33,10 @@ public class ProjectDetailsService {
     public Object get(UUID projectId,UUID actor) {
         var member=participant(projectId,actor);
         var project=projects.findById(projectId).orElseThrow(ProjectNotFoundException::new);
-        if(member.role()==ProjectRole.VIEWER) return ProjectSummaryResponse.from(project,member);
-        return ProjectResponse.from(project,ProjectPermissionsResponse.from(member,ProjectConfigurationResponse.from(project)));
+        entityManager.refresh(project);
+        if(member.role()==ProjectRole.VIEWER||project.getStatus()==ProjectStatus.PENDING_SETUP||project.getStatus()==ProjectStatus.CANCELLED)
+            return ProjectSummaryResponse.from(project,member);
+        return ProjectResponse.from(project,access.permissions(member,ProjectConfigurationResponse.from(project)));
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public ProjectResponse update(UUID projectId,UUID actor,UpdateProjectRequest request) {
@@ -47,8 +49,9 @@ public class ProjectDetailsService {
         var project=projects.lockById(projectId).orElseThrow(ProjectNotFoundException::new);
         entityManager.refresh(project);
         var member=participant(projectId,actor);
-        if(member.role()!=ProjectRole.MANAGER) throw new ProjectAccessDeniedException();
+        access.requireAction(projectId,actor,ProjectAction.UPDATE_PROJECT_DETAILS);
         if(project.getStatus()==ProjectStatus.ARCHIVED) throw new ProjectArchivedException();
+        if(project.getStatus()!=ProjectStatus.ACTIVE)throw new com.eclectics.worksync.projects.exception.ProjectNotActiveException();
         project.updateDetails(request.has(Field.NAME)?request.name():project.getName(),
                 request.has(Field.DESCRIPTION)?request.description():project.getDescription(),
                 request.has(Field.REQUIREMENTS)?request.requirements():project.getRequirements(),
@@ -57,7 +60,7 @@ public class ProjectDetailsService {
                 request.has(Field.SUCCESS_CRITERIA)?request.successCriteria():project.getSuccessCriteria(),
                 request.has(Field.START_DATE)?request.startDate():project.getStartDate(),
                 request.has(Field.DUE_DATE)?request.dueDate():project.getDueDate());
-        return ProjectResponse.from(projects.saveAndFlush(project),ProjectPermissionsResponse.from(member,ProjectConfigurationResponse.from(project)));
+        return ProjectResponse.from(projects.saveAndFlush(project),access.permissions(member,ProjectConfigurationResponse.from(project)));
     }
     private ProjectMemberAccess participant(UUID projectId,UUID actor) {
         try { return access.getMemberAccess(projectId,actor); }

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.*;
 
-@RestControllerAdvice(assignableTypes={AdminProjectDirectoryController.class,ProjectMembershipController.class,ProjectOverviewController.class,ProjectTeamController.class,ProjectDetailsController.class,ProjectPermissionController.class,ProjectOwnershipController.class,ProjectConfigurationController.class,ProjectMilestoneController.class,ProjectArchiveController.class,ProjectPreferenceController.class})
+@RestControllerAdvice(assignableTypes={AdminProjectDirectoryController.class,AdminProjectOwnershipController.class,ProjectMembershipController.class,ProjectOverviewController.class,ProjectTeamController.class,ProjectDetailsController.class,ProjectPermissionController.class,ProjectOwnershipController.class,ProjectConfigurationController.class,ProjectMilestoneController.class,ProjectArchiveController.class,ProjectPreferenceController.class})
 public class ProjectTeamExceptionHandler {
     @ExceptionHandler(ProjectMembershipImpactException.class)
     public ResponseEntity<ProjectErrorResponse> impact(){return error(HttpStatus.CONFLICT,"PROJECT_MEMBERSHIP_HAS_UNRESOLVED_WORK","Reassign unresolved work before changing membership");}
@@ -25,6 +25,8 @@ public class ProjectTeamExceptionHandler {
     public ResponseEntity<ProjectErrorResponse> denied() { return error(HttpStatus.FORBIDDEN,"PROJECT_ACCESS_DENIED","Project access denied"); }
     @ExceptionHandler(ProjectArchivedException.class)
     public ResponseEntity<ProjectErrorResponse> archived() { return error(HttpStatus.CONFLICT,"PROJECT_ARCHIVED","Project is archived"); }
+    @ExceptionHandler(ProjectNotActiveException.class)
+    public ResponseEntity<ProjectErrorResponse> inactive() { return error(HttpStatus.CONFLICT,"PROJECT_NOT_ACTIVE","Project is not active"); }
     @ExceptionHandler(ProjectOwnershipConflictException.class)
     public ResponseEntity<ProjectErrorResponse> ownershipConflict() { return error(HttpStatus.CONFLICT,"PROJECT_OWNERSHIP_CONFLICT","Ownership transfer conflicts with current eligibility"); }
     @ExceptionHandler({ProjectMembershipConflictException.class,DataIntegrityViolationException.class})

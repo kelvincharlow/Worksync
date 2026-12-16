@@ -64,6 +64,19 @@ class CorsSecurityTests {
         verifyNoInteractions(jwt, auth, users);
     }
 
+    @Test
+    void setupPreflightAllowsConcurrencyAndIdempotencyHeaders() throws Exception {
+        mvc.perform(options("/api/v1/projects/00000000-0000-0000-0000-000000000001/setup")
+                .header("Origin", PREVIEW).header("Access-Control-Request-Method", "PATCH")
+                .header("Access-Control-Request-Headers", "authorization,content-type,if-match,idempotency-key"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Headers",
+                        containsString("if-match")))
+                .andExpect(header().string("Access-Control-Allow-Headers",
+                        containsString("idempotency-key")));
+        verifyNoInteractions(jwt, auth, users);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"https://attacker.example", "https://unapproved.vercel.app", "null",
             "https://worksync-frontend-gx8mj5zah-kelvins-projects-e3a5059b.vercel.app.attacker.example"})

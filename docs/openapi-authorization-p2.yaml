@@ -1,0 +1,1577 @@
+openapi: 3.0.3
+info:
+  title: WorkSync P2 Authorization API
+  version: 1.0.0
+  description: Implemented P2 backend contract. No P3 lifecycle, ownership cutover,
+    setup or wizard changes. Existing permissions/me response shape is retained; dynamic
+    action projection reflects current effective policy. New scoped authority endpoint
+    is internal only. Record constraints and current account status remain authoritative.
+servers:
+- url: /api/v1
+security:
+- bearerAuth: []
+paths:
+  /projects/{projectId}/permission-profiles:
+    get:
+      operationId: p2GetProjectProfiles
+      summary: Owner or explicitly delegated Manager reads profiles and current ceilings
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profiles'
+  /projects/{projectId}/permission-profiles/{key}:
+    put:
+      operationId: p2ReplaceProjectProfile
+      summary: Replace project profile within current ceiling
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - MANAGER
+          - TECHNICAL_LEAD
+          - DEVELOPER
+          - QA_TESTER
+          - VIEWER
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileWrite'
+  /projects/{projectId}/permission-profiles/{key}/impact:
+    post:
+      operationId: p2PreviewProjectProfileImpact
+      summary: Preview reduction impact
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - MANAGER
+          - TECHNICAL_LEAD
+          - DEVELOPER
+          - QA_TESTER
+          - VIEWER
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Impact'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileWrite'
+  /projects/{projectId}/permission-bundles:
+    get:
+      operationId: p2ListPermissionBundles
+      summary: Owner or delegated Manager lists project bundles
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Policy'
+    post:
+      operationId: p2CreatePermissionBundle
+      summary: Create bounded project supplemental bundle
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BundleWrite'
+  /projects/{projectId}/permission-bundles/{bundleId}:
+    patch:
+      operationId: p2ReplacePermissionBundle
+      summary: Replace bundle definition/state with expectedRevision
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: bundleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BundleWrite'
+  /projects/{projectId}/members/{userId}/permission-bundles/{bundleId}:
+    put:
+      operationId: p2AssignPermissionBundle
+      summary: Assign or revoke a bounded individual supplemental bundle
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: bundleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+    delete:
+      operationId: p2RevokePermissionBundle
+      summary: Assign or revoke a bounded individual supplemental bundle
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: bundleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+  /projects/{projectId}/members/{userId}/permission-administration:
+    get:
+      operationId: p2GetPermissionAdministration
+      summary: Owner reads delegated envelope; Manager may inspect their own envelope
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 100
+                uniqueItems: true
+                items:
+                  $ref: '#/components/schemas/Grant'
+    put:
+      operationId: p2ReplacePermissionAdministration
+      summary: Owner delegates or revokes a bounded Manager administration envelope
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DelegationWrite'
+  /projects/{projectId}/permission-authority/me:
+    get:
+      operationId: p2GetOwnPermissionAuthority
+      summary: Internal participant scoped exercise and separate administration; Viewer
+        denied
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Authority'
+  /projects/{projectId}/governance-audit:
+    get:
+      operationId: p2ReadProjectGovernanceAudit
+      summary: Owner or explicitly permitted internal participant reads redacted project audit, newest first
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Audit'
+  /admin/authorization/default-profiles:
+    get:
+      operationId: p2ReadOrganizationDefaults
+      summary: Current ACTIVE Admin reads organization defaults
+      tags:
+      - Authorization P2
+      parameters: []
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Defaults'
+  /admin/authorization/default-profiles/{key}:
+    put:
+      operationId: p2ReplaceOrganizationDefault
+      summary: Admin replaces versioned organization default
+      tags:
+      - Authorization P2
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - MANAGER
+          - TECHNICAL_LEAD
+          - DEVELOPER
+          - QA_TESTER
+          - VIEWER
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyWrite'
+  /admin/authorization/delegation-ceiling:
+    get:
+      operationId: p2ReadOrganizationCeiling
+      summary: Admin reads limit and revision without project workspace access
+      tags:
+      - Authorization P2
+      parameters: []
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+    put:
+      operationId: p2ReplaceOrganizationCeiling
+      summary: Admin replaces ceiling; existing grants clipped immediately
+      tags:
+      - Authorization P2
+      parameters: []
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyWrite'
+  /admin/projects/{projectId}/authorization-limits:
+    get:
+      operationId: p2ReadProjectLimit
+      summary: Admin reads limit and revision without project workspace access
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+    put:
+      operationId: p2ReplaceProjectLimit
+      summary: Admin replaces ceiling; existing grants clipped immediately
+      tags:
+      - Authorization P2
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyWrite'
+  /admin/governance-audit:
+    get:
+      operationId: p2ReadGlobalGovernanceAudit
+      summary: Admin reads redacted governance audit across projects
+      tags:
+      - Authorization P2
+      parameters:
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '400':
+          description: Sanitized validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient current authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or nondisclosable resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Lifecycle, assignment or operational-impact conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Stale expectedRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Audit'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Grant:
+      type: object
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum:
+          - VIEW_GOVERNANCE_AUDIT
+          - VERIFY_DESIGNATED_BUG
+          - VIEW_INTERNAL_WORK
+          - CREATE_EPIC
+          - CREATE_STORY
+          - CREATE_TASK
+          - UPDATE_ASSIGNED_WORK
+          - ASSIGN_WORK
+          - REPORT_BUG
+          - TRIAGE_BUG
+          - DESIGNATE_BUG_VERIFIER
+          - VIEW_PROJECT_TEAM
+          - UPDATE_PROJECT_DETAILS
+          - SELECT_ELIGIBLE_USERS
+          - ADD_PROJECT_MEMBER
+          - UPDATE_PROJECT_MEMBER
+          - REMOVE_PROJECT_MEMBER
+          - VIEW_PROJECT_CONFIGURATION
+          - UPDATE_PROJECT_CONFIGURATION
+          - VIEW_PROJECT_MILESTONES
+          - CREATE_PROJECT_MILESTONE
+          - UPDATE_PROJECT_MILESTONE
+          - VIEW_PROJECT_PREFERENCES
+          - UPDATE_PROJECT_PREFERENCES
+        scope:
+          type: string
+          enum:
+          - OWN
+          - ASSIGNED
+          - PROJECT
+        authority:
+          type: string
+          enum:
+          - EXERCISE
+          - GRANT
+          - MANAGE_REVOKE
+      required:
+      - action
+      - scope
+      - authority
+      description: Code-owned valid action/scope pairs only. Preferences use OWN;
+        VERIFY_DESIGNATED_BUG uses ASSIGNED; UPDATE_ASSIGNED_WORK supports ASSIGNED or planner-only PROJECT, with assignee-only Task progress preserved; other configurable
+        actions use PROJECT. Profiles/bundles/ceilings accept EXERCISE only. Delegations
+        accept GRANT or MANAGE_REVOKE only. Record, category, lifecycle, feature and
+        independent-verifier rules always apply.
+    PolicyWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        grants:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Grant'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - expectedRevision
+      - grants
+      - reason
+    ProfileWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        grants:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Grant'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        inherit:
+          type: boolean
+          default: false
+      required:
+      - expectedRevision
+      - grants
+      - reason
+      description: Full replacement. inherit=true requires empty grants and follows
+        the current versioned organization default. Explicit override does not follow
+        future default edits. Revision 0 is required for first creation.
+    BundleWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        grants:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Grant'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        state:
+          type: string
+          enum:
+          - ENABLED
+          - DISABLED
+          - RETIRED
+      required:
+      - expectedRevision
+      - grants
+      - reason
+      - name
+      - state
+      description: Full definition replacement, including state. Name is immutable
+        after creation. DISABLED suspends existing exercise and rejects assignments;
+        RETIRED preserves existing assignments but rejects new ones. Reactivation
+        revalidates current ceilings.
+    Reason:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - reason
+    DelegationWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        grants:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Grant'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - grants
+      - reason
+      description: Owner-only full replacement of Manager grant/manage envelope; []
+        revokes all. No recursive delegation or self-envelope expansion.
+    Policy:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        projectId:
+          type: string
+          format: uuid
+          nullable: true
+        kind:
+          type: string
+          enum:
+          - PROFILE
+          - BUNDLE
+          - CEILING
+        key:
+          type: string
+        state:
+          type: string
+          enum:
+          - ENABLED
+          - DISABLED
+          - RETIRED
+        inherit:
+          type: boolean
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+        grants:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Grant'
+      required:
+      - id
+      - projectId
+      - kind
+      - key
+      - state
+      - inherit
+      - revision
+      - grants
+      description: id=null/revision=0 describes a code-default virtual profile/limit
+        not yet overridden in storage. Core profiles cannot be disabled/retired.
+    Profiles:
+      type: object
+      additionalProperties: false
+      properties:
+        profiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Policy'
+        organizationDefaults:
+          type: array
+          items:
+            $ref: '#/components/schemas/Policy'
+        ceiling:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Grant'
+        projectLimit:
+          $ref: '#/components/schemas/Policy'
+        organizationLimit:
+          $ref: '#/components/schemas/Policy'
+      required:
+      - profiles
+      - organizationDefaults
+      - ceiling
+      - projectLimit
+      - organizationLimit
+    Defaults:
+      type: object
+      additionalProperties: false
+      properties:
+        profiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Policy'
+        ceiling:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Grant'
+        organizationLimit:
+          $ref: '#/components/schemas/Policy'
+      required:
+      - profiles
+      - ceiling
+      - organizationLimit
+    Authority:
+      type: object
+      additionalProperties: false
+      properties:
+        exercise:
+          type: array
+          items:
+            $ref: '#/components/schemas/EffectiveGrant'
+        administration:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Grant'
+      required:
+      - exercise
+      - administration
+    EffectiveGrant:
+      type: object
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        scope:
+          type: string
+          enum:
+          - OWN
+          - ASSIGNED
+          - PROJECT
+        authority:
+          type: string
+          enum:
+          - EXERCISE
+      required:
+      - action
+      - scope
+      - authority
+    Impact:
+      type: object
+      additionalProperties: false
+      properties:
+        blockedMemberIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - blockedMemberIds
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+      required:
+      - code
+      - message
+      - timestamp
+    Audit:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+        project_id:
+          type: string
+          format: uuid
+          nullable: true
+        actor_id:
+          type: string
+          format: uuid
+        event:
+          type: string
+        target:
+          type: string
+        before_value:
+          type: string
+        after_value:
+          type: string
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - project_id
+      - actor_id
+      - event
+      - target
+      - before_value
+      - after_value
+      - reason
+      - created_at

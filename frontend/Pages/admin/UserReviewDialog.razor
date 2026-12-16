@@ -57,7 +57,7 @@
                     <h3 id="user-contact-heading">Account information</h3>
                     <dl class="user-review-info"><div><dt>Phone number</dt><dd>@_user.PhoneNumber</dd></div><div><dt>System role</dt><dd>@(_user.Role=="ADMIN"?"Administrator":"User")</dd></div><div><dt>Registered</dt><dd>@FormatDate(_user.CreatedAt)</dd></div><div><dt>Last updated</dt><dd>@FormatDate(_user.UpdatedAt)</dd></div></dl>
                 </section>
-                <section class="user-review-section user-review-access" aria-labelledby="user-access-heading"><div><h3 id="user-access-heading">Project creation</h3><p>Permission to create new projects.</p></div><span class="user-access-state @(HasProjectCreatePermission?"granted":"")">@(HasProjectCreatePermission?"Granted":"Not granted")</span></section>
+                <Worksync.Frontend.Components.Admin.CreationAuthorizations UserId="@_user.Id" />
                 <div class="user-review-action-title">Account controls</div>
                 <div class="user-review-actions">
     <MudButton Variant="Variant.Outlined" OnClick="Close">
@@ -83,23 +83,6 @@
         }
         else if (_user.Status == "ACTIVE")
         {
-            @if (!HasProjectCreatePermission)
-            {
-                <MudButton Variant="Variant.Outlined"
-                           Color="Color.Primary"
-                           StartIcon="@Icons.Material.Outlined.Add"
-                           OnClick="@(() => StartAction("grant-project-create"))">
-                    Grant Project Creation Access
-                </MudButton>
-            }
-            else
-            {
-                <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined">
-                    Project Creation Access granted
-                </MudChip>
-                <MudButton Variant="Variant.Outlined" OnClick="@(() => StartAction("revoke-project-create"))">Revoke Project Creation Access</MudButton>
-            }
-
             <MudButton Variant="Variant.Outlined"
                        Color="Color.Error"
                        StartIcon="@Icons.Material.Outlined.Block"
@@ -160,17 +143,15 @@
                 @if (_pendingAction is "reject" or "block" or "unblock")
                 {
                     <div class="ws-profile-field mb-4">
-                        <label for="action-reason">Reason (optional)</label>
+                        <label for="action-reason">@(_pendingAction=="reject"||_pendingAction=="block"?"Reason (required)":"Reason (optional)")</label>
                         <textarea id="action-reason"
                                   class="ws-profile-input"
                                   style="height: 84px; padding: 10px 12px; resize: vertical;"
-                                  maxlength="500"
-                                  placeholder="Optional note (max 500 characters)"
+                                  maxlength="1000"
+                                  placeholder="@(_pendingAction=="reject"||_pendingAction=="block"?"Required governance reason (20–1000 characters)":"Optional note (max 1000 characters)")"
                                   disabled="@_isSubmitting"
                                   @bind="_reason"></textarea>
-                        <span class="auth-hint">
-                            Not saved: the current backend validates reasons but does not store audit history.
-                        </span>
+                        <span class="auth-hint">Saved in the append-only governance audit.</span>
                     </div>
                 }
 

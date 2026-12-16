@@ -77,6 +77,11 @@ public class ProjectWorkspaceContextLoader
                 projectResult.StatusCode);
         }
 
+        if (projectResult.Data.Status is ProjectStatus.PENDING_SETUP or ProjectStatus.CANCELLED)
+            return ProjectWorkspaceLoadResult.Fail(
+                "This project is not active and cannot be opened for normal work.",
+                409);
+
         if (!permTask.Result.IsSuccess || permTask.Result.Data is null)
             return ProjectWorkspaceLoadResult.Fail(permTask.Result.ErrorMessage ?? "Unable to load project permissions.", permTask.Result.StatusCode);
         var project = projectResult.Data;
@@ -155,6 +160,10 @@ public class ProjectWorkspaceContextLoader
 
     public async Task<ApiResult<List<ProjectSummary>>> RefreshProjectsAsync()
     {
+        var creationAccount=_authState.User?.Id;
+        var creation=await _projectApi.GetCreationAuthorizationsAsync();
+        if(creationAccount==_authState.User?.Id)_projectContext.SetCreationAuthorization(creation.IsSuccess && creation.Data?.Count>0);
+
         var accountId = _authState.User?.Id;
         var result = await _projectApi.GetMyProjectsAsync();
         if (!_authState.IsActiveUser || accountId != _authState.User?.Id)

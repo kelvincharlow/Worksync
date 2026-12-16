@@ -24,16 +24,9 @@ public partial class UserReviewDialog
 
     private bool IsDestructiveAction =>
         _pendingAction is "reject" or "block";
-    private bool HasProjectCreatePermission =>
-    _user?.Permissions?.Contains(
-        "PROJECT_CREATE",
-        StringComparer.OrdinalIgnoreCase) == true;
-
     private string ActionHeading => _pendingAction switch
     {
         "approve" => "Approve registration",
-        "grant-project-create" => "Grant Project Creation Access",
-        "revoke-project-create" => "Revoke Project Creation Access",
         "reject" => "Reject registration",
         "block" => "Block account",
         "unblock" => "Unblock account",
@@ -43,8 +36,6 @@ public partial class UserReviewDialog
     private string ActionExplanation => _pendingAction switch
     {
         "approve" => "The user will become ACTIVE and gain access according to their role.",
-        "grant-project-create" => "This will allow the user to create new projects in WorkSync. Their existing permissions will be preserved.",
-        "revoke-project-create" => "Remove only PROJECT_CREATE; preserve all other organization permissions and existing project memberships.",
         "reject" => "The registration will become REJECTED. Rejected accounts cannot sign in.",
         "block" => "The account will become BLOCKED and immediately lose access to protected endpoints.",
         "unblock" => "The blocked account will return to ACTIVE status.",
@@ -133,9 +124,14 @@ private async Task ApplyActionAsync()
     if (_isSubmitting || _user is null || _pendingAction is null)
         return;
 
-    if (_reason.Trim().Length > 500)
+    if (_reason.Trim().Length > 1000)
     {
-        _actionError = "Reason must not exceed 500 characters.";
+        _actionError = "Reason must not exceed 1000 characters.";
+        return;
+    }
+    if (_pendingAction is "reject" or "block" && _reason.Trim().Length < 20)
+    {
+        _actionError = "A reason of at least 20 characters is required.";
         return;
     }
 
@@ -144,16 +140,6 @@ private async Task ApplyActionAsync()
 
     try
     {
-        if (_pendingAction is "grant-project-create" or "revoke-project-create")
-        {
-            var current = await UserApi.GetAdminUserByIdAsync(_user.Id);
-            if (!current.IsSuccess || current.Data is null)
-            {
-                _actionError = current.ErrorMessage ?? "Unable to refresh account permissions.";
-                return;
-            }
-            _user = current.Data;
-        }
         var result = _pendingAction switch
         {
             "approve" => await UserApi.ApproveUserAsync(_user.Id),
@@ -166,31 +152,12 @@ private async Task ApplyActionAsync()
             "unblock" => await UserApi.ChangeUserStatusAsync(
                 _user.Id, "ACTIVE", _reason),
 
-            "grant-project-create" => await UserApi.UpdateUserPermissionsAsync(
-                _user.Id,
-                _user.Permissions
-                    .Append("PROJECT_CREATE")
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList()),
-
-            "revoke-project-create" => await UserApi.UpdateUserPermissionsAsync(
-                _user.Id, _user.Permissions.Where(p => !string.Equals(p, "PROJECT_CREATE", StringComparison.OrdinalIgnoreCase)).ToList()),
-
             _ => ApiResult<UserRecord>.Fail("Unsupported action.")
         };
 
         if (result.IsSuccess && result.Data is not null)
         {
             _user = result.Data;
-
-            if (_pendingAction == "approve"
-                && _user.Status == "ACTIVE"
-                && !HasProjectCreatePermission)
-            {
-                _pendingAction = "grant-project-create";
-                _reason = string.Empty;
-                return;
-            }
 
             if (_pendingAction == "grant-project-create")
             {

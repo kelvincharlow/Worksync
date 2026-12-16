@@ -38,12 +38,15 @@ public class ProjectOverviewService {
         try { participant = access.getMemberAccess(projectId, actorId); }
         catch (ProjectAccessDeniedException hidden) { throw new ProjectNotFoundException(); }
         if (participant.role() == ProjectRole.VIEWER) throw new ProjectAccessDeniedException();
+        if(project.getStatus()==com.eclectics.worksync.projects.entity.ProjectStatus.PENDING_SETUP
+                ||project.getStatus()==com.eclectics.worksync.projects.entity.ProjectStatus.CANCELLED)
+            throw new com.eclectics.worksync.projects.exception.ProjectNotActiveException();
 
         // Actor-authorized in-process M3 service, never a Work Items repository or entity.
         var summary = work.getProjectSummary(projectId, actorId);
         var configuration = ProjectConfigurationResponse.from(project);
         return new ProjectOverviewResponse(
-                ProjectResponse.from(project, ProjectPermissionsResponse.from(participant, configuration)),
+                ProjectResponse.from(project, access.permissions(participant, configuration)),
                 milestones.findByProjectIdOrderByDueDateAscIdAsc(projectId).stream().map(MilestoneResponse::from).toList(),
                 summary);
     }

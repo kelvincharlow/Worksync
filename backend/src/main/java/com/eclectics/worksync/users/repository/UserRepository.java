@@ -42,17 +42,25 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     // Identical predicates in content/count keep exclusion and pagination totals correct in PostgreSQL.
     @Query(value = """
         SELECT u.id,u.first_name,u.last_name,u.email FROM users u
-        WHERE u.status='ACTIVE'
+        WHERE u.status='ACTIVE' AND u.role<>'ADMIN'
         AND (strpos(lower(u.first_name || ' ' || u.last_name),:search)>0 OR strpos(lower(u.email),:search)>0)
         AND NOT EXISTS (SELECT 1 FROM project_members m WHERE m.project_id=:projectId AND m.user_id=u.id)
         ORDER BY lower(u.last_name),lower(u.first_name),u.id
         """, countQuery = """
-        SELECT count(*) FROM users u WHERE u.status='ACTIVE'
+        SELECT count(*) FROM users u WHERE u.status='ACTIVE' AND u.role<>'ADMIN'
         AND (strpos(lower(u.first_name || ' ' || u.last_name),:search)>0 OR strpos(lower(u.email),:search)>0)
         AND NOT EXISTS (SELECT 1 FROM project_members m WHERE m.project_id=:projectId AND m.user_id=u.id)
         """, nativeQuery = true)
     Page<com.eclectics.worksync.users.dto.UserSelection> searchActiveNonMembers(
             @Param("projectId") UUID projectId, @Param("search") String search, Pageable pageable);
+
+    @Query(value = """
+        SELECT u.id,u.first_name,u.last_name,u.email FROM users u
+        WHERE u.id=:userId AND u.status='ACTIVE' AND u.role<>'ADMIN'
+        AND NOT EXISTS (SELECT 1 FROM project_members m WHERE m.project_id=:projectId AND m.user_id=u.id)
+        """, nativeQuery = true)
+    Optional<com.eclectics.worksync.users.dto.UserSelection> findActiveNonMember(
+            @Param("projectId") UUID projectId, @Param("userId") UUID userId);
 
     @Query("""
         select new com.eclectics.worksync.users.dto.UserSelection(u.id,u.firstName,u.lastName,u.email)

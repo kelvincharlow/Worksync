@@ -46,11 +46,9 @@ public class ProjectContextState : IDisposable
     public bool HasActiveProject => ActiveProject is not null;
     public bool IsProjectArchived => ActiveProject?.Status == ProjectStatus.ARCHIVED;
 
-    public bool CanCreateProjects =>
-    _authState.IsActiveUser
-    && (_authState.User?.Permissions.Contains(
-        "PROJECT_CREATE",
-        StringComparer.OrdinalIgnoreCase) == true);
+    private bool _hasCreationAuthorization;
+    public void SetCreationAuthorization(bool available){_hasCreationAuthorization=available;OnChange?.Invoke();}
+    public bool CanCreateProjects => _authState.IsActiveUser && _hasCreationAuthorization;
 
     public EffectiveWorkspaceRole WorkspaceRole
     {
@@ -146,6 +144,7 @@ public class ProjectContextState : IDisposable
     if (!_authState.IsAuthenticated || _accountId != _authState.User?.Id)
     {
         SetupProjectId = null;
+        _hasCreationAuthorization=false;
         AccessibleProjects = Array.Empty<ProjectSummary>();
         CardPalette="DEFAULT";DisplayDensity="COMPACT";
         ActiveProject = null;

@@ -1,0 +1,12 @@
+@page "/projects/{ProjectId}/creation-receipt"
+@attribute [Authorize(Policy="ActiveUser")]
+@using Worksync.Frontend.Services.Projects
+@using Worksync.Frontend.Models.Projects.Api
+@inject ProjectSetupApiService Api
+<PageTitle>Creation receipt · WorkSync</PageTitle>
+<section class="pa-6"><h1>Project creation receipt</h1>@if(_receipt is {} receipt){<p>Status: @receipt.Status</p><p>Creation: @receipt.Mode.Replace("_"," ")</p><p>Owner: @receipt.OwnerAssignment.Replace("_"," ")</p><p>Operator: @receipt.OperatorAssignment.Replace("_"," ")</p><p>This receipt does not grant workspace or setup access.</p>}@if(_error is not null){<MudAlert Severity="Severity.Error">@_error</MudAlert>}<button type="button" disabled="@_busy" @onclick="Load">Refresh receipt</button><a href="/projects/setup">Setup assignments</a></section>
+@code{
+    [Parameter]public string ProjectId{get;set;}="";private CreationReceipt? _receipt;private string? _error;private bool _busy;
+    protected override Task OnParametersSetAsync()=>Load();
+    private async Task Load(){_busy=true;_receipt=null;try{var result=(await Api.Receipt(ProjectId)).Result;_receipt=result.Data;_error=result.ErrorMessage;}finally{_busy=false;}}
+}

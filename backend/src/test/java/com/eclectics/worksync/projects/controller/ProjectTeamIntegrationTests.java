@@ -72,6 +72,7 @@ class ProjectTeamIntegrationTests {
     int memberCount() {return jdbc.queryForObject("SELECT count(*) FROM project_members WHERE project_id=?",Integer.class,project);}
 
     @Test void eligibleSearchExcludesMembersAndInactiveUsersBeforePagination() throws Exception {
+        fixture("Candidate Admin",AccountStatus.ACTIVE,SystemRole.ADMIN);
         var a=candidate("Candidate A");var b=candidate("Candidate B");var existing=candidate("Candidate Member");seed(existing,ProjectRole.MEMBER,ProjectResponsibility.DEVELOPER);
         for(var state:List.of(AccountStatus.BLOCKED,AccountStatus.REJECTED,AccountStatus.PENDING_APPROVAL))fixture("Candidate Hidden",state,SystemRole.USER);
         mvc.perform(get(base()+"/eligible-users").header("Authorization",token(owner)).param("search","  cAnDiDaTe ").param("size","1"))
@@ -207,6 +208,7 @@ class ProjectTeamIntegrationTests {
     }
     @ParameterizedTest @ValueSource(strings={"/members","/eligible-users"})
     void paginationBoundariesReturnSafeErrorsOrSupportedEmptyPages(String path) throws Exception {
+        if(path.equals("/eligible-users"))candidate("Eligible ordinary user");
         for (String[] values : List.of(new String[]{"2147483647","100"},new String[]{"21474837","100"},
                 new String[]{"-1","20"},new String[]{"0","0"},new String[]{"0","101"})) {
             mvc.perform(get(base()+path).header("Authorization",token(owner)).param("page",values[0]).param("size",values[1]))

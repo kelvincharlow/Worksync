@@ -5,10 +5,10 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-/** Administrator request only. Optional reasons are validated but not persisted or delivered. */
+/** Administrator request only. Blocking reasons are persisted in governance audit. */
 public record ChangeAccountStatusRequest(
         @NotNull @Pattern(regexp = "ACTIVE|BLOCKED") String status,
-        @Size(max = 500) String reason
+        @Size(max=1000) String reason
 ) {
     @JsonAnySetter
     public void rejectUnknownField(String field, Object value) {

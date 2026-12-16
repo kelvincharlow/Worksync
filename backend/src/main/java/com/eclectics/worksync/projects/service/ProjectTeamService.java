@@ -32,14 +32,14 @@ public class ProjectTeamService {
     public Page<UserSelection> eligibleUsers(UUID projectId, UUID actorId, String search, int page, int size) {
         var pagination = page(page,size,Sort.unsorted());
         var actor = participant(projectId, actorId);
-        requireManager(actor);
+        access.requireAction(projectId,actorId,ProjectAction.SELECT_ELIGIBLE_USERS);
         if (actor.projectStatus() == ProjectStatus.ARCHIVED) throw new ProjectArchivedException();
         return directory.searchActiveNonMembers(projectId, search, pagination);
     }
     public Page<ProjectMemberResponse> listMembers(UUID projectId, UUID actorId, int page, int size) {
         var pagination = page(page,size,Sort.by(Sort.Direction.DESC,"createdAt","userId"));
         var actor = participant(projectId,actorId);
-        if (actor.role() == ProjectRole.VIEWER) throw new ProjectAccessDeniedException();
+        access.requireAction(projectId,actorId,ProjectAction.VIEW_PROJECT_TEAM);
         var project = projects.findById(projectId).orElseThrow(ProjectNotFoundException::new);
         var result = members.findByProjectId(projectId, pagination);
         var names = directory.findSelections(result.map(ProjectMember::getUserId).getContent());
@@ -56,7 +56,7 @@ public class ProjectTeamService {
         var project=projects.lockById(projectId).orElseThrow(ProjectNotFoundException::new);
         entityManager.refresh(project);
         var actor=participant(projectId,actorId);
-        requireManager(actor);
+        access.requireAction(projectId,actorId,request.role()==ProjectRole.MANAGER?ProjectAction.ADD_PROJECT_MANAGER:ProjectAction.ADD_PROJECT_MEMBER);
         if (project.getStatus()==ProjectStatus.ARCHIVED) throw new ProjectArchivedException();
         if (request.role()==ProjectRole.MANAGER && !actor.isOwner()) throw new ProjectAccessDeniedException();
         // Fresh scalar lookup under lifecycle lock: blocking cannot win between this check and commit.

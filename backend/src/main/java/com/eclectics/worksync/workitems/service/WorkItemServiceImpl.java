@@ -174,7 +174,12 @@ public class WorkItemServiceImpl implements WorkItemService {
                 .orElseThrow(() -> new WorkItemNotFoundException(workItemId));
 
         if(item.getType()==WorkItemType.BUG)throw new IllegalArgumentException("Use specialized Bug lifecycle operations");
+        entityManager.refresh(item, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         validateDeveloperUpdateOwnership(projectId, actorId, item);
+        projectAccessService.requireScopedAction(projectId,actorId,ProjectAction.UPDATE_ASSIGNED_WORK,
+                actorId.equals(item.getAssigneeId())?com.eclectics.worksync.projects.authorization.PermissionScope.ASSIGNED:com.eclectics.worksync.projects.authorization.PermissionScope.PROJECT,
+                com.eclectics.worksync.projects.authorization.PermissionAuthority.EXERCISE,
+                new com.eclectics.worksync.projects.authorization.ProjectPermissionContext(item.getProjectId(),item.getAssigneeId()));
 
         // Recheck the current assignment after the Project lock, before changing any managed data.
         if (item.getType() == WorkItemType.TASK && request.status() != null
@@ -207,6 +212,10 @@ public class WorkItemServiceImpl implements WorkItemService {
         WorkItem item = workItemRepository.findByIdAndProjectId(workItemId, projectId)
                 .orElseThrow(() -> new WorkItemNotFoundException("Work item not found"));
         entityManager.refresh(item, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        projectAccessService.requireScopedAction(projectId,actorId,ProjectAction.UPDATE_ASSIGNED_WORK,
+                com.eclectics.worksync.projects.authorization.PermissionScope.PROJECT,
+                com.eclectics.worksync.projects.authorization.PermissionAuthority.EXERCISE,
+                new com.eclectics.worksync.projects.authorization.ProjectPermissionContext(item.getProjectId(),null));
         if (item.getType() != WorkItemType.STORY && item.getType() != WorkItemType.TASK) {
             throw new IllegalArgumentException("Only Stories and Tasks have editable parents");
         }

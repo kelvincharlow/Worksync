@@ -18,6 +18,8 @@ import com.eclectics.worksync.workitems.entity.WorkItemType;
 import com.eclectics.worksync.workitems.exception.InvalidAssigneeException;
 import com.eclectics.worksync.workitems.exception.WorkItemNotFoundException;
 import com.eclectics.worksync.workitems.repository.WorkItemRepository;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Optional;
@@ -51,11 +54,19 @@ class WorkItemServiceTests {
     @Mock
     private ProjectAccessService projectAccessService;
 
+    @Mock
+    private EntityManager entityManager;
+
     @InjectMocks
     private WorkItemServiceImpl workItemService;
 
     private final UUID projectId = UUID.randomUUID();
     private final UUID actorId = UUID.randomUUID();
+
+    @BeforeEach
+    void injectEntityManager() {
+        ReflectionTestUtils.setField(workItemService, "entityManager", entityManager);
+    }
 
     @Test
     @DisplayName("Manager creates a story successfully with security and action checks")

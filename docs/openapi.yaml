@@ -308,9 +308,10 @@ paths:
       x-required-role: ADMIN
       description: |
         Currently ACTIVE ADMIN only, rechecked against the database. Read-only directory,
-        ordered by createdAt DESC then id DESC with database pagination. Includes archived
-        projects. Does not grant participant access or expose briefs, configuration, work,
-        member identities or project permissions. Only status, page and size are supported;
+        ordered by createdAt DESC then id DESC with database pagination. Includes archived,
+        pending and cancelled projects. Owner display name is null when no Owner is appointed.
+        Does not grant participant access or expose briefs, configuration, work, member
+        identities or project permissions. Only status, page and size are supported;
         duplicate query parameters and offsets greater than 2147483647 are rejected.
       parameters:
         - name: status
@@ -336,6 +337,87 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  /admin/projects/{projectId}/owner:
+    put:
+      tags: [Administration]
+      operationId: appointProjectOwner
+      summary: Appoint a project Owner
+      x-required-role: ADMIN
+      x-implementation-status: implemented-p3
+      description: |
+        Current ACTIVE Administrator only, rechecked from Users state under the
+        lifecycle lock. Requires an ownerless PENDING_SETUP or CANCELLED project and
+        a currently ACTIVE MANAGER member. The deferred Owner/MANAGER database
+        constraint remains authoritative. Returns only a safe ownership projection.
+        This does not create projects or implement setup authorization.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferOwnershipRequest'
+      responses:
+        '200':
+          description: Owner appointed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectOwnershipResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/M2M3Conflict'
+
+  /admin/projects/{projectId}/ownership-transfer:
+    post:
+      tags: [Administration]
+      operationId: transferProjectOwnershipAsAdmin
+      summary: Transfer project ownership as an Administrator
+      x-required-role: ADMIN
+      x-implementation-status: implemented-p3
+      description: |
+        Current ACTIVE Administrator only, rechecked from Users state under the
+        lifecycle lock. Target must be a different currently ACTIVE MANAGER member
+        of this project. Transfer is limited to ACTIVE projects; archived projects
+        return 409. Returns only a safe ownership projection.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferOwnershipRequest'
+      responses:
+        '200':
+          description: Ownership transferred.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectOwnershipResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/M2M3Conflict'
 
   /admin/users:
     get:
@@ -730,46 +812,80 @@ paths:
 
   /projects:
     post:
-      tags:
-      - Projects
       operationId: createProject
-      summary: Create private project
-      x-implementation-status: implemented
-      description: 'Requires authenticated, currently ACTIVE account with an explicit PROJECT_CREATE grant.
-        ADMIN alone is insufficient. The Users guard checks fresh database state under its lifecycle advisory lock
-        inside the same writable READ_COMMITTED transaction that inserts the Project and Owner MANAGER membership.
-        Owner and creator come only from the verified principal. Unknown request fields are rejected.
-        Text properties require actual JSON strings; numeric/boolean coercion and explicit null text values are rejected.
-        Optional text fields may be omitted; dates may be omitted or null.
-        Initial permissions have role MANAGER, responsibility null, isOwner true and the thirteen currently implemented Owner actions.
-        V8 persists enabledViews and enabledWorkTypes; V13 requires TASK/BUG and SIMPLE_TASKING. Optional views start empty; Overview/Planning remain mandatory.
-        These response-only defaults do not enable work functionality. Configurable-feature policy requires later review.'
-      security:
-      - BearerAuth: []
-      x-authorization: ACTIVE + explicitly granted PROJECT_CREATE; no automatic ADMIN bypass.
+      summary: Create ownerless pending project using structured authorization
+      tags:
+      - Project setup
+      parameters:
+      - $ref: ./openapi-project-setup.yaml#/components/parameters/IdempotencyKey
       responses:
         '201':
-          description: Successful operation.
+          description: Success
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProjectResponse'
+                $ref: ./openapi-project-setup.yaml#/components/schemas/CreationReceipt
+          headers:
+            ETag:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+        '200':
+          description: Identical idempotent replay; original safe result
+          content:
+            application/json:
+              schema:
+                $ref: ./openapi-project-setup.yaml#/components/schemas/CreationReceipt
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: ./openapi-project-setup.yaml#/components/schemas/Error
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: ./openapi-project-setup.yaml#/components/schemas/Error
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: Current authority required
+          content:
+            application/json:
+              schema:
+                $ref: ./openapi-project-setup.yaml#/components/schemas/Error
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: Nondisclosable or absent resource
+          content:
+            application/json:
+              schema:
+                $ref: ./openapi-project-setup.yaml#/components/schemas/Error
         '409':
-          $ref: '#/components/responses/M2M3Conflict'
+          description: Lifecycle, policy, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: ./openapi-project-setup.yaml#/components/schemas/Error
+        '412':
+          description: Stale revision; reload and review
+          content:
+            application/json:
+              schema:
+                $ref: ./openapi-project-setup.yaml#/components/schemas/Error
+        '428':
+          description: Missing If-Match
+          content:
+            application/json:
+              schema:
+                $ref: ./openapi-project-setup.yaml#/components/schemas/Error
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateProjectRequest'
+              $ref: ./openapi-project-setup.yaml#/components/schemas/CreatePendingProjectRequest
     get:
       tags:
       - Projects
@@ -818,8 +934,9 @@ paths:
       description: 'Merged through PR #19. Bearer JWT and current ACTIVE account required. Recheck database-backed project membership and
         per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
         non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
-        returns 403. Authorization: Current project participant (MANAGER, MEMBER, VIEWER); Viewer receives only whitelisted
-        client-safe fields. Return ProjectResponse to Manager/Member and ProjectSummaryResponse to Viewer; no internal
+        returns 403. Authorization: Current project participant (MANAGER, MEMBER, VIEWER); Viewer and all participants
+        of PENDING_SETUP/CANCELLED projects receive ProjectSummaryResponse. Otherwise return ProjectResponse to
+        Manager/Member and ProjectSummaryResponse to Viewer; no internal
         brief, owner/creator directory or team payload to Viewer.'
       security:
       - BearerAuth: []
@@ -1087,25 +1204,17 @@ paths:
       operationId: transferProjectOwnership
       summary: Transfer project ownership
       x-implementation-status: implemented
-      description: 'Merged through PR #21. Current ACTIVE designated Owner
-        only; ADMIN and PROJECT_CREATE provide no bypass. Target must be different, currently ACTIVE and already a
-        MANAGER of this project. Previous and new Owner memberships stay MANAGER and are not otherwise modified.
-        Writable READ_COMMITTED transaction acquires Users lifecycle lock, Project row lock and affected membership
-        row locks in UUID order; refreshes state and rechecks eligibility. Concurrent transfers serialize and rollback
-        preserves the previous Owner. Archived projects return 409; invalid/inactive/non-Manager/self targets return
-        safe 409 PROJECT_OWNERSHIP_CONFLICT. Unknown/non-disclosable project returns 404; non-Owner participant 403.
-        Return ProjectResponse for the acting previous Owner, whose permissions.isOwner is now false. Creator and
-        unrelated project fields remain unchanged. Body accepts only required UUID newOwnerUserId; invalid bodies 400.'
+      description: 'Compatibility route. Current ACTIVE Administrator only, rechecked from Users state under the lifecycle lock. Target must be a different, currently ACTIVE MANAGER member of this project. Transfer is limited to ACTIVE projects; archived projects return 409. Non-Administrators return 403. The safe ProjectOwnershipResponse contains only projectId, status and ownerUserId. Body accepts only required UUID newOwnerUserId; invalid bodies return 400.'
       security:
       - BearerAuth: []
-      x-authorization: Current Owner only.
+      x-authorization: Current ACTIVE Administrator only.
       responses:
         '200':
           description: Successful operation.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProjectResponse'
+                $ref: '#/components/schemas/ProjectOwnershipResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1131,8 +1240,7 @@ paths:
       operationId: getMyProjectPermissions
       summary: Read effective project permissions
       x-implementation-status: implemented
-      description: 'Merged through PR #20; includes Owner-only transfer capability on feature/projects-membership-lifecycle. Requires authenticated current
-        ACTIVE account and current database-backed project membership. Unknown/non-disclosable projects return 404;
+      description: 'Requires authenticated current ACTIVE account and current database-backed project membership. PENDING_SETUP and CANCELLED return a safe summary permission projection with VIEW_PROJECT only. Unknown/non-disclosable projects return 404;
         ADMIN and PROJECT_CREATE alone grant no access. MANAGER/MEMBER receive InternalProjectPermissionsResponse;
         VIEWER receives only ViewerProjectPermissionsResponse with VIEW_PROJECT and empty availableDeliveryFeatures.
         Current implemented actions derive from membership, role, Owner designation and archived state. Active Owner
@@ -1174,7 +1282,7 @@ paths:
         per-record authority on every call; system ADMIN alone grants no private-project access. All mutations require
         non-archived project. Unknown/cross-project/non-disclosable IDs return 404; authenticated insufficient capability
         returns 403. Authorization: Owner/MANAGER or MEMBER (TECHNICAL_LEAD, DEVELOPER, QA_TESTER); never VIEWER.
-        Persisted V8 settings; archived internal reads remain available. '
+        Persisted V8 settings; archived internal reads remain available. PENDING_SETUP/CANCELLED workspace access is denied. '
       security:
       - BearerAuth: []
       x-authorization: Owner/MANAGER or MEMBER (TECHNICAL_LEAD, DEVELOPER, QA_TESTER); never VIEWER.
@@ -1654,6 +1762,12 @@ paths:
           type: boolean
           default: false
         description: Unassigned work; mutually exclusive with assignedToMe.
+      - name: includeSubtasks
+        in: query
+        schema:
+          type: boolean
+          default: true
+        description: When false, exclude Tasks whose parent is a Task before pagination and counts. Story-parented and standalone Tasks remain visible. Existing callers default to true; the frontend main work lists request false, while Task details explicitly include children.
   /projects/{projectId}/work-items/{workItemId}:
     get:
       tags:
@@ -2544,9 +2658,9 @@ paths:
       summary: Read current-user work counters
       x-implementation-status: implemented
       description: ACTIVE internal participant; identity from principal. Database counts over the entire query, never
-        current-page statistics. assignedWork/inProgressWork exclude Bugs; bugsToFix uses current fixer; fixesToVerify
+        current-page statistics. assignedWork/inProgressWork exclude Bugs and Task-parented subtasks; bugsToFix uses current fixer; fixesToVerify
         uses designated verifier and READY_FOR_VERIFICATION; bugsReported uses reporter. triageBugs/unassignedWork
-        are explicitly project-wide coordination counts.
+        are explicitly project-wide coordination counts; unassignedWork excludes Task-parented subtasks.
       security:
       - BearerAuth: []
       x-authorization: Owner/MANAGER or MEMBER (TECHNICAL_LEAD, DEVELOPER, QA_TESTER); never VIEWER.
@@ -2569,6 +2683,67 @@ paths:
           $ref: '#/components/responses/M2M3Conflict'
       parameters:
       - $ref: '#/components/parameters/ProjectId'
+  # P2 authorization paths; existing paths and schemas preserved.
+  /projects/{projectId}/permission-profiles:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1projects~1{projectId}~1permission-profiles'
+  /projects/{projectId}/permission-profiles/{key}:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1projects~1{projectId}~1permission-profiles~1{key}'
+  /projects/{projectId}/permission-profiles/{key}/impact:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1projects~1{projectId}~1permission-profiles~1{key}~1impact'
+  /projects/{projectId}/permission-bundles:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1projects~1{projectId}~1permission-bundles'
+  /projects/{projectId}/permission-bundles/{bundleId}:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1projects~1{projectId}~1permission-bundles~1{bundleId}'
+  /projects/{projectId}/members/{userId}/permission-bundles/{bundleId}:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1projects~1{projectId}~1members~1{userId}~1permission-bundles~1{bundleId}'
+  /projects/{projectId}/members/{userId}/permission-administration:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1projects~1{projectId}~1members~1{userId}~1permission-administration'
+  /projects/{projectId}/permission-authority/me:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1projects~1{projectId}~1permission-authority~1me'
+  /projects/{projectId}/governance-audit:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1projects~1{projectId}~1governance-audit'
+  /admin/authorization/default-profiles:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1admin~1authorization~1default-profiles'
+  /admin/authorization/default-profiles/{key}:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1admin~1authorization~1default-profiles~1{key}'
+  /admin/authorization/delegation-ceiling:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1admin~1authorization~1delegation-ceiling'
+  /admin/projects/{projectId}/authorization-limits:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1admin~1projects~1{projectId}~1authorization-limits'
+  /admin/governance-audit:
+    $ref: './openapi-authorization-p2.yaml#/paths/~1admin~1governance-audit'
+
+  /projects/creation-authorizations/me:
+    $ref: ./openapi-project-setup.yaml#/paths/~1projects~1creation-authorizations~1me
+  /admin/users/{userId}/project-creation-authorizations:
+    $ref: ./openapi-project-setup.yaml#/paths/~1admin~1users~1{userId}~1project-creation-authorizations
+  /admin/project-creation-authorizations/{authorizationId}:
+    $ref: ./openapi-project-setup.yaml#/paths/~1admin~1project-creation-authorizations~1{authorizationId}
+  /projects/setup-assignments:
+    $ref: ./openapi-project-setup.yaml#/paths/~1projects~1setup-assignments
+  /projects/{projectId}/creation-receipt:
+    $ref: ./openapi-project-setup.yaml#/paths/~1projects~1{projectId}~1creation-receipt
+  /projects/{projectId}/setup:
+    $ref: ./openapi-project-setup.yaml#/paths/~1projects~1{projectId}~1setup
+  /projects/{projectId}/setup/basics:
+    $ref: ./openapi-project-setup.yaml#/paths/~1projects~1{projectId}~1setup~1basics
+  /projects/{projectId}/setup/methodology:
+    $ref: ./openapi-project-setup.yaml#/paths/~1projects~1{projectId}~1setup~1methodology
+  /projects/{projectId}/setup/configuration:
+    $ref: ./openapi-project-setup.yaml#/paths/~1projects~1{projectId}~1setup~1configuration
+  /projects/{projectId}/setup/operator:
+    $ref: ./openapi-project-setup.yaml#/paths/~1projects~1{projectId}~1setup~1operator
+  /projects/{projectId}/setup/activation:
+    $ref: ./openapi-project-setup.yaml#/paths/~1projects~1{projectId}~1setup~1activation
+  /projects/{projectId}/setup/cancellation:
+    $ref: ./openapi-project-setup.yaml#/paths/~1projects~1{projectId}~1setup~1cancellation
+  /projects/{projectId}/setup/members:
+    $ref: ./openapi-project-setup.yaml#/paths/~1projects~1{projectId}~1setup~1members
+  /projects/{projectId}/setup/eligible-users:
+    $ref: ./openapi-project-setup.yaml#/paths/~1projects~1{projectId}~1setup~1eligible-users
+  /admin/projects/{projectId}/setup-policy:
+    $ref: ./openapi-project-setup.yaml#/paths/~1admin~1projects~1{projectId}~1setup-policy
+
 components:
   securitySchemes:
     BearerAuth:
@@ -3216,8 +3391,10 @@ components:
     ProjectStatus:
       type: string
       enum:
+      - PENDING_SETUP
       - ACTIVE
       - ARCHIVED
+      - CANCELLED
     WorkItemType:
       type: string
       enum:
@@ -3350,6 +3527,7 @@ components:
       - ARCHIVE_PROJECT
       - VIEW_PROJECT_PREFERENCES
       - UPDATE_PROJECT_PREFERENCES
+      - VIEW_GOVERNANCE_AUDIT
       - VERIFY_DESIGNATED_BUG
       description: 'Implemented Projects and Work Items capabilities from current ACTIVE membership/responsibility,
         ownership, configuration and archived state. Creation actions require enabled types; existing-work actions remain
@@ -3657,15 +3835,10 @@ components:
       oneOf:
       - $ref: '#/components/schemas/InternalProjectPermissionsResponse'
       - $ref: '#/components/schemas/ViewerProjectPermissionsResponse'
-      discriminator:
-        propertyName: role
-        mapping:
-          MANAGER: '#/components/schemas/InternalProjectPermissionsResponse'
-          MEMBER: '#/components/schemas/InternalProjectPermissionsResponse'
-          VIEWER: '#/components/schemas/ViewerProjectPermissionsResponse'
-      description: Role-specific safe current-participant permissions. Manager/Member receive the internal variant;
-        Viewer receives only the restricted client-facing variant. Never serialize internal configuration and redact
-        it afterward. The two closed shapes reject extra fields.
+      - $ref: '#/components/schemas/ProjectLifecyclePermissionsResponse'
+      description: Role- and lifecycle-specific safe current-participant permissions. Pending/cancelled projects expose
+        VIEW_PROJECT only and never include configuration. Never serialize internal configuration and redact it afterward.
+        Each closed response shape is constructed separately.
     AdminProjectPageResponse:
       type: object
       additionalProperties: false
@@ -3687,7 +3860,7 @@ components:
         name: {type: string}
         status:
           $ref: '#/components/schemas/ProjectStatus'
-        ownerDisplayName: {type: string}
+        ownerDisplayName: {type: string, nullable: true, description: Null when the project has no designated Owner.}
         createdAt: {type: string, format: date-time}
         membershipCount:
           type: integer
@@ -3725,8 +3898,17 @@ components:
       - role
       - responsibility
       - isOwner
-      description: Project-selector projection scoped to actor memberships; no other participant identities or internal
-        brief for Viewer.
+      description: Project-selector and pending/cancelled projection scoped to actor memberships; no other participant identities or internal project brief.
+    ProjectOwnershipResponse:
+      type: object
+      additionalProperties: false
+      required: [projectId, status, ownerUserId]
+      properties:
+        projectId: {type: string, format: uuid}
+        status:
+          $ref: '#/components/schemas/ProjectStatus'
+        ownerUserId: {type: string, format: uuid}
+      description: Minimal Administrator governance result; contains no project brief or participant data.
     ProjectResponse:
       type: object
       additionalProperties: false
@@ -4964,3 +5146,22 @@ components:
         settings, internal/admin actions or reporting capabilities. Role/Owner/responsibility values are server-derived
         constants for this variant. Publication approval mechanics remain planned; feature availability does not publish
         data or expand authority.
+    ProjectLifecyclePermissionsResponse:
+      type: object
+      additionalProperties: false
+      required: [role, responsibility, isOwner, actions]
+      properties:
+        role:
+          $ref: '#/components/schemas/ProjectRole'
+        responsibility:
+          type: string
+          nullable: true
+          enum: [TECHNICAL_LEAD, DEVELOPER, QA_TESTER, null]
+        isOwner: {type: boolean}
+        actions:
+          type: array
+          items:
+            type: string
+            enum: [VIEW_PROJECT]
+          uniqueItems: true
+      description: Safe permission projection for PENDING_SETUP/CANCELLED projects; no internal configuration or workspace capabilities.

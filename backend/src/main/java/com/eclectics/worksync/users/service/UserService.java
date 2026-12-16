@@ -27,12 +27,15 @@ import com.eclectics.worksync.users.dto.UpdatePermissionsRequest;
 import com.eclectics.worksync.users.entity.OrganizationPermission;
 import com.eclectics.worksync.users.entity.UserPermission;
 import com.eclectics.worksync.users.repository.UserPermissionRepository;
+import com.eclectics.worksync.projects.authorization.AuthorizationPolicyStore;
 import com.eclectics.worksync.users.exception.InvalidPermissionRequestException;
 import com.eclectics.worksync.users.exception.InvalidPermissionTargetException;
 import com.eclectics.worksync.users.exception.OrganizationPermissionDeniedException;
 import com.eclectics.worksync.users.exception.PermissionTransactionRequiredException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.data.domain.Page;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,12 +57,23 @@ public class UserService {
     private final UserPermissionRepository permissions;
     private final Validator validator;
     private final EntityManager entityManager;
+    private final AuthorizationPolicyStore governance;
 
+    @Autowired
+    public UserService(UserRepository repository, Validator validator, EntityManager entityManager,
+            UserPermissionRepository permissions, ObjectProvider<AuthorizationPolicyStore> governanceProvider) {
+        this.repository = repository;
+        this.permissions = permissions;
+        this.validator = validator;
+        this.entityManager = entityManager;
+        this.governance = governanceProvider.getIfAvailable();
+    }
     public UserService(UserRepository repository, Validator validator, EntityManager entityManager, UserPermissionRepository permissions) {
         this.repository = repository;
         this.permissions = permissions;
         this.validator = validator;
         this.entityManager = entityManager;
+        this.governance = null;
     }
 
     /**
@@ -205,28 +219,58 @@ public class UserService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public UserResponse approveUser(UUID actorId, UUID userId) {
         requireActiveAdministrator(actorId);
-        return approveUser(userId);
+        User before = requireLifecycleUser(userId);
+        AccountStatus beforeStatus = before.getStatus();
+        UserResponse response = approveUser(userId);
+        auditAccount(actorId, userId, "ACCOUNT_APPROVED", beforeStatus, response.status(),
+                "Administrator approved the account");
+        return response;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public UserResponse rejectUser(UUID actorId, UUID userId) {
+        return rejectUser(actorId, userId, "Administrator rejected the account");
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public UserResponse rejectUser(UUID actorId, UUID userId, String reason) {
         requireActiveAdministrator(actorId);
-        return rejectUser(userId);
+        reason(reason);
+        User before = requireLifecycleUser(userId);
+        AccountStatus beforeStatus = before.getStatus();
+        UserResponse response = rejectUser(userId);
+        auditAccount(actorId, userId, "ACCOUNT_REJECTED", beforeStatus, response.status(), reason.trim());
+        return response;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public UserResponse blockUser(UUID actorId, UUID userId) {
+        return blockUser(actorId, userId, "Administrator blocked the account");
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public UserResponse blockUser(UUID actorId, UUID userId, String reason) {
         requireActiveAdministrator(actorId);
         if (actorId.equals(userId)) {
             throw new ProtectedAdministratorOperationException();
         }
-        return blockUser(userId);
+        reason(reason);
+        User before = requireLifecycleUser(userId);
+        AccountStatus beforeStatus = before.getStatus();
+        UserResponse response = blockUser(userId);
+        auditAccount(actorId, userId, "ACCOUNT_BLOCKED", beforeStatus, response.status(), reason.trim());
+        return response;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public UserResponse unblockUser(UUID actorId, UUID userId) {
         requireActiveAdministrator(actorId);
-        return unblockUser(userId);
+        User before = requireLifecycleUser(userId);
+        AccountStatus beforeStatus = before.getStatus();
+        UserResponse response = unblockUser(userId);
+        auditAccount(actorId, userId, "ACCOUNT_UNBLOCKED", beforeStatus, response.status(),
+                "Administrator unblocked the account");
+        return response;
     }
 
     /** Complete direct-grant replacement; same lock/order as account lifecycle mutations. */
@@ -234,6 +278,7 @@ public class UserService {
     public UserResponse updatePermissions(UUID actorUserId, UUID targetUserId, UpdatePermissionsRequest request) {
         Objects.requireNonNull(request, "request is required");
         validate(request);
+        reason(request.reason());
         if (new HashSet<>(request.permissions()).size() != request.permissions().size()) {
             throw new InvalidPermissionRequestException();
         }
@@ -254,7 +299,16 @@ public class UserService {
             permissions.save(new UserPermission(targetUserId, addition, actorUserId));
         }
         permissions.flush();
-        return response(target);
+        Set<OrganizationPermission> after = permissions.findPermissionsByUserId(targetUserId);
+        UserResponse response = response(target);
+        if (!stored.equals(after)) {
+            if (governance != null) governance.audit(null, actorUserId,
+                    "ORGANIZATION_PERMISSIONS_CHANGED", targetUserId.toString(),
+                    Map.of("permissions", stored.stream().map(Enum::name).sorted().toList()),
+                    Map.of("permissions", after.stream().map(Enum::name).sorted().toList()),
+                    request.reason().trim());
+        }
+        return response;
     }
 
     /** Stored grants for trusted callers; not effective authorization and not a new HTTP endpoint. */
@@ -316,6 +370,20 @@ public class UserService {
         return user;
     }
 
+    /** Trusted P2 governance guard; joins existing Users lifecycle -> Projects lock ordering. */
+    @Transactional(propagation=Propagation.MANDATORY,isolation=Isolation.READ_COMMITTED,readOnly=false)
+    public void requireAdministratorForWrite(UUID actorId) {
+        if(TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                || !Integer.valueOf(Connection.TRANSACTION_READ_COMMITTED).equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel()))
+            throw new PermissionTransactionRequiredException();
+        requireActiveAdministrator(actorId);
+    }
+    /** Scalar current authorization, independent of any managed User snapshot. */
+    public boolean isCurrentActiveAdministrator(UUID actorId) {
+        return entityManager.createQuery("select count(u) from User u where u.id=:actor and u.role=:role and u.status=:status",Long.class)
+            .setParameter("actor",actorId).setParameter("role",SystemRole.ADMIN).setParameter("status",AccountStatus.ACTIVE).getSingleResult()>0;
+    }
+
     private void requireActiveAdministrator(UUID actorId) {
         lockAccountLifecycle();
         User actor = requireLifecycleUser(actorId);
@@ -350,6 +418,19 @@ public class UserService {
                     .add(grant.getPermission());
         }
         return page.map(user -> UserResponse.from(user, byUser.getOrDefault(user.getId(), Set.of())));
+    }
+
+    private void reason(String reason) {
+        if(reason == null || reason.trim().length()<20 || reason.trim().length()>1000)
+            throw new IllegalArgumentException("A governance reason of 20 to 1000 characters is required");
+    }
+
+    private void auditAccount(UUID actorId, UUID targetId, String event,
+            AccountStatus before, AccountStatus after, String reason) {
+        if(governance != null) governance.audit(null, actorId, event, targetId.toString(),
+                Map.of("status", before.name()),
+                Map.of("status", after.name()),
+                reason);
     }
 
     private User requireUser(UUID userId) {

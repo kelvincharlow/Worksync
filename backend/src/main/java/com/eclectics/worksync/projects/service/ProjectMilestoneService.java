@@ -33,25 +33,26 @@ public class ProjectMilestoneService {
         if(page<0||size<1||size>100||(long)page*size>Integer.MAX_VALUE)throw new IllegalArgumentException("Invalid pagination");
         var member=participant(id,actor);
         if(member.role()==ProjectRole.VIEWER)return ClientMilestonePageResponse.unpublished(page,size);
+        access.requireAction(id,actor,ProjectAction.VIEW_PROJECT_MILESTONES);
         return MilestonePageResponse.from(milestones.findByProjectId(id,PageRequest.of(page,size,Sort.by("dueDate","id"))).map(MilestoneResponse::from));
     }
     /** Must run inside the outer READ_COMMITTED mutation. Never enter holding Projects locks ahead of Users locks. */
-    private void requireManager(UUID id,UUID actor){
+    private void requireManager(UUID id,UUID actor,ProjectAction action){
         try{users.lockActiveActorForMembershipWrite(actor);}catch(UserNotFoundException inactive){throw new ProjectAccessDeniedException();}
         var project=projects.lockById(id).orElseThrow(ProjectNotFoundException::new);em.refresh(project);
-        if(participant(id,actor).role()!=ProjectRole.MANAGER)throw new ProjectAccessDeniedException();
+        participant(id,actor);access.requireAction(id,actor,action);
         if(project.getStatus()==ProjectStatus.ARCHIVED)throw new ProjectArchivedException();
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public MilestoneResponse create(UUID id,UUID actor,CreateMilestoneRequest request){
         Objects.requireNonNull(request);var violations=validator.validate(request);
         if(!violations.isEmpty())throw new ConstraintViolationException(violations);
-        requireManager(id,actor);
+        requireManager(id,actor,ProjectAction.CREATE_PROJECT_MILESTONE);
         return MilestoneResponse.from(milestones.saveAndFlush(new ProjectMilestone(id,request.title(),request.dueDate())));
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public MilestoneResponse update(UUID id,UUID milestoneId,UUID actor,UpdateMilestoneRequest request){
-        Objects.requireNonNull(request);request.validate();requireManager(id,actor);
+        Objects.requireNonNull(request);request.validate();requireManager(id,actor,ProjectAction.UPDATE_PROJECT_MILESTONE);
         var milestone=milestones.lockByProjectAndId(id,milestoneId).orElseThrow(MilestoneNotFoundException::new);em.refresh(milestone);
         milestone.update(request.hasTitle()?request.title():milestone.getTitle(),request.hasDueDate()?request.dueDate():milestone.getDueDate(),
                 request.hasStatus()?request.status():milestone.getStatus());

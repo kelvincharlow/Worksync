@@ -103,7 +103,7 @@ class ProjectAccessServiceTests {
         if (action == ProjectAction.VIEW_DELIVERY || action == ProjectAction.VIEW_INTERNAL_WORK
                 || action == ProjectAction.VIEW_PROJECT || action == ProjectAction.VIEW_PROJECT_TEAM || action == ProjectAction.VIEW_PROJECT_CONFIGURATION || action == ProjectAction.VIEW_PROJECT_MILESTONES)
             assertThatCode(() -> service.requireAction(projectId, actor, action)).doesNotThrowAnyException();
-        else if(action==ProjectAction.VIEW_PROJECT_PREFERENCES || action==ProjectAction.UPDATE_PROJECT_PREFERENCES || action==ProjectAction.UPDATE_PROJECT_MANAGER || action==ProjectAction.REMOVE_PROJECT_MANAGER || action==ProjectAction.ADD_PROJECT_MANAGER || action==ProjectAction.TRANSFER_PROJECT_OWNERSHIP || action==ProjectAction.ARCHIVE_PROJECT)
+        else if(action==ProjectAction.VIEW_GOVERNANCE_AUDIT || action==ProjectAction.VIEW_PROJECT_PREFERENCES || action==ProjectAction.UPDATE_PROJECT_PREFERENCES || action==ProjectAction.UPDATE_PROJECT_MANAGER || action==ProjectAction.REMOVE_PROJECT_MANAGER || action==ProjectAction.ADD_PROJECT_MANAGER || action==ProjectAction.ARCHIVE_PROJECT || action==ProjectAction.TRANSFER_PROJECT_OWNERSHIP)
             assertThatThrownBy(() -> service.requireAction(projectId, actor, action)).isInstanceOf(ProjectAccessDeniedException.class);
         else assertThatThrownBy(() -> service.requireAction(projectId, actor, action)).isInstanceOf(ProjectArchivedException.class);
     }
@@ -113,11 +113,11 @@ class ProjectAccessServiceTests {
         ReflectionTestUtils.setField(project,"ownerUserId",actor);
         assertThatCode(() -> service.requireAction(projectId,actor,ProjectAction.ADD_PROJECT_MANAGER)).doesNotThrowAnyException();
     }
-    @Test void onlyOwnerMayTransferOwnership() {
+    @Test void memberPermissionsNeverGrantAdministratorOnlyOwnershipTransfer() {
         setupMember(ProjectRole.MANAGER,null);
         assertThatThrownBy(() -> service.requireAction(projectId,actor,ProjectAction.TRANSFER_PROJECT_OWNERSHIP)).isInstanceOf(ProjectAccessDeniedException.class);
         ReflectionTestUtils.setField(project,"ownerUserId",actor);
-        assertThatCode(() -> service.requireAction(projectId,actor,ProjectAction.TRANSFER_PROJECT_OWNERSHIP)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> service.requireAction(projectId,actor,ProjectAction.TRANSFER_PROJECT_OWNERSHIP)).isInstanceOf(ProjectAccessDeniedException.class);
     }
     @Test void writableGuardRejectsArchivedProject() {
         when(projects.findById(projectId)).thenReturn(Optional.of(project));
@@ -142,5 +142,28 @@ class ProjectAccessServiceTests {
         project = new Project(actor, "Project", null, null, null, null, null, null, null);
         setupMember(ProjectRole.MANAGER, null);
         assertThat(service.getMemberAccess(projectId, actor).isOwner()).isTrue();
+    }
+    @Test void scopedBoundaryStillRejectsInactiveActorBeforeMembershipAuthorization() {
+        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(directory.findActive(actor)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.requireScopedAction(projectId,actor,ProjectAction.VIEW_PROJECT,
+                com.eclectics.worksync.projects.authorization.PermissionScope.PROJECT,
+                com.eclectics.worksync.projects.authorization.PermissionAuthority.EXERCISE,
+                new com.eclectics.worksync.projects.authorization.ProjectPermissionContext(projectId,null)))
+                .isInstanceOf(ProjectAccessDeniedException.class);
+        verifyNoInteractions(members);
+    }
+    @Test void scopedBoundaryDoesNotGrantAdministrationOrAnotherUsersPreferences() {
+        setupMember(ProjectRole.MEMBER,ProjectResponsibility.DEVELOPER);
+        assertThatThrownBy(() -> service.requireScopedAction(projectId,actor,ProjectAction.UPDATE_PROJECT_PREFERENCES,
+                com.eclectics.worksync.projects.authorization.PermissionScope.OWN,
+                com.eclectics.worksync.projects.authorization.PermissionAuthority.EXERCISE,
+                new com.eclectics.worksync.projects.authorization.ProjectPermissionContext(projectId,owner)))
+                .isInstanceOf(ProjectAccessDeniedException.class);
+        assertThatThrownBy(() -> service.requireScopedAction(projectId,actor,ProjectAction.VIEW_PROJECT,
+                com.eclectics.worksync.projects.authorization.PermissionScope.PROJECT,
+                com.eclectics.worksync.projects.authorization.PermissionAuthority.GRANT,
+                new com.eclectics.worksync.projects.authorization.ProjectPermissionContext(projectId,null)))
+                .isInstanceOf(ProjectAccessDeniedException.class);
     }
 }

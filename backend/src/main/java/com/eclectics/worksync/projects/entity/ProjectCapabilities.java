@@ -1,54 +1,20 @@
 package com.eclectics.worksync.projects.entity;
 
-import java.util.*;
+import com.eclectics.worksync.projects.authorization.ProjectAuthorization;
+import java.util.Set;
 
-/** Implemented Projects capabilities only. Callers first validate ACTIVE status and membership.
- * Work Items/delivery/configuration are not enabled by these presentation hints.
- */
+/** Stable response adapter over the shared P1 compatibility policy. */
 public final class ProjectCapabilities {
     private ProjectCapabilities() { }
-
-    public static boolean roleAllows(ProjectRole role,boolean isOwner,ProjectAction action) {
-        Objects.requireNonNull(role);
-        return switch(action) {
-            case VIEW_PROJECT -> true;
-            case VIEW_PROJECT_PREFERENCES,UPDATE_PROJECT_PREFERENCES -> role==ProjectRole.MEMBER;
-            case VIEW_PROJECT_TEAM,VIEW_PROJECT_CONFIGURATION,VIEW_PROJECT_MILESTONES -> role!=ProjectRole.VIEWER;
-            case UPDATE_PROJECT_MEMBER,REMOVE_PROJECT_MEMBER,UPDATE_PROJECT_DETAILS,SELECT_ELIGIBLE_USERS,ADD_PROJECT_MEMBER,UPDATE_PROJECT_CONFIGURATION,CREATE_PROJECT_MILESTONE,UPDATE_PROJECT_MILESTONE -> role==ProjectRole.MANAGER;
-            case UPDATE_PROJECT_MANAGER,REMOVE_PROJECT_MANAGER,ADD_PROJECT_MANAGER,TRANSFER_PROJECT_OWNERSHIP,ARCHIVE_PROJECT -> role==ProjectRole.MANAGER && isOwner;
-            case VIEW_INTERNAL_WORK, REPORT_BUG, VERIFY_DESIGNATED_BUG -> role!=ProjectRole.VIEWER;
-            case CREATE_EPIC, CREATE_STORY, ASSIGN_WORK, TRIAGE_BUG, DESIGNATE_BUG_VERIFIER,
-                 CREATE_TASK, UPDATE_ASSIGNED_WORK -> false; // Responsibility-aware calculation below.
-            default -> false; // Planned Work Items/delivery operations are never advertised here.
-        };
+    public static boolean roleAllows(ProjectRole role, boolean owner, ProjectAction action) {
+        return ProjectAuthorization.baseAllows(role, owner, action);
     }
-
+    public static boolean isRead(ProjectAction action) { return ProjectAuthorization.isRead(action); }
+    public static Set<ProjectAction> availableActions(ProjectRole role, boolean owner, ProjectStatus status) {
+        return ProjectAuthorization.advertisedBase(role, owner, status);
+    }
     public static Set<ProjectAction> availableActions(ProjectRole role, ProjectResponsibility responsibility,
             boolean owner, ProjectStatus status, Set<ProjectWorkType> types) {
-        EnumSet<ProjectAction> result=EnumSet.noneOf(ProjectAction.class);
-        result.addAll(availableActions(role,owner,status));
-        if(role==ProjectRole.VIEWER)return Collections.unmodifiableSet(result);
-        boolean manager=role==ProjectRole.MANAGER, lead=responsibility==ProjectResponsibility.TECHNICAL_LEAD;
-        boolean dev=responsibility==ProjectResponsibility.DEVELOPER;
-        if(status==ProjectStatus.ACTIVE) {
-            if(manager||lead) result.addAll(EnumSet.of(ProjectAction.ASSIGN_WORK,ProjectAction.TRIAGE_BUG,ProjectAction.DESIGNATE_BUG_VERIFIER));
-            if(manager||lead||dev) result.add(ProjectAction.UPDATE_ASSIGNED_WORK);
-            if((manager||lead)&&types.contains(ProjectWorkType.EPIC))result.add(ProjectAction.CREATE_EPIC);
-            if((manager||lead)&&types.contains(ProjectWorkType.STORY))result.add(ProjectAction.CREATE_STORY);
-            if((manager||lead)&&types.contains(ProjectWorkType.TASK))result.add(ProjectAction.CREATE_TASK);
-            if(!types.contains(ProjectWorkType.BUG))result.remove(ProjectAction.REPORT_BUG);
-        }
-        return Collections.unmodifiableSet(result);
-    }
-    public static boolean isRead(ProjectAction action) {
-        return action==ProjectAction.VIEW_INTERNAL_WORK || action==ProjectAction.VIEW_PROJECT_PREFERENCES || action==ProjectAction.VIEW_PROJECT || action==ProjectAction.VIEW_PROJECT_TEAM || action==ProjectAction.VIEW_PROJECT_CONFIGURATION || action==ProjectAction.VIEW_PROJECT_MILESTONES;
-    }
-    public static Set<ProjectAction> availableActions(ProjectRole role,boolean isOwner,ProjectStatus status) {
-        Objects.requireNonNull(status);
-        EnumSet<ProjectAction> actions=EnumSet.noneOf(ProjectAction.class);
-        for(var action:ProjectAction.values()) {
-            if(roleAllows(role,isOwner,action) && (status==ProjectStatus.ACTIVE || isRead(action))) actions.add(action);
-        }
-        return Collections.unmodifiableSet(actions);
+        return ProjectAuthorization.advertised(role, responsibility, owner, status, types);
     }
 }

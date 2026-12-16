@@ -92,6 +92,38 @@ class ConfigurationWorkQueuesIntegrationTests {
             .content("{\"type\":\""+type+"\",\"title\":\"Real work\"}"));
     }
     void types(String... values){var req=new UpdateProjectConfigurationRequest();req.setEnabledWorkTypes(tools.jackson.databind.json.JsonMapper.builder().build().readTree(new java.io.StringReader("["+java.util.Arrays.stream(values).map(v->"\""+v+"\"").collect(java.util.stream.Collectors.joining(","))+"]")));configuration.update(project,owner.id(),req);}
+    @Test void mainWorkFilterRunsBeforePaginationAndRetainsStoryTasksAndStructures() throws Exception {
+        types("TASK","BUG","EPIC","STORY");
+        var epic=work.createWorkItem(project,owner.id(),new com.eclectics.worksync.workitems.dto.CreateWorkItemRequest(com.eclectics.worksync.workitems.entity.WorkItemType.EPIC,"Epic",null,null,null,null,null));
+        var story=work.createWorkItem(project,owner.id(),new com.eclectics.worksync.workitems.dto.CreateWorkItemRequest(com.eclectics.worksync.workitems.entity.WorkItemType.STORY,"Story",null,null,null,epic.id(),null));
+        var task=work.createWorkItem(project,owner.id(),new com.eclectics.worksync.workitems.dto.CreateWorkItemRequest(com.eclectics.worksync.workitems.entity.WorkItemType.TASK,"Main Task",null,null,owner.id(),story.id(),null));
+        for(int i=0;i<24;i++)work.createSubtask(project,owner.id(),task.id(),new com.eclectics.worksync.workitems.dto.CreateSubtaskRequest("Child "+i,"Description",null,owner.id()));
+        mvc.perform(get(workPath()).header("Authorization",token(owner)).param("includeSubtasks","false").param("size","2").param("sort","title,asc"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(3)).andExpect(jsonPath("$.content.length()").value(2))
+            .andExpect(jsonPath("$.content[0].title").value("Epic")).andExpect(jsonPath("$.content[1].title").value("Main Task"));
+        mvc.perform(get(workPath()).header("Authorization",token(owner)).param("includeSubtasks","false").param("size","2").param("page","1").param("sort","title,asc"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(3)).andExpect(jsonPath("$.content[0].title").value("Story"));
+        mvc.perform(get(workPath()).header("Authorization",token(owner)).param("includeSubtasks","false").param("type","TASK").param("assignedToMe","true"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.content[0].id").value(task.id().toString()));
+        mvc.perform(get(workPath()).header("Authorization",token(owner)).param("includeSubtasks","true").param("type","TASK"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(25));
+        mvc.perform(get(workPath()).header("Authorization",token(owner)).param("type","TASK"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(25));
+        mvc.perform(get(workPath()+"/"+task.id()).header("Authorization",token(owner)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(task.id().toString()));
+    }
+    @Test void completedMainTaskFilterSupportsQaWithoutListingCompletedChildren() throws Exception {
+        var qa=fixture(SystemRole.USER,AccountStatus.ACTIVE);teams.addMember(project,owner.id(),new AddProjectMemberRequest(qa.id(),ProjectRole.MEMBER,ProjectResponsibility.QA_TESTER));
+        var task=work.createWorkItem(project,owner.id(),new com.eclectics.worksync.workitems.dto.CreateWorkItemRequest(com.eclectics.worksync.workitems.entity.WorkItemType.TASK,"Completed parent",null,null,owner.id(),null,null));
+        var child=work.createSubtask(project,owner.id(),task.id(),new com.eclectics.worksync.workitems.dto.CreateSubtaskRequest("Completed child",null,null,owner.id()));
+        jdbc.update("UPDATE work_items SET status='DONE' WHERE project_id=?",project);
+        mvc.perform(get(workPath()).header("Authorization",token(qa)).param("includeSubtasks","false").param("type","TASK").param("status","DONE"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.content[0].id").value(task.id().toString()));
+        mvc.perform(get(workPath()+"/"+child.id()).header("Authorization",token(qa))).andExpect(status().isOk());
+        var viewer=participant(ProjectRole.VIEWER);
+        mvc.perform(get(workPath()).header("Authorization",token(viewer)).param("includeSubtasks","false")).andExpect(status().isForbidden());
+        mvc.perform(get(workPath()).header("Authorization",token(owner)).param("includeSubtasks","invalid")).andExpect(status().isBadRequest());
+    }
     @ParameterizedTest @ValueSource(strings={"EPIC","STORY","TASK"})
     void ordinaryCreationHonorsCoreAndOptionalTypePolicy(String type) throws Exception {
         if(type.equals("TASK"))types("TASK","BUG");else types("TASK","BUG",type);

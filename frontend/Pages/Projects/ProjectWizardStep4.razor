@@ -14,21 +14,22 @@
     </p>
 
     <!-- Project Owner -->
+    @if(!ServerSetupMode){
     <div class="owner-row">
         <span class="wizard-member-avatar"><MudIcon Icon="@Icons.Material.Outlined.PersonOutline" /></span>
         <div class="owner-text">
             <h3 class="owner-title">
-                @OwnerName · Project Owner
+                @OwnerName
             </h3>
 
             <p class="owner-description">
-                Manager membership · Added automatically
+                @(ServerSetupMode ? "Owner designation is controlled by an Administrator" : "Project Owner · Manager membership")
             </p>
         </div>
 
         <span class="role-pill">Owner</span>
     </div>
-
+    }
     }
     <!-- Added Members -->
     @if (AddedMembers.Count > 0)
@@ -44,7 +45,7 @@
                         <h3 class="owner-title">@member.Name</h3>
 
                         <p class="owner-description">
-                            @member.Role.ToString().Replace("_", " ")
+                            @member.Role.ToString().Replace("_", " ") @if(member.IsOwner){<span> · Owner</span>}
 
                             @if (member.Responsibility.HasValue)
                             {

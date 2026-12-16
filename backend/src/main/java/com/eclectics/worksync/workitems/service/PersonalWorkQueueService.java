@@ -42,9 +42,22 @@ public class PersonalWorkQueueService {
    return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
   };
  }
+ /** Keep the original Java/API behavior unless the caller explicitly requests main work. */
  public WorkItemPageResponse work(UUID project,UUID actor,WorkItemStatus status,WorkItemType type,boolean mine,boolean unassigned,Pageable page){
+  return work(project,actor,status,type,mine,unassigned,true,page);
+ }
+ private Specification<WorkItem> mainWork(){
+  return (root,q,cb)->{
+   var parents=q.subquery(UUID.class);var parent=parents.from(WorkItem.class);
+   parents.select(parent.get("id")).where(cb.equal(parent.get("projectId"),root.get("projectId")),
+       cb.equal(parent.get("type"),WorkItemType.TASK),cb.equal(parent.get("id"),root.get("parentId")));
+   return cb.not(cb.and(cb.equal(root.get("type"),WorkItemType.TASK),cb.exists(parents)));
+  };
+ }
+ public WorkItemPageResponse work(UUID project,UUID actor,WorkItemStatus status,WorkItemType type,boolean mine,boolean unassigned,boolean includeSubtasks,Pageable page){
   access.requireAction(project,actor,ProjectAction.VIEW_INTERNAL_WORK);
   Specification<WorkItem> spec=filter(project,actor,status,type,mine,unassigned,false,false,false);
+  if(!includeSubtasks)spec=spec.and(mainWork());
   if(type==null&&(mine||unassigned))spec=spec.and((root,q,cb)->cb.notEqual(root.get("type"),WorkItemType.BUG));
   return WorkItemPageResponse.fromPage(items.findAll(spec,bounded(page)).map(WorkItemResponse::fromEntity));
  }
@@ -58,7 +71,7 @@ public class PersonalWorkQueueService {
  public record Summary(long assignedWork,long inProgressWork,long bugsToFix,long fixesToVerify,long bugsReported,long triageBugs,long unassignedWork){}
  public Summary summary(UUID project,UUID actor){
   access.requireAction(project,actor,ProjectAction.VIEW_INTERNAL_WORK);
-  Specification<WorkItem> nonBug=(root,q,cb)->cb.notEqual(root.get("type"),WorkItemType.BUG);
+  Specification<WorkItem> nonBug=((Specification<WorkItem>)(root,q,cb)->cb.notEqual(root.get("type"),WorkItemType.BUG)).and(mainWork());
   return new Summary(items.count(filter(project,actor,null,null,true,false,false,false,false).and(nonBug)),
    items.count(filter(project,actor,WorkItemStatus.IN_PROGRESS,null,true,false,false,false,false).and(nonBug)),
    items.count(filter(project,actor,null,WorkItemType.BUG,true,false,false,false,false)),

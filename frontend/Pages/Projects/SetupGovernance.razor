@@ -1,0 +1,97 @@
+@page "/projects/{ProjectId}/setup-governance"
+@page "/admin/projects/{ProjectId}/governance"
+@attribute [Authorize(Policy="ActiveUser")]
+@using Worksync.Frontend.Services.Projects
+@using Worksync.Frontend.Models.Projects.Api
+@inject ProjectSetupApiService Api
+@inject ProjectApiService Projects
+@inject Worksync.Frontend.Services.AuthState Auth
+<PageTitle>Project governance · WorkSync</PageTitle>
+<section class="ws-page setup-governance"><header><h1>Project governance</h1><p>Ownership, temporary setup authority and membership remain separate.</p><button type="button" disabled="@_busy" @onclick="Load">Reload current state</button></header>
+@if(_error is not null){<MudAlert Severity="Severity.Error">@_error</MudAlert>}
+@if(_notice is not null){<MudAlert Severity="Severity.Success">@_notice</MudAlert>}
+@if(_state is {} state)
+{
+    <section class="setup-panel"><h2>@state.Name</h2><dl><dt>Status</dt><dd>@state.Status</dd><dt>Owner</dt><dd>@(state.OwnerUserId ?? "Awaiting Administrator appointment")</dd><dt>Setup Operator</dt><dd>@(state.OperatorUserId ?? "Awaiting assignment")</dd></dl>
+    @if(state.Can("UPDATE_BASICS")){<a href="@($"/projects/new?projectId={ProjectId}")">Continue six-step setup</a>}
+    </section>
+    @if(state.Can("ASSIGN_OPERATOR"))
+    {
+        <section class="setup-panel"><h2>Setup Operator</h2><p>Reassignment ends the previous operator’s temporary authority and preserves saved progress.</p><label for="operator-id">Active account user ID</label><input id="operator-id" @bind="_operator" @bind:event="oninput" /><label for="operator-reason">Reason</label><input id="operator-reason" maxlength="1000" @bind="_reason" @bind:event="oninput" /><button type="button" disabled="@(_busy||_stale||!Guid.TryParse(_operator,out _)||string.IsNullOrWhiteSpace(_reason))" @onclick="Assign">Assign operator</button></section>
+    }
+    @if(state.Can("CANCEL_SETUP"))
+    {
+        <section class="setup-panel"><h2>Cancel pending setup</h2><p>Cancellation is terminal. Saved records are retained.</p><label for="cancel-reason">Reason</label><input id="cancel-reason" @bind="_cancelReason" @bind:event="oninput" /><label><input type="checkbox" @bind="_confirmCancel" /> Confirm cancellation</label><button type="button" disabled="@(_busy||_stale||!_confirmCancel||string.IsNullOrWhiteSpace(_cancelReason))" @onclick="Cancel">Cancel setup</button></section>
+    }
+}
+@if(IsAdmin && _status is "PENDING_SETUP" or "CANCELLED" or "ACTIVE")
+{
+    <section class="setup-panel"><h2>@(_owner is null?"Appoint Owner":"Transfer ownership")</h2><p>The target must already be an ACTIVE Manager in this project. Admin authority does not grant a private workspace.</p><label for="owner-id">Existing Manager user ID</label><input id="owner-id" @bind="_ownerTarget" @bind:event="oninput" /><label for="owner-reason">Governance reason</label><input id="owner-reason" maxlength="1000" @bind="_ownerReason" @bind:event="oninput" /><label><input type="checkbox" @bind="_confirmOwner" /> Confirm protected Owner designation</label><button type="button" disabled="@(_busy||!_confirmOwner||!Guid.TryParse(_ownerTarget,out _)||(_ownerReason.Trim().Length<20)||(_owner is not null&&_status!="ACTIVE"))" @onclick="Owner">@(_owner is null?"Appoint Owner":"Transfer ownership")</button></section>
+}
+@if(IsAdmin && _status=="ACTIVE")
+{
+    <section class="setup-panel"><h2>Exceptional archive override</h2><p>Use only for an approved legal, security, or permanently unavailable Owner circumstance. This does not grant workspace access.</p><label for="archive-code">Reason code</label><select id="archive-code" @bind="_archiveCode"><option value="">Choose a reason</option><option value="LEGAL_REGULATORY">Legal or regulatory requirement</option><option value="SECURITY_ABUSE">Security or abuse incident</option><option value="OWNER_UNAVAILABLE">Owner unavailable</option></select><label for="archive-justification">Justification</label><textarea id="archive-justification" maxlength="1000" @bind="_archiveJustification" @bind:event="oninput"></textarea><label for="archive-reference">Reference (@(_archiveCode=="OWNER_UNAVAILABLE"?"optional":"required"))</label><input id="archive-reference" maxlength="100" @bind="_archiveReference" @bind:event="oninput" /><label><input type="checkbox" @bind="_confirmArchiveOverride" /> Confirm exceptional irreversible archive</label><button type="button" disabled="@(_busy||!_confirmArchiveOverride||string.IsNullOrWhiteSpace(_archiveCode)||_archiveJustification.Trim().Length<20||((_archiveCode=="LEGAL_REGULATORY"||_archiveCode=="SECURITY_ABUSE")&&string.IsNullOrWhiteSpace(_archiveReference)))" @onclick="ArchiveOverride">Archive with override</button></section>
+}
+</section>
+@code{
+    [Parameter] public string ProjectId {get;set;}="";
+    private ProjectSetupResponse? _state;private string? _etag,_error,_notice,_owner;private string _status="";
+    private bool _busy,_stale,_confirmCancel,_confirmOwner;
+    private string _operator="",_reason="",_cancelReason="",_ownerTarget="",_ownerReason="";
+    private string _archiveCode="",_archiveJustification="",_archiveReference="";
+    private bool _confirmArchiveOverride;
+    private bool IsAdmin=>Auth.User?.Role=="ADMIN" && Auth.IsActiveUser;
+    protected override Task OnParametersSetAsync()=>Load();
+    private async Task Load()
+    {
+        if(_busy)return;_busy=true;_error=null;_state=null;_etag=null;
+        try
+        {
+            await Auth.InitializeAsync();
+            var result=await Api.Get(ProjectId);
+            if(result.Result.IsSuccess && result.Result.Data is {} state){_state=state;_etag=result.ETag;_owner=state.OwnerUserId;_status=state.Status;_stale=false;}
+            else if(IsAdmin)
+            {
+                // Active legacy projects have no setup record; use the safe Admin directory projection.
+                var found=false;
+                for(var page=0;!found;page++)
+                {
+                    var directory=await Projects.GetAdminProjectsAsync(page,100);
+                    if(!directory.IsSuccess||directory.Data is null){_error=directory.ErrorMessage;break;}
+                    var row=directory.Data.Content.FirstOrDefault(p=>p.Id==ProjectId);
+                    if(row is not null){_status=row.Status;_owner=row.Status=="ACTIVE"?"existing-owner":null;found=true;}
+                    if(((long)page+1)*100>=directory.Data.TotalElements)break;
+                }
+                if(!found)_error=result.Result.ErrorMessage;
+            }
+            else _error=result.Result.ErrorMessage;
+        }finally{_busy=false;}
+    }
+    private async Task Apply(Func<Task<SetupHttpResult<ProjectSetupResponse>>> operation)
+    {
+        if(_busy||_stale||_etag is null)return;_busy=true;_error=null;_notice=null;
+        try{var result=await operation();if(result.Result.IsSuccess&&result.Result.Data is {} state){_state=state;_etag=result.ETag;_status=state.Status;_owner=state.OwnerUserId;_notice="Saved.";}else{_error=result.Result.StatusCode==412?"The setup changed. Reload before retrying.":result.Result.ErrorMessage;_stale=true;}}
+        finally{_busy=false;}
+    }
+    private Task Assign()=>Apply(()=>Api.Change(ProjectId,"operator",HttpMethod.Put,new{userId=_operator,reason=_reason},_etag!));
+    private Task Cancel()=>Apply(()=>Api.Change(ProjectId,"cancellation",HttpMethod.Post,new{reason=_cancelReason},_etag!));
+    private async Task Owner()
+    {
+        if(_busy||!IsAdmin)return;_busy=true;_error=null;
+        try{var result=await Api.Owner(ProjectId,_ownerTarget,_owner is not null,_ownerReason);if(!result.Result.IsSuccess){_error=result.Result.ErrorMessage;return;}_notice="Owner designation saved.";_confirmOwner=false;_ownerReason="";}
+        finally{_busy=false;}
+        await Load();
+    }
+    private async Task ArchiveOverride()
+    {
+        if(_busy||!IsAdmin)return;_busy=true;_error=null;
+        try
+        {
+            var result=await Api.ArchiveOverride(ProjectId,_archiveCode,_archiveJustification,_archiveReference);
+            if(!result.Result.IsSuccess){_error=result.Result.ErrorMessage;return;}
+            _notice="Project archived by authorized Administrator override.";
+            _confirmArchiveOverride=false;_archiveJustification="";_archiveReference="";
+        }finally{_busy=false;}
+        await Load();
+    }
+}

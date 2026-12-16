@@ -206,8 +206,12 @@ class WorkItemRelationshipServiceTests {
         UUID sourceId = UUID.randomUUID();
         UUID targetId = UUID.randomUUID();
 
-        when(workItemRepository.existsByIdAndProjectId(sourceId, projectId)).thenReturn(true);
-        when(workItemRepository.existsByIdAndProjectId(targetId, projectId)).thenReturn(true);
+        when(workItemRepository.findByIdAndProjectId(sourceId, projectId))
+                .thenReturn(Optional.of(new com.eclectics.worksync.workitems.entity.WorkItem(
+                        sourceId, projectId, WorkItemType.TASK, "Source", null, null, creatorId, null, null)));
+        when(workItemRepository.findByIdAndProjectId(targetId, projectId))
+                .thenReturn(Optional.of(new com.eclectics.worksync.workitems.entity.WorkItem(
+                        targetId, projectId, WorkItemType.TASK, "Target", null, null, creatorId, null, null)));
 
         assertThatCode(() -> relationshipService.validateLinkRelationship(
                 projectId, sourceId, targetId, WorkItemLinkType.BLOCKS

@@ -81,6 +81,12 @@ class ProjectOverviewIntegrationTests {
     void internalRolesReadCurrentProjectIncludingArchived(String role,ProjectStatus projectStatus) throws Exception {
         var actor=participant(role);
         jdbc.update("UPDATE projects SET status=? WHERE id=?",projectStatus.name(),project);
+        if(projectStatus==ProjectStatus.PENDING_SETUP||projectStatus==ProjectStatus.CANCELLED) {
+            mvc.perform(get(path()).header("Authorization",token(actor))).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("PROJECT_NOT_ACTIVE"));
+            verifyNoInteractions(work);
+            return;
+        }
         mvc.perform(get(path()).header("Authorization",token(actor))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.project.id").value(project.toString()))
                 .andExpect(jsonPath("$.project.status").value(projectStatus.name()))

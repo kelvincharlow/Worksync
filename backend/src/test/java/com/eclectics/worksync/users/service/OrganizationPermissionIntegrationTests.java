@@ -77,18 +77,26 @@ class OrganizationPermissionIntegrationTests {
     }
     @Test void patchReplacesEntireCollectionAndExistingTokenDoesNotRetainPermission() throws Exception {
         var actor=admin();var target=active();String token=bearer(target);
-        mvc.perform(patch(url(target.id())).header("Authorization",bearer(actor)).contentType(MediaType.APPLICATION_JSON).content("{\"permissions\":[\"PROJECT_CREATE\"]}"))
+        mvc.perform(patch(url(target.id())).header("Authorization",bearer(actor)).contentType(MediaType.APPLICATION_JSON).content("{\"permissions\":[\"PROJECT_CREATE\"],\"reason\":\"Administrator granted project creation authorization\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.permissions[0]").value("PROJECT_CREATE"))
                 .andExpect(jsonPath("$.effectivePermissions[0]").value("PROJECT_CREATE"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist()).andExpect(jsonPath("$.password").doesNotExist());
         var row=jdbc.queryForMap("SELECT id,granted_at,granted_by_user_id FROM organization_permissions WHERE user_id=?",target.id());
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM authorization_governance_audit
+                WHERE project_id IS NULL AND event='ORGANIZATION_PERMISSIONS_CHANGED' AND target=?
+                """, Integer.class, target.id().toString())).isOne();
         users.updatePermissions(actor.id(),target.id(),grant());
         assertThat(jdbc.queryForMap("SELECT id,granted_at,granted_by_user_id FROM organization_permissions WHERE user_id=?",target.id())).isEqualTo(row);
         mvc.perform(get("/api/v1/users/me").header("Authorization",token)).andExpect(status().isOk()).andExpect(jsonPath("$.permissions[0]").value("PROJECT_CREATE"));
         mvc.perform(get("/api/v1/admin/users").header("Authorization",bearer(actor))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[?(@.id == '"+target.id()+"')].permissions[0]").value("PROJECT_CREATE"));
-        mvc.perform(patch(url(target.id())).header("Authorization",bearer(actor)).contentType(MediaType.APPLICATION_JSON).content("{\"permissions\":[]}"))
+        mvc.perform(patch(url(target.id())).header("Authorization",bearer(actor)).contentType(MediaType.APPLICATION_JSON).content("{\"permissions\":[],\"reason\":\"Administrator removed organization permissions\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.permissions").isEmpty());
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM authorization_governance_audit
+                WHERE project_id IS NULL AND event='ORGANIZATION_PERMISSIONS_CHANGED' AND target=?
+                """, Integer.class, target.id().toString())).isEqualTo(2);
         mvc.perform(get("/api/v1/users/me").header("Authorization",token)).andExpect(status().isOk()).andExpect(jsonPath("$.effectivePermissions").isEmpty());
         assertThat(users.hasPermission(target.id(),permission)).isFalse();
     }
@@ -100,7 +108,7 @@ class OrganizationPermissionIntegrationTests {
         assertThat(users.getGrantedPermissions(target.id())).containsExactly(permission);
     }
     @Test void securityChainRejectsUnauthenticatedOrdinaryPendingAndBlockedActors() throws Exception {
-        var target=active();String body="{\"permissions\":[\"PROJECT_CREATE\"]}";
+        var target=active();String body="{\"permissions\":[\"PROJECT_CREATE\"],\"reason\":\"Administrator organization permission governance change\"}";
         mvc.perform(patch(url(target.id())).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
         for (var state : AccountStatus.values()) {
             var actor=fixture(SystemRole.ADMIN,state);
@@ -112,13 +120,13 @@ class OrganizationPermissionIntegrationTests {
     }
     @Test void missingPrincipalMissingTargetAndInactiveTargetHaveSafeErrors() throws Exception {
         var auth=new UsernamePasswordAuthenticationToken("not-a-WorkSyncPrincipal",null,AuthorityUtils.createAuthorityList("ROLE_ADMIN","STATUS_ACTIVE"));
-        mvc.perform(patch(url(UUID.randomUUID())).with(authentication(auth)).contentType(MediaType.APPLICATION_JSON).content("{\"permissions\":[]}"))
+        mvc.perform(patch(url(UUID.randomUUID())).with(authentication(auth)).contentType(MediaType.APPLICATION_JSON).content("{\"permissions\":[],\"reason\":\"Administrator organization permission governance change\"}"))
                 .andExpect(status().isUnauthorized());
         var actor=admin();
-        mvc.perform(patch(url(UUID.randomUUID())).header("Authorization",bearer(actor)).contentType(MediaType.APPLICATION_JSON).content("{\"permissions\":[]}"))
+        mvc.perform(patch(url(UUID.randomUUID())).header("Authorization",bearer(actor)).contentType(MediaType.APPLICATION_JSON).content("{\"permissions\":[],\"reason\":\"Administrator permission governance update\"}"))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
         var pending=fixture(SystemRole.USER,AccountStatus.PENDING_APPROVAL);
-        mvc.perform(patch(url(pending.id())).header("Authorization",bearer(actor)).contentType(MediaType.APPLICATION_JSON).content("{\"permissions\":[\"PROJECT_CREATE\"]}"))
+        mvc.perform(patch(url(pending.id())).header("Authorization",bearer(actor)).contentType(MediaType.APPLICATION_JSON).content("{\"permissions\":[\"PROJECT_CREATE\"],\"reason\":\"Administrator permission governance update\"}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVALID_PERMISSION_TARGET"));
     }
     @ParameterizedTest @EnumSource(value=AccountStatus.class,names="ACTIVE",mode=EnumSource.Mode.EXCLUDE)

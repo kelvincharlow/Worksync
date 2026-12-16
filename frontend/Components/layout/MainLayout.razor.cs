@@ -126,7 +126,7 @@ public partial class MainLayout
             var projects = await WorkspaceLoader.RefreshProjectsAsync();
             if (!projects.IsSuccess) _workspaceError = projects.ErrorMessage;
             var segments = CurrentRoute.Split('/');
-            if (segments.Length >= 2 && segments[0] == "projects" && Guid.TryParse(segments[1], out _))
+            if (segments.Length >= 2 && segments[0] == "projects" && !CurrentRoute.EndsWith("/setup-governance") && !CurrentRoute.EndsWith("/creation-receipt") && Guid.TryParse(segments[1], out _))
             {
                 if (ProjectContext.IsSetupProject(segments[1])) Navigation.NavigateTo("/projects/new", replace: true);
                 else await WorkspaceLoader.LoadAsync(segments[1], forceRefresh: true);

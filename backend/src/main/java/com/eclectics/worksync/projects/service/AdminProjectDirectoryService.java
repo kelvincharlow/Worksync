@@ -29,9 +29,11 @@ public class AdminProjectDirectoryService {
         } catch(UserNotFoundException missing) {throw new ProjectAccessDeniedException();}
         if(page<0||size<1||size>100||(long)page*size>Integer.MAX_VALUE)throw new IllegalArgumentException("Invalid pagination");
         var result=projects.findAdministrativeDirectory(status,PageRequest.of(page,size,Sort.by(Sort.Direction.DESC,"createdAt","id")));
-        var owners=directory.findSelections(result.getContent().stream().map(AdminProjectRow::ownerUserId).distinct().toList());
+        var ownerIds=result.getContent().stream().map(AdminProjectRow::ownerUserId).filter(Objects::nonNull).distinct().toList();
+        var owners=directory.findSelections(ownerIds);
         var content=result.getContent().stream().map(p->new AdminProjectResponse(p.id(),p.name(),p.status(),
-            owners.containsKey(p.ownerUserId())?owners.get(p.ownerUserId()).displayName():"Unavailable",p.createdAt(),p.membershipCount())).toList();
+            p.ownerUserId()==null?null:owners.containsKey(p.ownerUserId())?owners.get(p.ownerUserId()).displayName():"Unavailable",
+            p.createdAt(),p.membershipCount())).toList();
         return new AdminProjectPageResponse(content,page,size,result.getTotalElements());
     }
 }

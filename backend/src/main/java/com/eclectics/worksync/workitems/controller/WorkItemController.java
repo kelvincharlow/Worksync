@@ -84,11 +84,12 @@ public class WorkItemController {
             @RequestParam(required = false) WorkItemType type,
             @RequestParam(defaultValue="false") boolean assignedToMe,
             @RequestParam(defaultValue="false") boolean unassigned,
+            @RequestParam(defaultValue="true") boolean includeSubtasks,
             @PageableDefault(size = 20, sort = "createdAt", 
                              direction = Sort.Direction.DESC) Pageable pageable) {
 
         UUID actorId = requireAuthenticatedUserId(principal);
-        WorkItemPageResponse response = queues.work(projectId,actorId,status,type,assignedToMe,unassigned,pageable);
+        WorkItemPageResponse response = queues.work(projectId,actorId,status,type,assignedToMe,unassigned,includeSubtasks,pageable);
         return ResponseEntity.ok(response);
     }
 

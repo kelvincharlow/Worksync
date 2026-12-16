@@ -17,7 +17,9 @@ public enum ProjectResponsibility
 public enum ProjectStatus
 {
     ACTIVE,
-    ARCHIVED
+    ARCHIVED,
+    PENDING_SETUP,
+    CANCELLED
 }
 
 public enum WorkApproach
@@ -28,6 +30,7 @@ public enum WorkApproach
 
 public enum ProjectAction
 {
+    VIEW_GOVERNANCE_AUDIT,
     VERIFY_DESIGNATED_BUG,
     VIEW_INTERNAL_WORK,
     VIEW_DELIVERY,
