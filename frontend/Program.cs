@@ -6,7 +6,7 @@ using MudBlazor;
 using MudBlazor.Services;
 using Worksync.Frontend;
 using Worksync.Frontend.Services.Projects;
-
+using Worksync.Frontend.Components.Notifications;
 
 
 
@@ -85,5 +85,6 @@ builder.Services.AddScoped<UserApiService>();
 builder.Services.AddScoped<ProjectApiService>();
 builder.Services.AddScoped<WorkItemApiService>();
 builder.Services.AddScoped<BugApiService>();
+builder.Services.AddScoped<NotificationStore>();
 builder.Services.AddScoped<ProjectWorkspaceContextLoader>();
 await builder.Build().RunAsync();

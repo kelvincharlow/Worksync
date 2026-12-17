@@ -1,123 +1,61 @@
-
 @namespace Worksync.Frontend.Components.Notifications
-@using Worksync.Frontend.Models.Notifications
-@inject NavigationManager Navigation
+@implements IDisposable
+@inject NotificationStore Store
+@inject NavigationManager Nav
 
-<MudMenu Dense="true"
-         AnchorOrigin="Origin.BottomRight"
-         TransformOrigin="Origin.TopRight"
-         Class="project-notification-menu">
-
-    <ActivatorContent>
-    <MudBadge Content="@UnreadCount"
-              Color="Color.Error"
-              Overlap="true"
-              Bordered="true"
-              Visible="@(UnreadCount > 0)">
-
-        <MudIconButton Icon="@Icons.Material.Filled.Notifications"
-                       Color="Color.Default"
-                       Size="Size.Small"
-                       aria-label="Notifications"
-                       OnClick="@context.ToggleAsync" />
-
-    </MudBadge>
-</ActivatorContent>
-
-    <ChildContent>
-<MudPaper Class="@($"pa-3 notification-dropdown {(Notifications.Count == 0 ? "notification-empty" : "notification-filled")}")">
-            <MudStack Spacing="2">
-
-                <MudText Typo="Typo.subtitle1"
-                         Class="font-weight-bold">
-                    Notifications
-                </MudText>
-
-                <MudDivider />
-
-                @if (Notifications.Count == 0)
+<div class="nt-anchor">
+    <button class="nt-bell" aria-label="Notifications"
+            aria-expanded="@Open" @onclick="Toggle">
+        <MudIcon Icon="@Icons.Material.Filled.Notifications" />
+        @if (Store.Count("All") > 0)
+        {
+            <span class="nt-count">@Store.Count("All")</span>
+        }
+    </button>
+    @if (Open)
+    {
+        <div class="nt-backdrop" @onclick="Toggle"></div>
+        <section class="nt-panel" aria-label="Notifications"
+                 @onkeydown="Key">
+            <header>
+                <strong>Notifications</strong>
+                <div class="nt-tabs">
+                    @foreach (var tab in Tabs)
+                    {
+                        <button class="@(Active == tab ? "active" : "")"
+                                @onclick="() => Active = tab">
+                            @tab <small>@Store.Count(tab)</small>
+                        </button>
+                    }
+                </div>
+            </header>
+            <div class="nt-feed">
+                @if (!Store.Filter(Active).Any())
                 {
-                    <MudStack AlignItems="AlignItems.Center"
-                              Justify="Justify.Center"
-                              Class="py-2"
-                              Spacing="2">
-
-                                            <MudText Typo="Typo.body2">
-                            No notifications yet.
-                        </MudText>
-                        
-
-                    </MudStack>
+                    <p class="nt-empty">No @Active.ToLowerInvariant() notifications right now.</p>
                 }
                 else
                 {
-                    @foreach (var notification in Notifications.OrderByDescending(n => n.CreatedAt))
-                    {
-                        <MudButton FullWidth="true"
-                                   Variant="Variant.Text"
-                                   Color="Color.Default"
-                                   Class="@GetNotificationClass(notification)"
-                                   OnClick="@(() => OpenNotificationAsync(notification))">
-
-                            <MudStack Spacing="1" Class="notification-content">
-
-                                <MudText Typo="Typo.body2"
-                                         Class="notification-title">
-                                    @notification.Title
-                                </MudText>
-
-                                <MudText Typo="Typo.caption">
-                                    @notification.Message
-                                </MudText>
-
-                                <MudText Typo="Typo.caption"
-                                         Color="Color.Secondary">
-                                    @notification.CreatedAt.ToLocalTime().ToString("dd MMM, HH:mm")
-                                </MudText>
-
-                            </MudStack>
-
-                        </MudButton>
-                    }
+                    <NoticeFeed Items="@Store.Filter(Active)" />
                 }
-
-            </MudStack>
-
-        </MudPaper>
-    </ChildContent>
-
-</MudMenu>
+            </div>
+            <footer>
+                <button @onclick="Store.ReadAll">Mark all as read</button>
+                <button @onclick="ViewAll">View all</button>
+            </footer>
+        </section>
+    }
+</div>
 
 @code {
-    [Parameter]
-    public IReadOnlyList<ProjectNotificationItem> Notifications { get; set; }
-        = Array.Empty<ProjectNotificationItem>();
+    private bool Open;
+    private string Active = "All";
+    private static readonly string[] Tabs = ["All", "Request", "Mentions", "Urgent"];
 
-    [Parameter]
-    public EventCallback<Guid> OnMarkAsRead { get; set; }
-
-    private readonly HashSet<Guid> _locallyRead = new();
-
-    private int UnreadCount =>
-        Notifications.Count(n => !n.IsRead && !_locallyRead.Contains(n.Id));
-
-    private string GetNotificationClass(ProjectNotificationItem notification)
-    {
-        return !notification.IsRead && !_locallyRead.Contains(notification.Id)
-            ? "notification-item notification-unread"
-            : "notification-item";
-    }
-
-    private async Task OpenNotificationAsync(ProjectNotificationItem notification)
-    {
-        if (!notification.IsRead && _locallyRead.Add(notification.Id))
-        {
-            await OnMarkAsRead.InvokeAsync(notification.Id);
-        }
-
-        if (!string.IsNullOrWhiteSpace(notification.TargetUrl))
-        {
-            Navigation.NavigateTo(notification.TargetUrl);
-        }
-    }
+    protected override void OnInitialized() => Store.Changed += Changed;
+    private void Changed() => _ = InvokeAsync(StateHasChanged);
+    private void Toggle() { Open = !Open; if (Open) Active = "All"; }
+    private void ViewAll() { Open = false; Nav.NavigateTo("/notifications"); }
+    private void Key(KeyboardEventArgs e) { if (e.Key == "Escape") Open = false; }
+    public void Dispose() => Store.Changed -= Changed;
 }

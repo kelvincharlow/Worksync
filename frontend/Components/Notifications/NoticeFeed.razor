@@ -1,0 +1,78 @@
+@namespace Worksync.Frontend.Components.Notifications
+@inject NotificationStore Store
+@inject ISnackbar Snackbar
+
+@foreach (var n in Items)
+{
+    <div class="nt-row" @key="n" @onclick="() => Read(n)">
+        <div class="nt-avatar">
+            @n.Initials
+            @if (!n.Read) { <span class="nt-dot"></span> }
+        </div>
+        <div class="nt-body">
+            <div class="nt-line">
+                <div><strong>@n.Actor</strong> @Verb(n.Kind) <strong>@n.Target</strong></div>
+                <div class="nt-meta">@n.Project<br />@n.Time</div>
+            </div>
+            @if (n.Kind is "Comment" or "Mention")
+            {
+                <div class="nt-quote">@n.Detail</div>
+            }
+            else if (n.Kind == "Request")
+            {
+                <div class="nt-actions" @onclick:stopPropagation="true">
+                    @if (n.Decision is not null)
+                    {
+                        <span>@n.Decision</span>
+                    }
+                    else
+                    {
+                        <button disabled="@Busy.Contains(n)"
+                                @onclick="() => Decide(n, false)">Cancel</button>
+                        <button class="nt-accept" disabled="@Busy.Contains(n)"
+                                @onclick="() => Decide(n, true)">Accept</button>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="nt-preview">
+                    <span class="nt-icon @n.Kind">
+                        @(n.Kind == "Folder" ? "▰" : n.Kind == "Urgent" ? "!" : "▦")
+                    </span>
+                    @n.Detail
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public IEnumerable<Notice> Items { get; set; } = Array.Empty<Notice>();
+    private readonly HashSet<Notice> Busy = new();
+
+    private static string Verb(string kind) => kind switch
+    {
+        "Comment" => "commented on",
+        "Request" => "invited you to",
+        "Mention" => "mentioned you in",
+        "Urgent" => "assigned you a task:",
+        _ => ""
+    };
+
+    private void Read(Notice n)
+    {
+        if (!n.Read) { n.Read = true; Store.Refresh(); }
+    }
+
+    private async Task Decide(Notice n, bool accept)
+    {
+        if (!Busy.Add(n)) return;
+        await Task.Delay(180);
+        n.Decision = accept ? "✓ Accepted" : "Declined";
+        n.Read = true;
+        Busy.Remove(n);
+        Store.Refresh();
+        if (accept) Snackbar.Add("You have joined the project.", Severity.Success);
+    }
+}

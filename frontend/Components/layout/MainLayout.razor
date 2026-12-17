@@ -1,11 +1,13 @@
 @namespace Worksync.Frontend.Components.Layout
+@using Worksync.Frontend.Components.Notifications
 @using Worksync.Frontend.Extensions
 @using Worksync.Frontend.Models.Projects
 @using Worksync.Frontend.Models.WorkItems.Api
 @using Worksync.Frontend.Services.Projects
+
 @inherits LayoutComponentBase
 @implements IDisposable
-@using Worksync.Frontend.Components.Notifications
+
 <MudLayout data-card-palette="@ProjectContext.CardPalette.ToLowerInvariant()" data-density="@ProjectContext.DisplayDensity.ToLowerInvariant()" Class="@($"ws-app {(ProjectContext.WorkspaceRole==EffectiveWorkspaceRole.Developer ? "ws-developer-workspace ws-compact-workspace" : ProjectContext.WorkspaceRole==EffectiveWorkspaceRole.TechnicalLead ? "ws-lead-workspace ws-compact-workspace" : ProjectContext.WorkspaceRole is EffectiveWorkspaceRole.Owner or EffectiveWorkspaceRole.Manager ? "ws-manager-workspace" : "")}")">
     <AuthorizeView>
         <Authorized>

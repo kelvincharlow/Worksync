@@ -752,3 +752,101 @@ h1:focus,
         min-width: 0 !important;
     }
 }
+.nt-anchor {
+    position: relative;
+    display: inline-flex;
+    color: #111827;
+    font: 14px Roboto, Arial, sans-serif;
+}
+.nt-anchor button, .nt-page button {
+    font: inherit;
+    cursor: pointer;
+    border: 0;
+    background: transparent;
+    color: inherit;
+}
+.nt-bell { position: relative; padding: 8px; border-radius: 50%; }
+.nt-count {
+    position: absolute; right: 0; top: 0;
+    background: #2563eb; color: white;
+    border-radius: 12px; font-size: 10px; padding: 2px 5px;
+}
+.nt-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(17,24,39,.23);
+    backdrop-filter: blur(2px);
+    z-index: 1400;
+}
+.nt-panel {
+    position: absolute; right: 0; top: calc(100% + 12px);
+    width: min(420px, calc(100vw - 32px));
+    background: white; border: 1px solid #e5e7eb;
+    border-radius: 14px; box-shadow: 0 12px 36px #0003;
+    z-index: 1401; overflow: hidden;
+    display: flex; flex-direction: column; color: #111827;
+}
+.nt-panel header, .nt-panel footer { padding: 14px 16px; background: white; }
+.nt-panel header strong { font-size: 17px; }
+.nt-panel footer {
+    display: flex; justify-content: space-between;
+    border-top: 1px solid #e5e7eb;
+}
+.nt-panel footer button { color: #2563eb; }
+.nt-tabs { display: flex; gap: 5px; margin-top: 10px; flex-wrap: wrap; }
+.nt-tabs button { padding: 6px 8px; border-radius: 7px; color: #6b7280; }
+.nt-tabs .active { background: #eff6ff; color: #2563eb; font-weight: 600; }
+.nt-tabs small { font-size: 10px; background: #f3f4f6; border-radius: 10px; padding: 2px 5px; }
+.nt-tabs .active small { background: #dbeafe; }
+.nt-feed { overflow-y: auto; max-height: min(480px, 60vh); border-top: 1px solid #e5e7eb; }
+.nt-row {
+    display: flex; gap: 10px; padding: 13px 14px;
+    border-bottom: 1px solid #e5e7eb; cursor: pointer;
+    text-align: left; color: #4b5563; font-size: 13px;
+    line-height: 1.45; background: white;
+}
+.nt-row:last-child { border-bottom: 0; }
+.nt-avatar {
+    position: relative; flex: 0 0 36px; height: 36px;
+    border-radius: 50%; background: #dbeafe; color: #1e40af;
+    border: 1px solid #0001; display: grid; place-items: center; font-weight: 700;
+}
+.nt-dot {
+    position: absolute; right: -2px; bottom: 0; width: 8px; height: 8px;
+    background: #2563eb; border-radius: 50%; outline: 2px solid white;
+}
+.nt-body { flex: 1; min-width: 0; }
+.nt-line { display: flex; justify-content: space-between; gap: 8px; }
+.nt-line strong { font-weight: 600; color: #111827; }
+.nt-meta { flex-shrink: 0; text-align: right; font-size: 11px; color: #9ca3af; }
+.nt-quote {
+    margin-top: 7px; background: #f3f4f6; border-radius: 8px;
+    padding: 8px; color: #374151; display: -webkit-box;
+    -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.nt-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.nt-actions button, .nt-filters button {
+    border: 1px solid #e5e7eb; border-radius: 7px;
+    padding: 5px 12px; background: white; color: #374151; cursor: pointer;
+}
+.nt-actions .nt-accept { background: #111827; color: white; }
+.nt-preview {
+    display: flex; align-items: center; gap: 7px;
+    background: #f9fafb; border-radius: 7px; margin-top: 7px; padding: 5px;
+}
+.nt-icon {
+    flex: 0 0 24px; width: 24px; height: 24px; border-radius: 6px;
+    display: grid; place-items: center; background: #eff6ff; color: #2563eb;
+}
+.nt-icon.Folder { background: #fffbeb; color: #d97706; }
+.nt-icon.Urgent { background: #fef2f2; color: #dc2626; }
+.nt-empty { text-align: center; padding: 24px; color: #6b7280; }
+.nt-page { padding: 20px; background: white; border-radius: 12px; }
+.nt-filters {
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 16px 0;
+}
+.nt-filters input:not([type=checkbox]), .nt-filters select {
+    border: 1px solid #d1d5db; border-radius: 7px; padding: 8px;
+}
+.nt-page-row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #eee; }
+.nt-page-row > div { flex: 1; }
+.nt-panel button:disabled, .nt-page button:disabled { opacity: .5; cursor: default; }
