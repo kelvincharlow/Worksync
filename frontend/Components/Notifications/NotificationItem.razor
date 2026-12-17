@@ -8,31 +8,47 @@
            OnClick="HandleClick">
 
     <div class="notification-item-content">
-        <div class="notification-icon">
-            <MudIcon Icon="@Icons.Material.Outlined.Notifications"
-                     Size="Size.Medium" />
+
+        <div class="notification-avatar">
+            @GetInitials(Notification.ActorName)
         </div>
 
         <div class="notification-details">
-            <div class="notification-heading">
-                <MudText Typo="Typo.body2" Class="notification-title">
-                    @Notification.Title
-                </MudText>
 
-                @if (!Notification.IsRead)
-                {
-                    <span class="notification-unread-dot"></span>
-                }
+            <div class="notification-top">
+                <div class="notification-heading">
+                    <MudText Typo="Typo.body2" Class="notification-title">
+                        @Notification.Title
+                    </MudText>
+
+                    @if (!Notification.IsRead)
+                    {
+                        <span class="notification-unread-dot"></span>
+                    }
+                </div>
+
+                <div class="ws-notif-meta"
+                     title="@Notification.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy 'at' h:mm tt")">
+
+                    @if (!string.IsNullOrWhiteSpace(Notification.ProjectName))
+                    {
+                        <span class="ws-notif-project">
+                            @Notification.ProjectName
+                        </span>
+                    }
+
+                    <span class="ws-notif-time">
+                        @GetRelativeTime(Notification.CreatedAt)
+                    </span>
+                </div>
             </div>
 
             <MudText Typo="Typo.body2" Class="notification-message">
                 @Notification.Message
             </MudText>
 
-            <MudText Typo="Typo.caption" Class="notification-time">
-                @Notification.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")
-            </MudText>
         </div>
+
     </div>
 </MudButton>
 
@@ -42,6 +58,48 @@
 
     [Parameter]
     public EventCallback<ProjectNotificationItem> OnClick { get; set; }
+
+    private static string GetInitials(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return "?";
+
+        var parts = name.Trim()
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        if (parts.Length == 1)
+            return parts[0].Length >= 2
+                ? parts[0][..2].ToUpperInvariant()
+                : parts[0].ToUpperInvariant();
+
+        return $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant();
+    }
+
+    private static string GetRelativeTime(DateTime createdAt)
+    {
+        var time = createdAt.Kind == DateTimeKind.Utc
+            ? createdAt
+            : createdAt.ToUniversalTime();
+
+        var elapsed = DateTime.UtcNow - time;
+
+        if (elapsed.TotalSeconds < 60)
+            return "Just now";
+
+        if (elapsed.TotalMinutes < 60)
+            return $"{(int)elapsed.TotalMinutes}m ago";
+
+        if (elapsed.TotalHours < 24)
+            return $"{(int)elapsed.TotalHours}h ago";
+
+        if (elapsed.TotalDays < 2)
+            return "Yesterday";
+
+        if (elapsed.TotalDays < 7)
+            return $"{(int)elapsed.TotalDays}d ago";
+
+        return time.ToLocalTime().ToString("dd MMM yyyy");
+    }
 
     private Task HandleClick()
     {

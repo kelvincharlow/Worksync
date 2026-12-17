@@ -23,7 +23,8 @@
     min-width: 0;
 }
 
-.notification-icon {
+
+.notification-avatar {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -33,7 +34,11 @@
     border-radius: 50%;
     background-color: #EFF6FF;
     color: #2563EB;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
 }
+
 
 .notification-details {
     flex: 1;
