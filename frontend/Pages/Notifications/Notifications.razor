@@ -1,0 +1,324 @@
+
+@page "/notifications"
+
+@using Worksync.Frontend.Models.Notifications
+@using Worksync.Frontend.Components.Notifications
+@using Microsoft.AspNetCore.Components
+@using MudBlazor
+
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<PageTitle>Notifications | WorkSync</PageTitle>
+
+<div class="notifications-page">
+    <div class="notifications-container">
+
+        <div class="notifications-header">
+            <div>
+                <h1>Notifications</h1>
+                <p>Stay updated on project invites, mentions, and urgent tasks.</p>
+            </div>
+
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Outlined.DoneAll"
+                       Disabled="@(!UnreadNotifications.Any())"
+                       OnClick="MarkAllAsRead">
+                Mark all as read
+            </MudButton>
+        </div>
+
+        <div class="notifications-card">
+
+            <div class="notifications-toolbar">
+
+                <div class="notification-tabs">
+                    <button class="@GetTabClass("All")"
+                            @onclick='() => SetFilter("All")'>
+                        All
+                        <span class="tab-count">@_notifications.Count</span>
+                    </button>
+
+                    <button class="@GetTabClass("Request")"
+                            @onclick='() => SetFilter("Request")'>
+                        Requests
+                        @if (GetCategoryCount(NotificationCategory.Request) > 0)
+                        {
+                            <span class="tab-count">
+                                @GetCategoryCount(NotificationCategory.Request)
+                            </span>
+                        }
+                    </button>
+
+                    <button class="@GetTabClass("Mention")"
+                            @onclick='() => SetFilter("Mention")'>
+                        Mentions
+                        @if (GetCategoryCount(NotificationCategory.Mention) > 0)
+                        {
+                            <span class="tab-count">
+                                @GetCategoryCount(NotificationCategory.Mention)
+                            </span>
+                        }
+                    </button>
+
+                    <button class="@GetTabClass("Urgent")"
+                            @onclick='() => SetFilter("Urgent")'>
+                        Urgent
+                        @if (_notifications.Count(n => n.Priority == NotificationPriority.Urgent) > 0)
+                        {
+                            <span class="tab-count">
+                                @_notifications.Count(n => n.Priority == NotificationPriority.Urgent)
+                            </span>
+                        }
+                    </button>
+                </div>
+
+                <div class="notifications-search">
+                    <MudIcon Icon="@Icons.Material.Outlined.Search"
+                             Size="Size.Small" />
+                    <input type="text"
+                           placeholder="Search notifications..."
+                           @bind="_searchQuery"
+                           @bind:event="oninput" />
+                </div>
+            </div>
+
+            <div class="notifications-options">
+                <MudCheckBox T="bool"
+                             @bind-Value="_unreadOnly"
+                             Label="Unread only"
+                             Color="Color.Primary"
+                             Size="Size.Small" />
+
+                <span class="notification-results-count">
+                    @FilteredNotifications.Count() notifications
+                </span>
+            </div>
+
+            <div class="notifications-list">
+
+                @if (!FilteredNotifications.Any())
+                {
+                    <div class="notifications-empty">
+                        <div class="empty-icon">
+                            <MudIcon Icon="@Icons.Material.Outlined.NotificationsNone"
+                                     Size="Size.Large" />
+                        </div>
+
+                        <h3>You're all caught up</h3>
+                        <p>No notifications match your current filters.</p>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var group in NotificationGroups)
+                    {
+                        var groupItems = GetGroupNotifications(group);
+
+                        @if (groupItems.Any())
+                        {
+                            <div class="notification-date-heading">
+                                @group
+                            </div>
+
+                            @foreach (var notification in groupItems)
+                            {
+                                <NotificationItem
+                                    Notification="notification"
+                                    OnClick="HandleNotificationClick" />
+                            }
+                        }
+                    }
+                }
+            </div>
+        </div>
+
+        <div class="notifications-footer">
+            Showing notifications from your WorkSync projects.
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _activeFilter = "All";
+    private string _searchQuery = string.Empty;
+    private bool _unreadOnly;
+
+    // Temporary frontend sample data.
+    // Replace this list with API data when backend endpoints are available.
+    private List<ProjectNotificationItem> _notifications = new();
+
+    private IEnumerable<ProjectNotificationItem> UnreadNotifications =>
+        _notifications.Where(n => !n.IsRead);
+
+    private IEnumerable<ProjectNotificationItem> FilteredNotifications =>
+        _notifications
+            .Where(MatchesActiveFilter)
+            .Where(n => !_unreadOnly || !n.IsRead)
+            .Where(MatchesSearch)
+            .OrderByDescending(n => n.CreatedAt);
+
+    private static readonly string[] NotificationGroups =
+    {
+        "TODAY",
+        "YESTERDAY",
+        "EARLIER"
+    };
+
+    protected override void OnInitialized()
+    {
+        LoadSampleNotifications();
+    }
+
+    private void LoadSampleNotifications()
+    {
+        _notifications = new List<ProjectNotificationItem>
+        {
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Title = "New project invitation",
+                Message = "You have been invited to join the Website Redesign project.",
+                Category = NotificationCategory.Request,
+                Type = NotificationType.ProjectInvitation,
+                ProjectName = "Website Redesign",
+                ActorName = "James Mwangi",
+                Priority = NotificationPriority.Important,
+                CreatedAt = DateTime.Now.AddMinutes(-15),
+                IsRead = false
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Title = "You were mentioned",
+                Message = "Mary mentioned you in a project discussion.",
+                Category = NotificationCategory.Mention,
+                Type = NotificationType.Mention,
+                ProjectName = "Mobile Application",
+                ActorName = "Mary Wanjiku",
+                Priority = NotificationPriority.Normal,
+                CreatedAt = DateTime.Now.AddHours(-2),
+                IsRead = false
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Title = "Urgent task deadline",
+                Message = "The project report is approaching its deadline.",
+                Category = NotificationCategory.Task,
+                Type = NotificationType.TaskDeadlineApproaching,
+                ProjectName = "Annual Report",
+                ActorName = "Project Manager",
+                Priority = NotificationPriority.Urgent,
+                CreatedAt = DateTime.Now.AddHours(-4),
+                IsRead = false
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Title = "Project member added",
+                Message = "You have been added to the Marketing Campaign project.",
+                Category = NotificationCategory.Project,
+                Type = NotificationType.ParticipantAdded,
+                ProjectName = "Marketing Campaign",
+                ActorName = "Peter Otieno",
+                Priority = NotificationPriority.Normal,
+                CreatedAt = DateTime.Now.AddDays(-1).AddHours(-2),
+                IsRead = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Title = "Task assigned to you",
+                Message = "A new task has been assigned to you.",
+                Category = NotificationCategory.Task,
+                Type = NotificationType.TaskAssigned,
+                ProjectName = "Website Redesign",
+                ActorName = "Project Manager",
+                Priority = NotificationPriority.Important,
+                CreatedAt = DateTime.Now.AddDays(-2),
+                IsRead = true
+            }
+        };
+    }
+
+    private bool MatchesActiveFilter(ProjectNotificationItem notification)
+    {
+        return _activeFilter switch
+        {
+            "Request" => notification.Category == NotificationCategory.Request,
+            "Mention" => notification.Category == NotificationCategory.Mention,
+            "Urgent" => notification.Priority == NotificationPriority.Urgent,
+            _ => true
+        };
+    }
+
+    private bool MatchesSearch(ProjectNotificationItem notification)
+    {
+        if (string.IsNullOrWhiteSpace(_searchQuery))
+            return true;
+
+        var query = _searchQuery.Trim();
+
+        return (notification.Title?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (notification.Message?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (notification.ProjectName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (notification.ActorName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false);
+    }
+
+    private int GetCategoryCount(NotificationCategory category) =>
+        _notifications.Count(n => n.Category == category);
+
+    private void SetFilter(string filter)
+    {
+        _activeFilter = filter;
+    }
+
+    private string GetTabClass(string filter) =>
+        _activeFilter == filter ? "notification-tab active" : "notification-tab";
+
+    private IEnumerable<ProjectNotificationItem> GetGroupNotifications(string group)
+    {
+        var today = DateTime.Today;
+        var yesterday = today.AddDays(-1);
+
+        return FilteredNotifications.Where(n =>
+        {
+            var date = n.CreatedAt.ToLocalTime().Date;
+
+            return group switch
+            {
+                "TODAY" => date == today,
+                "YESTERDAY" => date == yesterday,
+                "EARLIER" => date < yesterday,
+                _ => false
+            };
+        });
+    }
+
+    private async Task HandleNotificationClick(ProjectNotificationItem notification)
+    {
+        if (!notification.IsRead)
+        {
+            notification.IsRead = true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(notification.TargetUrl))
+        {
+            Navigation.NavigateTo(notification.TargetUrl);
+        }
+
+        await Task.CompletedTask;
+    }
+
+    private void MarkAllAsRead()
+{
+    foreach (var notification in FilteredNotifications.Where(n => !n.IsRead))
+    {
+        notification.IsRead = true;
+    }
+
+    Snackbar.Add("Visible notifications marked as read.", Severity.Success);
+}
+}

@@ -1,0 +1,50 @@
+
+@using Worksync.Frontend.Models.Notifications
+@using Microsoft.AspNetCore.Components
+
+<MudButton Class="@($"notification-item {(Notification.IsRead ? "notification-read" : "notification-unread")}")"
+           FullWidth="true"
+           Variant="Variant.Text"
+           OnClick="HandleClick">
+
+    <div class="notification-item-content">
+        <div class="notification-icon">
+            <MudIcon Icon="@Icons.Material.Outlined.Notifications"
+                     Size="Size.Medium" />
+        </div>
+
+        <div class="notification-details">
+            <div class="notification-heading">
+                <MudText Typo="Typo.body2" Class="notification-title">
+                    @Notification.Title
+                </MudText>
+
+                @if (!Notification.IsRead)
+                {
+                    <span class="notification-unread-dot"></span>
+                }
+            </div>
+
+            <MudText Typo="Typo.body2" Class="notification-message">
+                @Notification.Message
+            </MudText>
+
+            <MudText Typo="Typo.caption" Class="notification-time">
+                @Notification.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")
+            </MudText>
+        </div>
+    </div>
+</MudButton>
+
+@code {
+    [Parameter, EditorRequired]
+    public ProjectNotificationItem Notification { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<ProjectNotificationItem> OnClick { get; set; }
+
+    private Task HandleClick()
+    {
+        return OnClick.InvokeAsync(Notification);
+    }
+}
