@@ -19,14 +19,13 @@ export function initialize(editor, dotNetReference, initialValue, disabled) {
         event.preventDefault();
 
         const text = event.clipboardData?.getData("text/plain") || "";
-
         document.execCommand("insertText", false, text);
     };
 
     editor.addEventListener("input", handleInput);
     editor.addEventListener("paste", handlePaste);
 
-    // Keep the text selection when clicking toolbar buttons.
+    // Preserve editor selection when clicking toolbar buttons.
     const container = editor.closest(".rich-text-editor");
     const toolbar = container?.querySelector(".rich-text-toolbar");
 
@@ -53,7 +52,6 @@ export function executeCommand(editor, command) {
 
     if (command === "createLink") {
         const url = window.prompt("Enter the link URL:");
-
         if (!url) return;
 
         try {
@@ -76,29 +74,90 @@ export function executeCommand(editor, command) {
     editor.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+function getSelectedListItem(editor) {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) return null;
+
+    let node = selection.anchorNode;
+    if (!node || !editor.contains(node)) return null;
+    if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+
+    return node?.closest("li") || null;
+}
+
+function getSelectedList(editor) {
+    const item = getSelectedListItem(editor);
+    return item?.parentElement || null;
+}
+
+export function applyList(editor, listType) {
+    if (!editor || editor.contentEditable !== "true") return;
+
+    const orderedTypes = [
+        "decimal",
+        "lower-alpha",
+        "upper-alpha",
+        "lower-roman",
+        "upper-roman"
+    ];
+
+    if (listType === "indent" || listType === "outdent") {
+        editor.focus();
+        document.execCommand(listType, false, null);
+        editor.dispatchEvent(new Event("input", { bubbles: true }));
+        return;
+    }
+
+    if (listType === "bullet" || listType === "checklist") {
+        document.execCommand("insertUnorderedList", false, null);
+    } else if (orderedTypes.includes(listType)) {
+        document.execCommand("insertOrderedList", false, null);
+    } else {
+        return;
+    }
+
+    const list = getSelectedList(editor);
+
+    if (list && listType === "checklist") {
+        list.style.listStyleType = "none";
+        list.dataset.listType = "checklist";
+
+        list.querySelectorAll(":scope > li").forEach((item) => {
+            if (item.dataset.checklistItem !== "true") {
+                item.insertBefore(document.createTextNode("☐ "), item.firstChild);
+                item.dataset.checklistItem = "true";
+            }
+        });
+    } else if (list && listType === "bullet") {
+        list.style.listStyleType = "disc";
+        delete list.dataset.listType;
+    } else if (list && orderedTypes.includes(listType)) {
+        list.style.listStyleType = listType;
+        delete list.dataset.listType;
+    }
+
+    editor.focus();
+    editor.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 export function formatBlock(editor, heading) {
     if (!editor || editor.contentEditable !== "true") return;
 
     const allowedBlocks = ["p", "h2", "h3", "h4"];
-
     if (!allowedBlocks.includes(heading)) return;
 
     editor.focus();
-
     document.execCommand("formatBlock", false, heading);
-
     editor.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 export function setContent(editor, html) {
     if (!editor) return;
-
     editor.innerHTML = html || "";
 }
 
 export function setDisabled(editor, disabled) {
     if (!editor) return;
-
     editor.contentEditable = (!disabled).toString();
 }
 
@@ -106,7 +165,6 @@ export function dispose(editor) {
     if (!editor) return;
 
     const handlers = editors.get(editor);
-
     if (!handlers) return;
 
     editor.removeEventListener("input", handlers.handleInput);

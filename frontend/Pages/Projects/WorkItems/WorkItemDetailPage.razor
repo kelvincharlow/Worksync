@@ -43,6 +43,96 @@ else if(_item is not null){
                     @if(CanEditFields){<div class="ws-detail-save"><span class="ws-detail-save-hint"><MudIcon Icon="@Icons.Material.Outlined.CheckCircle" Size="Size.Small" /> Save when you’re ready</span><MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="@_isSaving">@(_isSaving?"Saving…":"Save Changes")</MudButton></div>}
                 </EditForm>
             </section>
+            @if(_item.Type == WorkItemType.TASK)
+{
+    <section class="ws-detail-panel ws-task-audit"
+             aria-label="Task audit history">
+
+        <div class="ws-detail-section-heading">
+            <MudIcon Icon="@Icons.Material.Outlined.History"
+                     Size="Size.Small" />
+
+            <h2>Audit History</h2>
+
+            <span class="ws-detail-count">
+                @TaskAuditEntries.Count()
+            </span>
+        </div>
+
+        <div class="ws-task-audit-notice" role="note">
+            <MudIcon Icon="@Icons.Material.Outlined.Info"
+                     Size="Size.Small" />
+
+            <span>
+                This preview uses creation details currently available
+                on the task and its subtasks.
+
+                Changes to descriptions, priority, assignment, status
+                and other actions will appear here after the Task
+                History API is connected.
+            </span>
+        </div>
+
+        <div class="ws-task-audit-list">
+
+            @foreach(var entry in TaskAuditEntries
+                .OrderByDescending(x => x.CreatedAt))
+            {
+                <article class="ws-task-audit-entry">
+
+                    <div class="ws-task-audit-marker">
+                        <MudIcon
+                            Icon="@(entry.IsSubtask
+                                ? Icons.Material.Outlined.SubdirectoryArrowRight
+                                : Icons.Material.Outlined.TaskAlt)"
+                            Size="Size.Small" />
+                    </div>
+
+                    <div class="ws-task-audit-content">
+
+                        <div class="ws-task-audit-topline">
+
+                            <div class="ws-task-audit-heading">
+
+                                <strong>
+                                    @(entry.IsSubtask
+                                        ? "Subtask created"
+                                        : "Task created")
+                                </strong>
+
+                                @if(entry.IsSubtask)
+                                {
+                                    <span class="ws-task-audit-subject">
+                                        @entry.Title
+                                    </span>
+                                }
+
+                            </div>
+
+                            <time class="ws-task-audit-time"
+                                  datetime="@entry.CreatedAt.ToString("O")">
+
+                                @entry.CreatedAt.ToLocalTime()
+                                    .ToString("dd MMM yyyy, HH:mm")
+
+                            </time>
+
+                        </div>
+
+                        <p class="ws-task-audit-actor">
+                            by @WorkItemUiHelpers.ResolveUserName(
+                                entry.ActorId, _members)
+                        </p>
+
+                    </div>
+
+                </article>
+            }
+
+        </div>
+
+    </section>
+}
             <section class="ws-detail-panel ws-detail-children" aria-label="@ChildrenLabel"><div class="ws-detail-section-heading"><MudIcon Icon="@Icons.Material.Outlined.Checklist" Size="Size.Small" /><h2>@ChildrenLabel</h2>@if(!_childrenLoading && _childrenError is null){<span class="ws-detail-count">@_subtasks.Count</span>}</div>
                 @if(_childrenLoading){<p role="status">Loading @ChildrenLabel.ToLowerInvariant()…</p>}
                 @if(_childrenError is not null){<MudAlert Severity="Severity.Error" role="alert">@_childrenError</MudAlert><MudButton OnClick="RetryChildrenAsync">Retry @ChildrenLabel.ToLowerInvariant()</MudButton>}
@@ -111,6 +201,50 @@ else if(_item is not null){
     private string ChildLink(WorkItemResponse child){var path=ProjectWorkNavigation.DetailLink(ProjectId,child.Id,ReturnTo);return _item?.Type==WorkItemType.TASK?path+(path.Contains('?')?"&":"?")+"parentTask="+_item.Id:path;}
     private static string Friendly(string value)=>System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace("_"," ").ToLowerInvariant());
     private static Guid? ParseId(object? value)=>Guid.TryParse(value?.ToString(),out var id)?id:null;
+    private IEnumerable<TaskAuditPreviewEntry> TaskAuditEntries
+{
+    get
+    {
+        if (_item is null ||
+            _item.Type != WorkItemType.TASK)
+        {
+            yield break;
+        }
+
+        var isSubtask =
+            _item.ParentId.HasValue &&
+            _parentItem?.Type == WorkItemType.TASK;
+
+        // The current Task's creation event.
+        yield return new TaskAuditPreviewEntry(
+            IsSubtask: isSubtask,
+            Title: _item.Title,
+            ActorId: _item.CreatorId,
+            CreatedAt: _item.CreatedAt);
+
+        // A parent Task also displays creation events
+        // for its direct Subtasks.
+        if (!isSubtask)
+        {
+            foreach (var child in _subtasks
+                .Where(x => x.Type == WorkItemType.TASK)
+                .OrderByDescending(x => x.CreatedAt))
+            {
+                yield return new TaskAuditPreviewEntry(
+                    IsSubtask: true,
+                    Title: child.Title,
+                    ActorId: child.CreatorId,
+                    CreatedAt: child.CreatedAt);
+            }
+        }
+    }
+}
+
+private sealed record TaskAuditPreviewEntry(
+    bool IsSubtask,
+    string Title,
+    Guid ActorId,
+    DateTimeOffset CreatedAt);
     private WorkItemResponse? LinkedRecord(WorkItemLinkResponse link)=>_linkedRecords.GetValueOrDefault(link.SourceId==WorkItemId?link.TargetId:link.SourceId);
     private IEnumerable<WorkItemLinkResponse> AssociationLinks=>_links.Where(l=>l.LinkType==WorkItemLinkType.RELATES_TO && LinkedRecord(l)?.Type is WorkItemType.EPIC or WorkItemType.STORY);
     public void Dispose(){_version++;}

@@ -33,3 +33,145 @@
 .ws-detail-notice{margin:0 0 20px}.ws-detail-readonly{border-radius:7px}
 @media(max-width:900px){.ws-detail-layout{grid-template-columns:minmax(0,1fr)}.ws-detail-meta{grid-row:1;display:block}.ws-detail-meta dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px}.ws-detail-meta dt{grid-row:1}.ws-detail-meta dd{grid-row:2}.ws-detail-screen{padding:0 22px 8px}.ws-detail-back{margin:0 -22px;padding:10px 16px}}
 @media(max-width:600px){.ws-detail-screen{padding:0 16px 4px;border-radius:14px}.ws-detail-back{margin:0 -16px;border-radius:14px 14px 0 0;padding:8px 12px}.ws-detail-heading{padding:20px 0;gap:10px}.ws-detail-heading h1{font-size:23px}.ws-detail-heading-content{flex-basis:100%}.ws-detail-screen ::deep .ws-hierarchy{padding:14px}.ws-detail-meta dl{display:block}.ws-detail-save-hint{display:none}.ws-child-card{padding:14px;gap:10px}.ws-detail-layout{gap:4px}}
+/* Task-only audit history.
+   These selectors do not affect the Bug Details page. */
+
+.ws-task-audit {
+    margin-top: 8px;
+}
+
+.ws-task-audit .ws-detail-section-heading {
+    align-items: center;
+}
+
+.ws-task-audit .ws-detail-count {
+    margin-left: auto;
+}
+
+.ws-task-audit-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 11px 13px;
+    margin: 0 0 18px;
+    border: 1px solid #e4e8f1;
+    border-radius: 9px;
+    background: #f8f9fc;
+    color: #64748b;
+    font-size: 11px;
+    line-height: 1.55;
+}
+
+.ws-task-audit-notice ::deep svg {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    color: #7863d2;
+}
+
+.ws-task-audit-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.ws-task-audit-entry {
+    position: relative;
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 12px;
+    padding: 0 0 20px;
+}
+
+.ws-task-audit-entry:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    left: 14px;
+    top: 30px;
+    bottom: 0;
+    width: 1px;
+    background: #e4e8f1;
+}
+
+.ws-task-audit-marker {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid #e5e0f7;
+    border-radius: 50%;
+    background: #f5f2ff;
+    color: #7863d2;
+}
+
+.ws-task-audit-marker ::deep svg {
+    width: 16px;
+    height: 16px;
+}
+
+.ws-task-audit-content {
+    min-width: 0;
+    padding: 5px 0 0;
+}
+
+.ws-task-audit-topline {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.ws-task-audit-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.ws-task-audit-heading strong {
+    font-size: 12px;
+    font-weight: 650;
+    color: #253550;
+}
+
+.ws-task-audit-subject {
+    font-size: 11px;
+    color: #52627a;
+}
+
+.ws-task-audit-time,
+.ws-task-audit-actor {
+    font-size: 10px;
+    color: #8290a5;
+}
+
+.ws-task-audit-time {
+    flex: 0 0 auto;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.ws-task-audit-actor {
+    margin: 5px 0 0;
+    line-height: 1.5;
+}
+
+@media(max-width:600px) {
+    .ws-task-audit-topline {
+        display: block;
+    }
+
+    .ws-task-audit-time {
+        display: block;
+        margin-top: 5px;
+        text-align: left;
+    }
+
+    .ws-task-audit-entry {
+        gap: 9px;
+    }
+}

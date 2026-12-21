@@ -1,3 +1,4 @@
+
 @namespace Worksync.Frontend.Components.Shared
 @using Microsoft.JSInterop
 @implements IAsyncDisposable
@@ -30,18 +31,59 @@
 
         <MudDivider Vertical="true" FlexItem="true" />
 
-        <MudTooltip Text="Numbered list">
-            <MudIconButton Icon="@Icons.Material.Filled.FormatListNumbered"
-                           Size="Size.Small"
-                           Disabled="@Disabled"
-                           OnClick="@(() => ExecuteCommandAsync("insertOrderedList"))" />
-        </MudTooltip>
+        @* List formatting dropdown *@
+        <MudTooltip Text="List formatting">
+            <MudMenu Icon="@Icons.Material.Filled.FormatListBulleted"
+                     Size="Size.Small"
+                     Disabled="@Disabled"
+                     Dense="true"
+                     AnchorOrigin="Origin.BottomCenter"
+                     TransformOrigin="Origin.TopCenter">
 
-        <MudTooltip Text="Bullet list">
-            <MudIconButton Icon="@Icons.Material.Filled.FormatListBulleted"
-                           Size="Size.Small"
-                           Disabled="@Disabled"
-                           OnClick="@(() => ExecuteCommandAsync("insertUnorderedList"))" />
+                <MudMenuItem OnClick="@(() => ApplyListAsync("bullet"))">
+                    <MudIcon Icon="@Icons.Material.Filled.FormatListBulleted" Class="mr-2" />
+                    Bullet list
+                </MudMenuItem>
+
+                <MudMenuItem OnClick="@(() => ApplyListAsync("decimal"))">
+                    <MudIcon Icon="@Icons.Material.Filled.FormatListNumbered" Class="mr-2" />
+                    Numbered list (1, 2, 3)
+                </MudMenuItem>
+
+                <MudMenuItem OnClick="@(() => ApplyListAsync("lower-alpha"))">
+                    a, b, c
+                </MudMenuItem>
+
+                <MudMenuItem OnClick="@(() => ApplyListAsync("upper-alpha"))">
+                    A, B, C
+                </MudMenuItem>
+
+                <MudMenuItem OnClick="@(() => ApplyListAsync("lower-roman"))">
+                    i, ii, iii
+                </MudMenuItem>
+
+                <MudMenuItem OnClick="@(() => ApplyListAsync("upper-roman"))">
+                    I, II, III
+                </MudMenuItem>
+
+                <MudMenuItem OnClick="@(() => ApplyListAsync("checklist"))">
+                    <MudIcon Icon="@Icons.Material.Filled.CheckBoxOutlineBlank" Class="mr-2" />
+                    Checklist
+                </MudMenuItem>
+
+                <MudDivider />
+
+                <MudMenuItem OnClick="@(() => ApplyListAsync("indent"))">
+                    <MudIcon Icon="@Icons.Material.Filled.FormatIndentIncrease" Class="mr-2" />
+                    Increase indent (nested list)
+                </MudMenuItem>
+
+                <MudMenuItem OnClick="@(() => ApplyListAsync("outdent"))">
+                    <MudIcon Icon="@Icons.Material.Filled.FormatIndentDecrease" Class="mr-2" />
+                    Decrease indent
+                </MudMenuItem>
+
+            </MudMenu>
         </MudTooltip>
 
         <MudDivider Vertical="true" FlexItem="true" />
@@ -145,7 +187,6 @@
     public async Task OnContentChanged(string html)
     {
         _lastRenderedValue = html;
-
         await ValueChanged.InvokeAsync(html);
     }
 
@@ -158,6 +199,17 @@
             "executeCommand",
             _editorElement,
             command);
+    }
+
+    private async Task ApplyListAsync(string listType)
+    {
+        if (_module is null || Disabled)
+            return;
+
+        await _module.InvokeVoidAsync(
+            "applyList",
+            _editorElement,
+            listType);
     }
 
     private async Task ApplyHeadingAsync(string heading)
