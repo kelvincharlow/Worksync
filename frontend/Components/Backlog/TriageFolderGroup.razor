@@ -1,0 +1,110 @@
+
+@using Worksync.Frontend.Features.Sprint.Models
+
+<section class="triage-folder @BucketClass">
+    <button type="button"
+            class="triage-folder-header"
+            @onclick="ToggleExpanded"
+            aria-expanded="@IsExpanded">
+
+        <span class="folder-chevron">
+            @(IsExpanded ? "▼" : "▶")
+        </span>
+
+        <span class="folder-indicator"></span>
+
+        <span class="folder-title">
+            @BucketLabel
+        </span>
+
+        <span class="folder-count">
+            @Items.Count @(Items.Count == 1 ? "item" : "items")
+        </span>
+
+        <span class="folder-spacer"></span>
+
+        <span class="folder-toggle-label">
+            @(IsExpanded ? "Collapse" : "Expand")
+        </span>
+    </button>
+
+    @if (IsExpanded)
+    {
+        <div class="triage-folder-content">
+            <div class="triage-table-header">
+                <span>Idea</span>
+                <span>Priority</span>
+                <span>Date added</span>
+                <span>Message</span>
+            </div>
+
+            @if (Items.Count == 0)
+            {
+                <div class="triage-empty-folder">
+                    No ideas in this folder.
+                </div>
+            }
+            else
+            {
+                @foreach (var item in Items)
+                {
+                    <TriageIdeaRow @key="item.Id"
+                                   Item="item"
+                                   HighlightTerm="HighlightTerm"
+                                   OnBucketChanged="OnBucketChanged"
+                                   OnSelected="OnIdeaSelected" />
+                }
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public TriageBucket Bucket { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<BacklogIdeaItem> Items { get; set; }
+        = Array.Empty<BacklogIdeaItem>();
+
+    [Parameter]
+    public string? HighlightTerm { get; set; }
+
+    [Parameter]
+    public EventCallback<(Guid IdeaId, TriageBucket NewBucket)>
+        OnBucketChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<BacklogIdeaItem> OnIdeaSelected { get; set; }
+
+    [Parameter]
+    public bool InitiallyExpanded { get; set; } = true;
+
+    private bool IsExpanded;
+
+    protected override void OnInitialized()
+    {
+        IsExpanded = InitiallyExpanded;
+    }
+
+    private void ToggleExpanded()
+    {
+        IsExpanded = !IsExpanded;
+    }
+
+    private string BucketLabel => Bucket switch
+    {
+        TriageBucket.DefinitelyDo => "Definitely do",
+        TriageBucket.MaybeDo => "Maybe do",
+        TriageBucket.DontDo => "Don't do",
+        _ => Bucket.ToString()
+    };
+
+    private string BucketClass => Bucket switch
+    {
+        TriageBucket.DefinitelyDo => "folder-definitely",
+        TriageBucket.MaybeDo => "folder-maybe",
+        TriageBucket.DontDo => "folder-dont",
+        _ => string.Empty
+    };
+}

@@ -39,6 +39,7 @@ public static class ProjectNavigation
             if (state.WorkspaceRole == EffectiveWorkspaceRole.QaTester)
                 work.Add(new("Testing", Route("testing")));
             work.Add(new("Bugs", Route("bugs")));
+            work.Add(new("Sprint Board", Route("sprint-dashboard")));
         }
         groups.Add(new("Work", work));
 

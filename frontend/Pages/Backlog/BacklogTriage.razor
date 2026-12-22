@@ -1,0 +1,375 @@
+
+@page "/sprint/backlog"
+
+@using System.Text.Encodings.Web
+@using System.Text.RegularExpressions
+
+<PageTitle>Idea Triage | WorkSync</PageTitle>
+
+<div class="backlog-triage-page">
+    <div class="backlog-page-header">
+        <div class="backlog-heading">
+            <div class="backlog-breadcrumb">Agile Planning / Backlog</div>
+            <h1>Idea Triage</h1>
+            <p>Capture, evaluate and prioritize ideas before adding them to sprint planning.</p>
+        </div>
+
+        <button class="new-idea-button" @onclick="OpenNewIdea">
+            <span class="new-idea-plus">+</span>
+            New Idea
+        </button>
+    </div>
+
+    <div class="backlog-toolbar">
+        <div class="backlog-search">
+            <span class="search-icon">⌕</span>
+            <input type="search"
+                   placeholder="Search ideas or conversations..."
+                   @bind="SearchTerm"
+                   @bind:event="oninput" />
+            @if (!string.IsNullOrWhiteSpace(SearchTerm))
+            {
+                <button class="clear-search" @onclick="ClearSearch">×</button>
+            }
+        </div>
+
+        <div class="backlog-total">
+            <strong>@FilteredIdeas.Count</strong>
+            <span>of @Ideas.Count ideas</span>
+        </div>
+    </div>
+
+    @if (ShowNewIdea)
+    {
+        <div class="create-idea-modal">
+            <div class="modal-heading">
+                <div>
+                    <h3>New idea</h3>
+                    <p>Add an idea for your team to evaluate.</p>
+                </div>
+                <button class="drawer-close-button" @onclick="CloseNewIdea">×</button>
+            </div>
+
+            <label class="modal-label">Idea title</label>
+            <input class="modal-input"
+                   placeholder="Enter idea title"
+                   @bind="NewIdeaTitle" />
+
+            <label class="modal-label">Description or source message</label>
+            <textarea class="modal-textarea"
+                      placeholder="Describe the idea or paste the originating message..."
+                      @bind="NewIdeaMessage"></textarea>
+
+            <div class="modal-footer">
+                <button class="modal-cancel-button" @onclick="CloseNewIdea">Cancel</button>
+                <button class="modal-submit-button"
+                        @onclick="AddIdea"
+                        disabled="@string.IsNullOrWhiteSpace(NewIdeaTitle)">
+                    Add idea
+                </button>
+            </div>
+        </div>
+    }
+
+    <div class="backlog-folder-list">
+        @foreach (var bucket in Enum.GetValues<TriageBucket>())
+        {
+            var items = FilteredIdeas.Where(x => x.Bucket == bucket).ToList();
+            var isCollapsed = Collapsed.Contains(bucket);
+
+            <section class="triage-folder @BucketClass(bucket)">
+                <button class="triage-folder-header"
+                        @onclick="() => ToggleFolder(bucket)"
+                        aria-expanded="@(!isCollapsed)">
+                    <span class="folder-chevron">@(isCollapsed ? "▸" : "▾")</span>
+                    <span class="folder-indicator"></span>
+                    <span class="folder-title">@BucketLabel(bucket)</span>
+                    <span class="folder-count">@items.Count @(items.Count == 1 ? "idea" : "ideas")</span>
+                    <span class="folder-spacer"></span>
+                    <span class="folder-toggle-label">@(isCollapsed ? "Expand" : "Collapse")</span>
+                </button>
+
+                @if (!isCollapsed)
+                {
+                    <div class="triage-folder-content">
+                        <div class="triage-table-header">
+                            <span>IDEA</span>
+                            <span>PRIORITY</span>
+                            <span>DATE ADDED</span>
+                            <span>MESSAGE</span>
+                        </div>
+
+                        @if (items.Count == 0)
+                        {
+                            <div class="triage-empty-folder">
+                                No ideas in this folder.
+                            </div>
+                        }
+                        else
+                        {
+                            @foreach (var idea in items)
+                            {
+                                <article class="triage-idea-row">
+                                    <div class="idea-title">
+                                        <strong>@Highlight(idea.Title)</strong>
+                                        @if (idea.Promoted)
+                                        {
+                                            <span class="promoted-badge">Promoted</span>
+                                        }
+                                    </div>
+
+                                    <div class="idea-priority">
+                                        <select class="priority-select @PriorityClass(idea.Bucket)"
+                                                value="@idea.Bucket.ToString()"
+                                                aria-label="@($"Change priority for {idea.Title}")"
+                                                @onchange="e => MoveIdea(idea.Id, e.Value?.ToString())">
+                                            <option value="DefinitelyDo">Definitely do</option>
+                                            <option value="MaybeDo">Maybe do</option>
+                                            <option value="DontDo">Don't do</option>
+                                        </select>
+                                    </div>
+
+                                    <span class="idea-date" title="@idea.CreatedAt.ToString("dd MMM yyyy, HH:mm")">
+                                        @RelativeTime(idea.CreatedAt)
+                                    </span>
+
+                                    <button class="idea-message"
+                                            @onclick="() => SelectIdea(idea)"
+                                            title="Open idea discussion">
+                                        <span class="author-avatar">@Initials(idea.Author)</span>
+                                        <span class="message-content">
+                                            <strong>@idea.Author</strong>
+                                            <span>@Highlight(idea.Message)</span>
+                                        </span>
+                                        <span class="message-open-icon">↗</span>
+                                    </button>
+                                </article>
+                            }
+                        }
+                    </div>
+                }
+            </section>
+        }
+    </div>
+
+    @if (SelectedIdea is not null)
+    {
+        <div class="drawer-backdrop" @onclick="CloseSelectedIdea">
+            <aside class="idea-detail-drawer" @onclick:stopPropagation="true">
+                <div class="drawer-header">
+                    <div>
+                        <span class="drawer-eyebrow">IDEA DISCUSSION</span>
+                        <h2>@SelectedIdea.Title</h2>
+                    </div>
+                    <button class="drawer-close-button" @onclick="CloseSelectedIdea">×</button>
+                </div>
+
+                <div class="drawer-status @BucketClass(SelectedIdea.Bucket)">
+                    @BucketLabel(SelectedIdea.Bucket)
+                </div>
+
+                <div class="discussion-message">
+                    <div class="discussion-author">
+                        <span class="author-avatar">@Initials(SelectedIdea.Author)</span>
+                        <div>
+                            <strong>@SelectedIdea.Author</strong>
+                            <span>@SelectedIdea.CreatedAt.ToString("dd MMM yyyy, HH:mm")</span>
+                        </div>
+                    </div>
+                    <p>@SelectedIdea.Message</p>
+                </div>
+
+                @if (SelectedIdea.Promoted)
+                {
+                    <div class="promotion-notice">
+                        This idea has been marked as promoted.
+                    </div>
+                }
+                else if (SelectedIdea.Bucket == TriageBucket.DefinitelyDo)
+                {
+                    <div class="promotion-panel">
+                        <h3>Ready for sprint planning?</h3>
+                        <p>Promote this approved idea to the Sprint Backlog.</p>
+                        <button class="promote-button" @onclick="PromoteIdea">
+                            Promote to Sprint Backlog
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <div class="promotion-hint">
+                        Only ideas in Definitely do can be promoted to the Sprint Backlog.
+                    </div>
+                }
+            </aside>
+        </div>
+    }
+</div>
+
+@code {
+    private enum TriageBucket
+    {
+        DefinitelyDo,
+        MaybeDo,
+        DontDo
+    }
+
+    private sealed class Idea
+    {
+        public Guid Id { get; set; } = Guid.NewGuid();
+        public string Title { get; set; } = "";
+        public TriageBucket Bucket { get; set; }
+        public DateTime CreatedAt { get; set; } = DateTime.Now;
+        public string Author { get; set; } = "You";
+        public string Message { get; set; } = "";
+        public bool Promoted { get; set; }
+    }
+    private void ClearSearch()
+{
+    SearchTerm = string.Empty;
+}
+
+    private List<Idea> Ideas = new()
+    {
+        new() { Title = "Introduce two-factor authentication", Bucket = TriageBucket.DefinitelyDo, Author = "James", Message = "Improve account security by introducing two-factor authentication for all workspace accounts." },
+        new() { Title = "Automated project reports", Bucket = TriageBucket.DefinitelyDo, Author = "Sarah", Message = "Generate weekly project reports so teams can track progress without preparing them manually." },
+        new() { Title = "Dark mode customization", Bucket = TriageBucket.MaybeDo, Author = "David", Message = "Allow users to customize the appearance of their workspace." },
+        new() { Title = "AI task suggestions", Bucket = TriageBucket.MaybeDo, Author = "Mary", Message = "Suggest tasks based on project activity and team workload." },
+        new() { Title = "Calendar integrations", Bucket = TriageBucket.MaybeDo, Author = "John", Message = "Connect external calendars to improve project scheduling." },
+        new() { Title = "Custom profile backgrounds", Bucket = TriageBucket.DontDo, Author = "Peter", Message = "Allow decorative profile backgrounds." },
+        new() { Title = "Animated dashboard themes", Bucket = TriageBucket.DontDo, Author = "Anne", Message = "Add animated dashboard effects." }
+    };
+
+    private string SearchTerm = "";
+    private string NewIdeaTitle = "";
+    private string NewIdeaMessage = "";
+    private bool ShowNewIdea;
+    private Idea? SelectedIdea;
+    private HashSet<TriageBucket> Collapsed = new();
+
+    private List<Idea> FilteredIdeas => Ideas
+        .Where(x => string.IsNullOrWhiteSpace(SearchTerm) ||
+            x.Title.Contains(SearchTerm.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            x.Message.Contains(SearchTerm.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            x.Author.Contains(SearchTerm.Trim(), StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    private string BucketLabel(TriageBucket bucket) => bucket switch
+    {
+        TriageBucket.DefinitelyDo => "Definitely do",
+        TriageBucket.MaybeDo => "Maybe do",
+        _ => "Don't do"
+    };
+
+    private string BucketClass(TriageBucket bucket) => bucket switch
+    {
+        TriageBucket.DefinitelyDo => "folder-definitely",
+        TriageBucket.MaybeDo => "folder-maybe",
+        _ => "folder-dont"
+    };
+
+    private string PriorityClass(TriageBucket bucket) => bucket switch
+    {
+        TriageBucket.DefinitelyDo => "priority-definitely",
+        TriageBucket.MaybeDo => "priority-maybe",
+        _ => "priority-dont"
+    };
+
+    private MarkupString Highlight(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return new MarkupString("");
+
+        var encoded = HtmlEncoder.Default.Encode(value);
+        var term = SearchTerm?.Trim();
+
+        if (string.IsNullOrEmpty(term))
+            return new MarkupString(encoded);
+
+        var encodedTerm = HtmlEncoder.Default.Encode(term);
+        var highlighted = Regex.Replace(
+            encoded,
+            Regex.Escape(encodedTerm),
+            match => $"<mark class=\"search-highlight\">{match.Value}</mark>",
+            RegexOptions.IgnoreCase);
+
+        return new MarkupString(highlighted);
+    }
+
+    private string Initials(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return "?";
+
+        var parts = name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        return parts.Length == 1
+            ? parts[0][..1].ToUpperInvariant()
+            : $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant();
+    }
+
+    private string RelativeTime(DateTime date)
+    {
+        var elapsed = DateTime.Now - date;
+
+        if (elapsed.TotalMinutes < 1) return "Just now";
+        if (elapsed.TotalHours < 1) return $"{Math.Max(1, (int)elapsed.TotalMinutes)}m ago";
+        if (elapsed.TotalDays < 1) return $"{Math.Max(1, (int)elapsed.TotalHours)}h ago";
+        if (elapsed.TotalDays < 30) return $"{Math.Max(1, (int)elapsed.TotalDays)}d ago";
+        if (elapsed.TotalDays < 365) return $"{Math.Max(1, (int)(elapsed.TotalDays / 30))} months ago";
+
+        return $"{Math.Max(1, (int)(elapsed.TotalDays / 365))} years ago";
+    }
+
+    private void ToggleFolder(TriageBucket bucket)
+    {
+        if (!Collapsed.Add(bucket))
+            Collapsed.Remove(bucket);
+    }
+
+    private void OpenNewIdea() => ShowNewIdea = true;
+    private void CloseNewIdea() => ShowNewIdea = false;
+    private void CloseSelectedIdea() => SelectedIdea = null;
+
+    private void AddIdea()
+    {
+        if (string.IsNullOrWhiteSpace(NewIdeaTitle))
+            return;
+
+        Ideas.Insert(0, new Idea
+        {
+            Title = NewIdeaTitle.Trim(),
+            Message = NewIdeaMessage.Trim(),
+            Bucket = TriageBucket.MaybeDo,
+            Author = "You"
+        });
+
+        NewIdeaTitle = "";
+        NewIdeaMessage = "";
+        ShowNewIdea = false;
+    }
+
+    private void MoveIdea(Guid id, string? bucket)
+    {
+        if (!Enum.TryParse<TriageBucket>(bucket, out var target))
+            return;
+
+        var idea = Ideas.FirstOrDefault(x => x.Id == id);
+        if (idea is null)
+            return;
+
+        idea.Bucket = target;
+    }
+
+    private void SelectIdea(Idea idea) => SelectedIdea = idea;
+
+    private void PromoteIdea()
+    {
+        if (SelectedIdea is null ||
+            SelectedIdea.Bucket != TriageBucket.DefinitelyDo ||
+            SelectedIdea.Promoted)
+            return;
+
+        SelectedIdea.Promoted = true;
+    }
+}

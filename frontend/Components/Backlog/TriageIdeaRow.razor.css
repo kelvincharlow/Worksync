@@ -1,0 +1,52 @@
+
+/* =========================================
+   PRIORITY DROPDOWN BASE
+========================================= */
+
+.priority-select {
+    appearance: none;
+    border: none;
+    outline: none;
+    border-radius: 20px;
+    padding: 6px 26px 6px 11px;
+    font-size: 11px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: filter 0.2s ease;
+}
+
+.priority-select:hover {
+    filter: brightness(0.96);
+}
+
+.priority-select:focus {
+    outline: 2px solid #2563EB;
+    outline-offset: 2px;
+}
+
+/* =========================================
+   DEFINITELY DO - LIME GREEN
+========================================= */
+
+.priority-select.priority-definitely {
+    background-color: #ECFCCB;
+    color: #3F6212;
+}
+
+/* =========================================
+   MAYBE DO - PURPLE
+========================================= */
+
+.priority-select.priority-maybe {
+    background-color: #F3E8FF;
+    color: #6B21A8;
+}
+
+/* =========================================
+   DON'T DO - SLATE GRAY
+========================================= */
+
+.priority-select.priority-dont {
+    background-color: #F1F5F9;
+    color: #475569;
+}

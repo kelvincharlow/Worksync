@@ -1,0 +1,174 @@
+
+/* =========================================
+   BASE FOLDER CARD
+========================================= */
+
+.triage-folder {
+    background: #FFFFFF;
+    border: 1.5px solid #E2E8F0;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 16px;
+}
+
+/* =========================================
+   DEFINITELY DO - LIME GREEN
+========================================= */
+
+.triage-folder.folder-definitely {
+    border: 1.5px solid #84CC16;
+}
+
+.folder-definitely .triage-folder-header {
+    background: #F7FEE7;
+}
+
+.folder-definitely .folder-indicator {
+    background: #84CC16;
+}
+
+.folder-definitely .folder-count {
+    background: #ECFCCB;
+    color: #3F6212;
+}
+
+/* =========================================
+   MAYBE DO - PURPLE
+========================================= */
+
+.triage-folder.folder-maybe {
+    border: 1.5px solid #A855F7;
+}
+
+.folder-maybe .triage-folder-header {
+    background: #FAF5FF;
+}
+
+.folder-maybe .folder-indicator {
+    background: #A855F7;
+}
+
+.folder-maybe .folder-count {
+    background: #F3E8FF;
+    color: #6B21A8;
+}
+
+/* =========================================
+   DON'T DO - SLATE GRAY
+========================================= */
+
+.triage-folder.folder-dont {
+    border: 1.5px solid #94A3B8;
+}
+
+.folder-dont .triage-folder-header {
+    background: #F8FAFC;
+}
+
+.folder-dont .folder-indicator {
+    background: #94A3B8;
+}
+
+.folder-dont .folder-count {
+    background: #F1F5F9;
+    color: #475569;
+}
+
+/* =========================================
+   SHARED FOLDER HEADER
+========================================= */
+
+.triage-folder-header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 15px 18px;
+    border: none;
+    cursor: pointer;
+    text-align: left;
+    transition: filter 0.2s ease;
+}
+
+.triage-folder-header:hover {
+    filter: brightness(0.98);
+}
+
+.folder-chevron {
+    font-size: 11px;
+    color: #64748B;
+}
+
+.folder-indicator {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.folder-title {
+    color: #1E293B;
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.folder-count {
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.folder-spacer {
+    flex: 1;
+}
+
+.folder-toggle-label {
+    color: #64748B;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+/* =========================================
+   FOLDER CONTENT
+========================================= */
+
+.triage-folder-content {
+    background: #FFFFFF;
+    padding: 14px 18px;
+}
+
+.triage-table-header {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 2fr;
+    gap: 12px;
+    padding: 10px 8px;
+    color: #64748B;
+    font-size: 11px;
+    font-weight: 650;
+    border-bottom: 1px solid #E2E8F0;
+}
+
+.triage-empty-folder {
+    padding: 28px 12px;
+    text-align: center;
+    color: #94A3B8;
+    font-size: 13px;
+}
+
+/* =========================================
+   RESPONSIVE
+========================================= */
+
+@media (max-width: 700px) {
+    .triage-folder-content {
+        padding: 10px;
+        overflow-x: auto;
+    }
+
+    .triage-table-header {
+        min-width: 600px;
+        grid-template-columns: 1.5fr 1fr 1fr 2fr;
+    }
+}

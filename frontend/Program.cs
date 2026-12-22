@@ -7,7 +7,8 @@ using MudBlazor.Services;
 using Worksync.Frontend;
 using Worksync.Frontend.Services.Projects;
 using Worksync.Frontend.Components.Notifications;
-
+using Worksync.Frontend.Services.Agile;
+using Worksync.Frontend.Features.Sprint.Services;
 
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
@@ -26,6 +27,7 @@ if (!Uri.TryCreate(apiBaseUrl, UriKind.Absolute, out var apiUri)
     throw new InvalidOperationException("ApiBaseUrl must be an absolute HTTP(S) URL.");
 // Register HttpClient once using the configuration value
 builder.Services.AddSingleton(new ApiConfiguration(apiUri));
+builder.Services.AddSingleton<IBacklogTriageService, MockBacklogTriageService>();
 // mudblazor services
 builder.Services.AddMudServices(config =>
 {
@@ -84,6 +86,7 @@ builder.Services.AddScoped(sp =>
 builder.Services.AddScoped<UserApiService>();
 builder.Services.AddScoped<ProjectApiService>();
 builder.Services.AddScoped<WorkItemApiService>();
+builder.Services.AddScoped<ISprintDashboardService, MockSprintDashboardService>();
 builder.Services.AddScoped<BugApiService>();
 builder.Services.AddScoped<NotificationStore>();
 builder.Services.AddScoped<ProjectWorkspaceContextLoader>();

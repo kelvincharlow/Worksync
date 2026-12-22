@@ -27,6 +27,7 @@ public partial class MainLayout
     private static string ProjectNavIcon(string label)=>label switch {
         "Overview" or "Technical Overview" or "Development Overview" or "Testing Overview"=>Icons.Material.Outlined.Dashboard,
         "Planning"=>Icons.Material.Outlined.Layers,
+        "Sprint Board" => Icons.Material.Outlined.ViewKanban,
         "Views"=>Icons.Material.Outlined.ViewColumn,
         "Testing"=>Icons.Material.Outlined.FactCheck,
         "Bugs"=>Icons.Material.Outlined.BugReport,
@@ -98,6 +99,7 @@ public partial class MainLayout
             if (CurrentRoute.EndsWith("/delivery")) return "Delivery Summary";
             if (CurrentRoute.EndsWith("/milestones")) return "Milestones";
             if (CurrentRoute.EndsWith("/planning")) return "Planning";
+            if (CurrentRoute.EndsWith("/sprint-dashboard")) return "Sprint Board";
             if (CurrentRoute.EndsWith("/views")) return "Views";
             if (CurrentRoute.EndsWith("/list")) return "List view";
             if (CurrentRoute.EndsWith("/board")) return "Board view";

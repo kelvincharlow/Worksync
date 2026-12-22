@@ -1,0 +1,185 @@
+
+@using Worksync.Frontend.Features.Sprint.Models
+
+<div class="triage-idea-row"
+     role="button"
+     tabindex="0"
+     @onclick="SelectIdea"
+     @onkeydown="HandleRowKeyDown">
+
+    <div class="idea-title-cell">
+        <span class="idea-title">@Highlight(Item.Title)</span>
+
+        @if (Item.PromotedTaskId.HasValue)
+        {
+            <span class="promoted-badge">
+                <span class="promoted-dot"></span>
+                Promoted
+            </span>
+        }
+    </div>
+
+    <div class="idea-priority-cell" @onclick:stopPropagation="true">
+        <select class="priority-select @BucketClass"
+                value="@Item.Bucket.ToString()"
+                aria-label="Change idea priority"
+                @onchange="ChangeBucket">
+
+            <option value="@nameof(TriageBucket.DefinitelyDo)">
+                Definitely do
+            </option>
+
+            <option value="@nameof(TriageBucket.MaybeDo)">
+                Maybe do
+            </option>
+
+            <option value="@nameof(TriageBucket.DontDo)">
+                Don't do
+            </option>
+        </select>
+    </div>
+
+    <div class="idea-date-cell">
+        @RelativeDate
+    </div>
+
+    <div class="idea-message-cell">
+        <img class="idea-author-avatar"
+             src="@Item.AuthorAvatarUrl"
+             alt="@Item.AuthorName"
+             onerror="this.style.display='none'" />
+
+        <div class="idea-message-content">
+            <span class="idea-author-name">
+                @Item.AuthorName
+            </span>
+
+            <span class="idea-message-snippet">
+                @Highlight(Item.MessageSnippet)
+            </span>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public BacklogIdeaItem Item { get; set; } = default!;
+
+    [Parameter]
+    public string? HighlightTerm { get; set; }
+
+    [Parameter]
+    public EventCallback<(Guid IdeaId, TriageBucket NewBucket)>
+        OnBucketChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<BacklogIdeaItem> OnSelected { get; set; }
+
+    private string BucketClass => Item.Bucket switch
+    {
+        TriageBucket.DefinitelyDo => "priority-definitely",
+        TriageBucket.MaybeDo => "priority-maybe",
+        TriageBucket.DontDo => "priority-dont",
+        _ => string.Empty
+    };
+
+    private string RelativeDate
+    {
+        get
+        {
+            var elapsed = DateTimeOffset.UtcNow - Item.CreatedAt;
+
+            if (elapsed.TotalMinutes < 1)
+                return "Just now";
+
+            if (elapsed.TotalHours < 1)
+                return $"{Math.Max(1, (int)elapsed.TotalMinutes)}m ago";
+
+            if (elapsed.TotalDays < 1)
+                return $"{Math.Max(1, (int)elapsed.TotalHours)}h ago";
+
+            if (elapsed.TotalDays < 30)
+                return $"{Math.Max(1, (int)elapsed.TotalDays)}d ago";
+
+            if (elapsed.TotalDays < 365)
+                return $"{Math.Max(1, (int)(elapsed.TotalDays / 30))} months ago";
+
+            return $"{Math.Max(1, (int)(elapsed.TotalDays / 365))} years ago";
+        }
+    }
+
+    private async Task ChangeBucket(ChangeEventArgs args)
+    {
+        if (Enum.TryParse<TriageBucket>(
+                args.Value?.ToString(),
+                out var bucket))
+        {
+            if (bucket != Item.Bucket)
+            {
+                await OnBucketChanged.InvokeAsync((Item.Id, bucket));
+            }
+        }
+    }
+
+    private Task SelectIdea()
+    {
+        return OnSelected.InvokeAsync(Item);
+    }
+
+    private async Task HandleRowKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key is "Enter" or " ")
+        {
+            await SelectIdea();
+        }
+    }
+
+    private RenderFragment Highlight(string? value) => builder =>
+    {
+        if (string.IsNullOrEmpty(value))
+            return;
+
+        if (string.IsNullOrWhiteSpace(HighlightTerm))
+        {
+            builder.AddContent(0, value);
+            return;
+        }
+
+        var term = HighlightTerm.Trim();
+        var position = 0;
+        var sequence = 1;
+
+        while (position < value.Length)
+        {
+            var matchIndex = value.IndexOf(
+                term,
+                position,
+                StringComparison.OrdinalIgnoreCase);
+
+            if (matchIndex < 0)
+            {
+                builder.AddContent(sequence++, value[position..]);
+                break;
+            }
+
+            if (matchIndex > position)
+            {
+                builder.AddContent(
+                    sequence++,
+                    value[position..matchIndex]);
+            }
+
+            builder.OpenElement(sequence++, "mark");
+            builder.AddAttribute(
+                sequence++,
+                "class",
+                "triage-highlight");
+            builder.AddContent(
+                sequence++,
+                value.Substring(matchIndex, term.Length));
+            builder.CloseElement();
+
+            position = matchIndex + term.Length;
+        }
+    };
+}

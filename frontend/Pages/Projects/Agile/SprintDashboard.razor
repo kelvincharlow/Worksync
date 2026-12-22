@@ -1,0 +1,326 @@
+
+@page "/projects/{ProjectId:guid}/sprint-dashboard"
+@using Worksync.Frontend.Models.Agile
+@using Worksync.Frontend.Models.WorkItems.Api
+@using Worksync.Frontend.Services.Agile
+@inject ISprintDashboardService DashboardService
+
+<PageTitle>Sprint Board | WorkSync</PageTitle>
+
+@if (_dashboard is null)
+{
+    <div class="sprint-loading">Loading sprint dashboard...</div>
+}
+else
+{
+    <div class="sprint-dashboard">
+        <header class="sprint-header">
+            <div>
+                <div class="sprint-breadcrumb">
+                    <span>@_dashboard.ProjectName</span>
+                    <span>/</span>
+                    <span>Sprint Board</span>
+                </div>
+
+                <div class="sprint-title-row">
+                    <div>
+                        <h1>@_dashboard.SprintName</h1>
+                        <p>@_dashboard.DateRange <span class="sprint-day">Day @_dashboard.CurrentDay of @_dashboard.TotalDays</span></p>
+                    </div>
+
+                    <div class="sprint-header-actions">
+                        <div class="sprint-avatars">
+                            @foreach (var avatar in _dashboard.TeamAvatars)
+                            {
+                                <span class="sprint-avatar">@avatar</span>
+                            }
+                        </div>
+                        <button class="sprint-button secondary" type="button">Board</button>
+                        <button class="sprint-button secondary" type="button">Timeline</button>
+                        <button class="sprint-button primary" type="button">+ New task</button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <section class="sprint-kpis">
+            <article class="sprint-kpi">
+                <div class="kpi-top"><span>SPRINT PROGRESS</span><span class="kpi-icon purple">↗</span></div>
+                <div class="kpi-main">
+                    <div>
+                        <strong>@_dashboard.ProgressPercentage%</strong>
+                        <p>@_dashboard.CompletedTasks of @_dashboard.TotalTasks tasks completed</p>
+                        <small class="positive">@_dashboard.ProgressDelta</small>
+                    </div>
+                    <div class="progress-ring" style="@($"--progress:{_dashboard.ProgressPercentage * 3.6}deg")">
+                        <span>@_dashboard.ProgressPercentage%</span>
+                    </div>
+                </div>
+            </article>
+
+            <article class="sprint-kpi">
+                <div class="kpi-top"><span>VELOCITY</span><span class="kpi-icon blue">⌁</span></div>
+                <strong>@_dashboard.VelocityPoints <small>pts</small></strong>
+                <p>@_dashboard.VelocitySubtitle</p>
+                <div class="mini-bars">
+                    @foreach (var score in _dashboard.RecentSprintScores)
+                    {
+                        <span style="@($"height:{score * 1.5}px")"></span>
+                    }
+                </div>
+            </article>
+
+            <article class="sprint-kpi">
+                <div class="kpi-top"><span>FOCUS TIME</span><span class="kpi-icon pink">◷</span></div>
+                <strong>@_dashboard.FocusHours.ToString("0.0") <small>hrs</small></strong>
+                <p>Avg. @_dashboard.AverageFocusHours.ToString("0.0") hrs per person</p>
+                <div class="focus-sparkline">
+                    @foreach (var value in _dashboard.FocusTrend)
+                    {
+                        <span style="@($"height:{value * 5}px")"></span>
+                    }
+                </div>
+            </article>
+
+            <article class="sprint-kpi">
+                <div class="kpi-top"><span>BLOCKERS</span><span class="kpi-icon orange">!</span></div>
+                <strong>@_dashboard.BlockerCount</strong>
+                <p>@_dashboard.BlockerSummary</p>
+                <small class="blocker-note">Needs team attention</small>
+            </article>
+        </section>
+
+        <section class="sprint-middle">
+            <article class="sprint-panel timeline-panel">
+                <div class="panel-heading">
+                    <div>
+                        <h2>Sprint timeline</h2>
+                        <p>Track workstreams across this sprint</p>
+                    </div>
+                    <span class="panel-filter">All squads⌄</span>
+                </div>
+
+                <div class="timeline-grid">
+                    <div class="timeline-days">
+                        <span>WORKSTREAM</span>
+                        @for (var day = 1; day <= _dashboard.TotalDays; day++)
+                        {
+                            <span>@day</span>
+                        }
+                    </div>
+
+                    @foreach (var stream in _dashboard.Workstreams)
+                    {
+                        <div class="timeline-row">
+                            <div class="workstream-name">
+                                <span class="sprint-avatar small">@stream.LeadInitials</span>
+                                <span>@stream.Name</span>
+                            </div>
+                            <div class="timeline-track">
+                                @for (var day = 1; day <= _dashboard.TotalDays; day++)
+                                {
+                                    <span class="timeline-cell"></span>
+                                }
+                                @foreach (var bar in stream.Bars)
+                                {
+                                    <div class="timeline-bar"
+                                         title="@bar.Title"
+                                         style="@($"left:{bar.StartDayIndex * 10}%;width:{bar.SpanDays * 10}%;background:{bar.ColorHex}")">
+                                        @bar.Title
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div class="timeline-legend">
+                    <span><i class="legend-dot purple-dot"></i> Engineering</span>
+                    <span><i class="legend-dot pink-dot"></i> Design</span>
+                    <span><i class="legend-dot blue-dot"></i> Mobile</span>
+                    <span><i class="legend-dot green-dot"></i> Launch</span>
+                </div>
+            </article>
+
+            <article class="sprint-panel schedule-panel">
+                <div class="panel-heading">
+                    <div>
+                        <h2>Today's schedule</h2>
+                        <p>Monday · Sprint day @_dashboard.CurrentDay</p>
+                    </div>
+                    <span class="schedule-date">Today</span>
+                </div>
+
+                <div class="schedule-list">
+                    @foreach (var item in _dashboard.Schedule)
+                    {
+                        <div class="schedule-item">
+                            <span class="schedule-time">@item.Time</span>
+                            <span class="schedule-accent" style="@($"background:{item.AccentColor}")"></span>
+                            <div>
+                                <strong>@item.Title</strong>
+                                <p>@item.Subtitle</p>
+                                <small>@item.DurationMinutes min</small>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </article>
+        </section>
+
+        <section class="sprint-panel kanban-panel">
+            <div class="panel-heading kanban-heading">
+                <div>
+                    <h2>Sprint board</h2>
+                    <p>Work in progress across the team</p>
+                </div>
+                <div class="board-controls">
+                    <span>Scrum board</span>
+                    <button class="sprint-button secondary" type="button">Filter</button>
+                </div>
+            </div>
+
+            <div class="kanban-board">
+                @foreach (var status in BoardStatuses)
+                {
+                    var columnTasks = _dashboard.Tasks.Where(x => x.Status == status).ToList();
+
+                    <div class="kanban-column"
+                         @ondragover:preventDefault
+                         @ondrop="() => DropTaskAsync(status)">
+                        <div class="kanban-column-heading">
+                            <div>
+                                <i class="@StatusDotClass(status)"></i>
+                                <strong>@StatusLabel(status)</strong>
+                                <span class="column-count">@columnTasks.Count</span>
+                            </div>
+                            <button type="button" class="add-task-button" title="Add task">+</button>
+                        </div>
+
+                        @foreach (var task in columnTasks)
+                        {
+                            <article class="sprint-task-card"
+                                     draggable="true"
+                                     @ondragstart="() => StartDragging(task.Id)">
+                                <div class="task-card-top">
+                                    <span class="@CategoryClass(task.Category)">@task.Category</span>
+                                    <span class="task-menu">•••</span>
+                                </div>
+
+                                <h3>@task.Title</h3>
+
+                                @if (task.TotalSubtasks > 0 && task.Status != WorkItemStatus.TODO)
+                                {
+                                    <div class="subtask-progress">
+                                        <div>
+                                            <span>Subtasks</span>
+                                            <span>@task.CompletedSubtasks/@task.TotalSubtasks</span>
+                                        </div>
+                                        <div class="subtask-track">
+                                            <span style="@($"width:{task.CompletedSubtasks * 100.0 / task.TotalSubtasks}%")"></span>
+                                        </div>
+                                    </div>
+                                }
+
+                                <div class="task-card-footer">
+                                    <div class="task-meta">
+                                        <span>◷ @task.DueDate</span>
+                                        <span>▱ @task.CommentCount</span>
+                                        <span>@task.StoryPoints pts</span>
+                                    </div>
+                                    <span class="sprint-avatar small">@task.AssigneeInitials</span>
+                                </div>
+                            </article>
+                        }
+                    </div>
+                }
+            </div>
+            <p class="drag-hint">Drag a task card to another column to change its status.</p>
+        </section>
+
+        <section class="focus-widget">
+            <div>
+                <span class="focus-widget-icon">◉</span>
+                <div>
+                    <strong>Focus mode</strong>
+                    <p>@(_focusActive ? "Focus session started" : "Block distractions and get things done")</p>
+                </div>
+            </div>
+            <button class="sprint-button primary" @onclick="StartFocusAsync">
+                @(_focusActive ? "Focus active" : "Start focus")
+            </button>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid ProjectId { get; set; }
+
+    private SprintDashboardModel? _dashboard;
+    private Guid? _draggedTaskId;
+    private bool _focusActive;
+
+    private static readonly WorkItemStatus[] BoardStatuses =
+    [
+        WorkItemStatus.TODO,
+        WorkItemStatus.IN_PROGRESS,
+        WorkItemStatus.IN_REVIEW,
+        WorkItemStatus.DONE
+    ];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _dashboard = await DashboardService.GetDashboardAsync(ProjectId);
+    }
+
+    private void StartDragging(Guid taskId) => _draggedTaskId = taskId;
+
+    private async Task DropTaskAsync(WorkItemStatus newStatus)
+    {
+        if (_draggedTaskId is not Guid taskId || _dashboard is null)
+            return;
+
+        await DashboardService.MoveTaskAsync(taskId, newStatus);
+        var task = _dashboard.Tasks.FirstOrDefault(x => x.Id == taskId);
+
+        if (task is not null)
+        {
+            task.Status = newStatus;
+            StateHasChanged();
+        }
+
+        _draggedTaskId = null;
+    }
+
+    private async Task StartFocusAsync()
+    {
+        await DashboardService.StartFocusModeAsync(25);
+        _focusActive = true;
+    }
+
+    private static string StatusLabel(WorkItemStatus status) => status switch
+    {
+        WorkItemStatus.TODO => "To do",
+        WorkItemStatus.IN_PROGRESS => "In progress",
+        WorkItemStatus.IN_REVIEW => "In review",
+        WorkItemStatus.DONE => "Done",
+        _ => status.ToString()
+    };
+
+    private static string StatusDotClass(WorkItemStatus status) => status switch
+    {
+        WorkItemStatus.TODO => "status-dot todo-dot",
+        WorkItemStatus.IN_PROGRESS => "status-dot progress-dot",
+        WorkItemStatus.IN_REVIEW => "status-dot review-dot",
+        WorkItemStatus.DONE => "status-dot done-dot",
+        _ => "status-dot"
+    };
+
+    private static string CategoryClass(string category) => category.ToLowerInvariant() switch
+    {
+        "backend" => "task-category backend",
+        "mobile" => "task-category mobile",
+        "design" => "task-category design",
+        "launch" => "task-category launch",
+        _ => "task-category"
+    };
+}
